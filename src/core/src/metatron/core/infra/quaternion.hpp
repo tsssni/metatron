@@ -28,6 +28,7 @@ struct quaternion final {
 
 private:
     vector<T, 4> data;
+    friend struct glz::meta<quaternion>;
 };
 
 template<floating_point T>

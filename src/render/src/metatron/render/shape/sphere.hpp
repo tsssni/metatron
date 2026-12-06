@@ -3,7 +3,7 @@
 
 namespace mtt::render {
 
-struct Sphere final {
+struct [[mtt::reflection]] Sphere final {
     auto size() const noexcept -> usize;
     auto bounding_box(
         core::Transform const& t, usize idx
@@ -15,9 +15,7 @@ struct Sphere final {
     auto sample(
         core::Ray_Context const& ctx, fv2 const& u, usize idx = 0uz
     ) const noexcept -> Shape_Interaction;
-    auto query(
-        core::Ray const& r, usize idx = 0uz
-    ) const noexcept -> fv4;
+    auto intersect() const noexcept -> core::intrfn;
 };
 
 }

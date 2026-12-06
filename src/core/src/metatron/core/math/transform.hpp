@@ -16,31 +16,31 @@ struct Transform final {
     fm44 transform{1.f};
     fm44 inv_transform{1.f};
 
-    Transform() noexcept = default;
-    Transform(std::initializer_list<Transform> list);
-    explicit Transform(fm44 const& m);
+    constexpr Transform() noexcept = default;
+    constexpr Transform(std::initializer_list<Transform> list);
+    constexpr explicit Transform(fm44 const& m);
 
-    explicit operator fm44() const;
+    constexpr explicit operator fm44() const;
     template<Transformable T, typename Type = std::remove_cvref_t<T>>
-    auto operator|(T&& rhs) const;
+    auto constexpr operator|(T&& rhs) const;
     template<Transformable T, typename Type = std::remove_cvref_t<T>>
-    auto operator^(T&& rhs) const;
+    auto constexpr operator^(T&& rhs) const;
 };
 
-inline Transform::Transform(std::initializer_list<Transform> list) {
+constexpr Transform::Transform(std::initializer_list<Transform> list) {
     for (auto const& t : list)
         transform = transform | t.transform;
     for (auto const& t : std::views::reverse(list))
         inv_transform = inv_transform | t.inv_transform;
 }
 
-inline Transform::Transform(fm44 const& m)
+constexpr Transform::Transform(fm44 const& m)
 : transform(m), inv_transform(inverse(m)) {}
 
-inline Transform::operator fm44() const { return transform; }
+constexpr Transform::operator fm44() const { return transform; }
 
 template<Transformable T, typename Type>
-auto Transform::operator|(T&& rhs) const {
+auto constexpr Transform::operator|(T && rhs) const {
     if constexpr (std::same_as<Type, fv4>) {
         return transform | rhs;
     } else if constexpr (std::same_as<Type, fv3>) {
@@ -60,7 +60,7 @@ auto Transform::operator|(T&& rhs) const {
 }
 
 template<Transformable T, typename Type>
-auto Transform::operator^(T&& rhs) const {
+auto constexpr Transform::operator^(T && rhs) const {
     if constexpr (std::same_as<Type, fv4>) {
         return inv_transform | rhs;
     } else if constexpr (std::same_as<Type, fv3>) {
@@ -79,7 +79,7 @@ auto Transform::operator^(T&& rhs) const {
     }
 }
 
-auto inline inverse(Transform const& t) -> Transform {
+auto constexpr inverse(Transform const& t) -> Transform {
     auto inv_t = Transform{};
     inv_t.transform = t.inv_transform;
     inv_t.inv_transform = t.transform;

@@ -5,6 +5,24 @@
 
 namespace mtt::render {
 
+namespace {
+
+[[mtt::intersection]] auto intersect(core::Ray const& r, u32 idx, void const* data) noexcept -> fv4 {
+    auto a = core::dot(r.d, r.d);
+    auto b = core::dot(r.o, r.d) * 2.f;
+    auto c = core::dot(r.o, r.o) - 1.f;
+
+    auto delta = b * b - 4.f * a * c;
+    if (delta < 0.f) return fv4{core::inf<f32>};
+
+    auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
+    auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
+    if (x1 < 0.f) return fv4{core::inf<f32>};
+    return x0 < 0.f ? fv4{0.f, 0.f, -1.f, x1} : fv4{0.f, 0.f, 1.f, x0};
+}
+
+}
+
 auto Sphere::size() const noexcept -> usize {
     return 1uz;
 }
@@ -70,23 +88,11 @@ auto Sphere::sample(
         sdir = core::rotate(core::expand(sdir, 0.f), rot);
         r = core::Ray{ctx.r.o, sdir};
     }
-    return (*this)(r, ctx.n, query(r));
+    return (*this)(r, ctx.n, intersect()(r, 0u, this));
 }
 
-auto Sphere::query(
-    core::Ray const& r, usize idx
-) const noexcept -> fv4 {
-    auto a = core::dot(r.d, r.d);
-    auto b = core::dot(r.o, r.d) * 2.f;
-    auto c = core::dot(r.o, r.o) - 1.f;
-
-    auto delta = b * b - 4.f * a * c;
-    if (delta < 0.f) return fv4{core::inf<f32>};
-
-    auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
-    auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
-    if (x1 < 0.f) return fv4{core::inf<f32>};
-    return x0 < 0.f ? fv4{0.f, 0.f, -1.f, x1} : fv4{0.f, 0.f, 1.f, x0};
+auto Sphere::intersect() const noexcept -> core::intrfn {
+    return &render::intersect;
 }
 
 }

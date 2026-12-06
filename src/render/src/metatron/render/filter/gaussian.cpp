@@ -23,9 +23,9 @@ struct Context final {
 Gaussian_Filter::Gaussian_Filter(fv2 radius, f32 sigma, core::recorder& recorder) noexcept
 : radius(radius), sigma(sigma) {
     auto weights = ftw2{};
-    weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1, 1});
+    weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
     auto ctx = Context{radius, sigma, weights};
-    // core::pipenc{recorder, weight, ctx}.dispatch({64, 64, 1});
+    core::pipenc{recorder, weight, ctx}.dispatch({64, 64, 1});
     distr.update(recorder, weights);
     recorder.retain(std::move(weights));
 }
@@ -36,7 +36,7 @@ auto Gaussian_Filter::operator()(fv2 const& p) const noexcept -> f32 {
     return vx * vy;
 }
 
-auto Gaussian_Filter::sample(fv2 const& u) const noexcept -> render::Filter_Interaction {
+auto Gaussian_Filter::sample(fv2 const& u) const noexcept -> Filter_Interaction {
     auto uv = distr.sample(u);
     auto p = uv * (2.f * radius) - radius;
     auto w = (*this)(p);

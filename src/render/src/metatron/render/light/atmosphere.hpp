@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/render/light/interaction.hpp>
+#include <metatron/scene/resource.hpp>
 #include <metatron/core/distribution/cone.hpp>
 #include <metatron/core/distribution/discrete.hpp>
 #include <metatron/core/distribution/gaussian.hpp>
@@ -32,7 +33,7 @@ auto constexpr tgmm_num_gaussian_params = 4;
 auto constexpr tgmm_num_bilinear = 4;
 auto constexpr tgmm_num_gaussian = tgmm_num_bilinear * tgmm_num_mixture;
 
-struct Atmosphere_Light final {
+struct [[mtt::reflection]] Atmosphere_Light final {
     buf<f32> static sky_params_table;
     buf<f32> static sky_radiance_table;
     buf<f32> static sun_radiance_table;
@@ -57,14 +58,14 @@ struct Atmosphere_Light final {
     core::Cone_Distribution sun_distr;
 
     Atmosphere_Light(
-        fv2 direction,
-        f32 turbidity,
-        f32 albedo,
-        f32 aperture,
-        f32 temperature,
-        f32 intensity,
-        render::Spectrum CIE_Y,
-        core::recorder& recorder
+        fv2 direction = {},
+        f32 turbidity = 1.0f,
+        f32 albedo = 0.2f,
+        f32 aperture = sun_aperture,
+        f32 temperature = 6504.f,
+        f32 intensity = 1.f,
+        Spectrum CIE_Y = scene::ref<Spectrum, "/spectra/CIE-Y">,
+        core::recorder& recorder = scene::ext<core::recorder&>
     ) noexcept;
 
     // Hosek atmosphere model: https://cgg.mff.cuni.cz/projects/SkylightModelling/

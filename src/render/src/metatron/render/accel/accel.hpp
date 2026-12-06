@@ -1,22 +1,25 @@
 #pragma once
-#include <metatron/render/accel/lbvh.hpp>
+#include <metatron/render/accel/interaction.hpp>
+#include <metatron/scene/scene.hpp>
+#include <vector>
 
 namespace mtt::render {
 
-struct Acceleration final : core::protocol<LBVH> {
-    using protocol::protocol;
+struct [[mtt::reflection]] Acceleration final {
+    core::tlas tlas;
+    std::vector<core::blas> blas;
+    buf<Divider const*> dividers;
+    buf<u32> instances;
+
+    Acceleration(
+        scene::Scene::View<Divider> scene = {},
+        core::recorder& recorder = scene::ext<core::recorder&>
+    ) noexcept;
 
     auto operator()(
-        core::Ray const& r, fv3 const& n,
+        core::Ray const& r,
         Accel_Flags flags, fv2 const& range
     ) const noexcept -> Accel_Interaction;
 };
-
-auto inline Acceleration::operator()(
-    core::Ray const& r, fv3 const& n,
-    Accel_Flags flags, fv2 const& range
-) const noexcept -> Accel_Interaction {
-    return visit([&](auto* p) noexcept { return (*p)(r, n, flags, range); });
-}
 
 }

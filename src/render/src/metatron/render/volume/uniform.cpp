@@ -4,7 +4,7 @@ namespace mtt::render {
 
 Uniform_Volume::Uniform_Volume(core::Bounding_Box const& bbox, uzv3 dimensions) noexcept
 : bbox(bbox), dims(dimensions), voxel_size((bbox.p_max - bbox.p_min) / dims) {
-    storage.update<core::ordinary<32>, core::encoding::sf>({dimensions, 1});
+    storage.update<core::ordinary<32>, core::encoding::sf>(dimensions);
 }
 
 auto Uniform_Volume::to_local(iv3 const& ijk) const noexcept -> fv3 { return bbox.p_min + ijk * voxel_size; }

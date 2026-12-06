@@ -5,12 +5,13 @@ namespace mtt::render {
 namespace {
 
 struct Context final {
-    render::Volume density;
+    Volume density;
     core::Bounding_Box bbox;
     frw3v storage;
 };
 
-[[mtt::kernel]] auto major(Context& ctx, uv3 px, uv3 group, uv3 groups, u32 wavesize) noexcept -> void {
+[[mtt::kernel]] auto major(Context& ctx, uv3 px, uv3 group, uv3 groups) noexcept -> void {
+    auto wavesize = core::wave::size();
     auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{groups};
 
     auto p0 = ctx.bbox.p_min + fv3{group} * voxel_size;
@@ -70,7 +71,7 @@ Heterogeneous_Medium::Iterator::Iterator(
     update_majorant(t_max);
 }
 
-auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interaction<render::Henyey_Greenstein_Phase_Function> {
+auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
     transmittance = {1.f};
     t_transmitted = 0.f;
     u = uu;
@@ -146,15 +147,27 @@ auto Heterogeneous_Medium::Iterator::update_transmittance(f32 t) noexcept -> voi
 }
 
 Heterogeneous_Medium::Heterogeneous_Medium(
-    render::Henyey_Greenstein_Phase_Function phase,
-    render::Spectrum sigma_a, render::Spectrum sigma_s, render::Spectrum sigma_e,
-    uzv3 dimensions, render::Volume density, f32 density_scale, core::recorder& recorder
+    Henyey_Greenstein_Phase_Function phase,
+    Spectrum sigma_a, Spectrum sigma_s, Spectrum sigma_e,
+    uzv3 dimensions, Volume density, f32 density_scale, core::recorder& recorder
 ) noexcept
-: phase(phase), sigma_a(sigma_a), sigma_s(sigma_s), sigma_e(sigma_e), majorant(density.bounding_box(), dimensions), density(density), density_scale(density_scale) {
+: phase(phase),
+  sigma_a(sigma_a),
+  sigma_s(sigma_s),
+  sigma_e(sigma_e),
+  majorant(
+      density.visit([](auto* ptr) noexcept {
+          using V = std::remove_pointer_t<decltype(ptr)>;
+          return twinv<V>{ptr}.map().ptr->bounding_box();
+      }),
+      dimensions
+  ),
+  density(density),
+  density_scale(density_scale) {
     auto storage = frw3{};
-    storage.update<core::ordinary<32>, core::encoding::sf>({dimensions, 1});
+    storage.update<core::ordinary<32>, core::encoding::sf>(dimensions);
     auto ctx = Context{density, majorant.bbox, storage};
-    // core::pipenc{recorder, major, ctx}.dispatch(uv3{dimensions}, uv3{0});
+    core::pipenc{recorder, major, ctx}.dispatch(uv3{dimensions}, uv3{0});
     core::memonc{recorder}.copy(storage, majorant.storage);
     recorder.retain(std::move(storage));
 }

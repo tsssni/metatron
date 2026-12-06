@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/infra/prelude.hpp>
 #include <metatron/core/math/bounding-box.hpp>
 #include <metatron/core/math/ray.hpp>
 #include <metatron/core/math/transform.hpp>

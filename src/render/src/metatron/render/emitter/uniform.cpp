@@ -2,12 +2,17 @@
 
 namespace mtt::render {
 
-Uniform_Emitter::Uniform_Emitter(std::span<Primitive const> primitives) noexcept {
+Uniform_Emitter::Uniform_Emitter(scene::Scene::View<Light, core::Transform> scene) noexcept {
     auto prims = std::vector<Primitive>{};
     auto inf_prims = std::vector<Primitive>{};
-    for (auto const& primitive : primitives) {
+    for (auto entity : scene->view<Light>()) {
+        auto primitive = Primitive{
+            .light = scene->device<Light>(entity),
+            .local_to_render = scene->device<core::Transform>(entity),
+        };
         prims.push_back(primitive);
-        if (primitive.light.flags() & render::Light_Flags::inf) inf_prims.push_back(primitive);
+        if (scene->host<Light>(entity).flags() & Light_Flags::inf)
+            inf_prims.push_back(primitive);
     }
 
     num_prims = prims.size();

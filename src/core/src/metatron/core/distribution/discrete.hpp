@@ -7,12 +7,12 @@ template<usize n>
 struct Discrete_Distribution final {
     std::array<f32, n> pdf{0.f};
     std::array<f32, n + 1> cdf{0.f};
-    auto update(std::array<f32, n> const& ws) noexcept -> void;
-    auto sample(f32 u) const noexcept -> usize;
+    auto constexpr update(std::array<f32, n> const& ws) noexcept -> void;
+    auto constexpr sample(f32 u) const noexcept -> usize;
 };
 
 template<usize n>
-auto Discrete_Distribution<n>::update(std::array<f32, n> const& ws) noexcept -> void {
+auto constexpr Discrete_Distribution<n>::update(std::array<f32, n> const& ws) noexcept -> void {
     pdf = ws;
     cdf[0] = 0.f;
     for (auto i = 1; i <= n; ++i)
@@ -20,7 +20,7 @@ auto Discrete_Distribution<n>::update(std::array<f32, n> const& ws) noexcept -> 
 }
 
 template<usize n>
-auto Discrete_Distribution<n>::sample(f32 u) const noexcept -> usize {
+auto constexpr Discrete_Distribution<n>::sample(f32 u) const noexcept -> usize {
     auto i = 0uz;
     for (; i < pdf.size() && u > cdf[i + 1]; ++i);
     return i;

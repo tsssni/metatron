@@ -69,8 +69,9 @@ auto constexpr pow(T x, usize n) noexcept -> T {
     return y;
 }
 
-template<usize n, usize d = 1, typename T>
+template<usize n, usize d = 1, bool guarded = false, typename T>
 auto constexpr pow(T x) noexcept -> T requires(d == 1 || floating_point<T>) {
+    if constexpr (guarded && d % 2 == 0) x = max(T(0), x);
     auto y = [&] {
         if constexpr (d == 1) return x;
         else if constexpr (d == 2) return sqrt(x);

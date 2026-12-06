@@ -1,11 +1,12 @@
 #pragma once
+#include <metatron/core/infra/vector.hpp>
 #include <metatron/core/math/cmath.hpp>
 #include <metatron/core/stl/concept.hpp>
 
 namespace mtt::core {
 
 template<typename T, size_t n>
-auto estrin(T const& x, vector<T, n> const& c) -> T {
+auto constexpr estrin(T const& x, vector<T, n> const& c) -> T {
     auto constexpr n_rec = (n - 1) / 2, n_fma = n / 2;
 
     auto c_rec = vector<T, n_rec + 1>{};

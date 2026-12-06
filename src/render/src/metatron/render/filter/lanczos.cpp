@@ -22,9 +22,9 @@ struct Context final {
 Lanczos_Filter::Lanczos_Filter(fv2 radius, f32 tau, core::recorder& recorder) noexcept
 : radius(radius), tau(tau) {
     auto weights = ftw2{};
-    weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1, 1});
+    weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
     auto ctx = Context{radius, tau, weights};
-    // core::pipenc{recorder, weight, ctx}.dispatch({64, 64, 1});
+    core::pipenc{recorder, weight, ctx}.dispatch({64, 64, 1});
     distr.update(recorder, weights);
     recorder.retain(std::move(weights));
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/core/stl/array.hpp>
+#include <array>
 
 namespace mtt::core {
 
@@ -68,11 +69,11 @@ protocol<Ts...>::operator bool() const noexcept { return (value & address) != 0;
 template<typename... Ts>
 template<typename S, typename Func>
 auto constexpr protocol<Ts...>::visit(this S&& self, Func&& f) -> decltype(auto) {
-    using R = decltype(f(self.template data<typename ts::template type<0>>()));
+    using R = decltype(f(self.protocol::template data<typename ts::template type<0>>()));
     using SS = std::remove_reference_t<S>;
     return [&]<usize... Is>(std::index_sequence<Is...>) -> R {
         auto constexpr table = std::to_array({+[](SS& s, Func& f) -> R {
-            return f(s.template data<typename ts::template type<Is>>());
+            return f(s.protocol::template data<typename ts::template type<Is>>());
         }...});
         return table[self.type()](self, f);
     }(std::make_index_sequence<sizeof...(Ts)>{});

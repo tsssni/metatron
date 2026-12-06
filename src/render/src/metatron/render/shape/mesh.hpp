@@ -4,7 +4,7 @@
 
 namespace mtt::render {
 
-struct Mesh final {
+struct [[mtt::reflection]] Mesh final {
     buf<uv3> indices;
 
     buf<fv3> vertices;
@@ -31,9 +31,7 @@ struct Mesh final {
     auto sample(
         core::Ray_Context const& ctx, fv2 const& u, usize idx
     ) const noexcept -> Shape_Interaction;
-    auto query(
-        core::Ray const& r, usize idx
-    ) const noexcept -> fv4;
+    auto intersect() const noexcept -> core::intrfn { return nullptr; }
 
 private:
     template<typename T>

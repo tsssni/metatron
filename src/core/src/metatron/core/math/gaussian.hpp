@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/math/arithmetic.hpp>
 #include <metatron/core/math/cmath.hpp>
 #include <metatron/core/math/polynomial.hpp>
 #include <metatron/core/stl/concept.hpp>
@@ -7,7 +8,7 @@ namespace mtt::core {
 
 // inverse real error function approximation based on "Approximating the erfinv function" by Mark Giles
 template<floating_point T>
-auto erfinv(T x) noexcept -> T {
+auto constexpr erfinv(T x) noexcept -> T {
     auto w = -log((T(1) - x) * (T(1) + x));
     auto w1 = w - T(2.5);
     auto w2 = pow<1, 2>(w) - T(3);
@@ -17,12 +18,12 @@ auto erfinv(T x) noexcept -> T {
 }
 
 template<floating_point T>
-auto gaussian(T x, T mu, T sigma) noexcept -> T {
+auto constexpr gaussian(T x, T mu, T sigma) noexcept -> T {
     return exp(-sqr(x - mu) / (T(2) * sqr(sigma))) / (sqrt(T(2) * pi) * sigma);
 }
 
 template<floating_point T>
-auto gaussian_cdf(T x, T mu, T sigma) noexcept -> T {
+auto constexpr gaussian_cdf(T x, T mu, T sigma) noexcept -> T {
     return T(0.5) * (T(1) + erf((x - mu) / sigma / sqrt(T(2))));
 }
 

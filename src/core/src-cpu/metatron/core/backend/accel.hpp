@@ -1,0 +1,38 @@
+#pragma once
+#include <metatron/core/infra/accel.hpp>
+#include <vector>
+
+namespace mtt::core {
+
+struct blas::data final {
+    struct node final {
+        Bounding_Box bbox;
+        union {
+            u32 prim;
+            u32 right;
+        };
+        u16 num_prims;
+        u8 axis;
+        u8 mask;
+    };
+
+    std::vector<fv3> vertices;
+    std::vector<u32> indices;
+    std::vector<Bounding_Box> boxes;
+    std::vector<node> nodes;
+    std::vector<u32> prims;
+
+    auto build() noexcept -> void;
+    auto operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4;
+};
+
+struct tlas::data final {
+    std::vector<tlas::instance> instances;
+    std::vector<fm44> inv_transforms;
+    std::vector<blas::data::node> nodes;
+    std::vector<u32> order;
+
+    auto build() noexcept -> void;
+};
+
+}

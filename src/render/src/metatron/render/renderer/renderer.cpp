@@ -1,0 +1,227 @@
+#include <metatron/render/renderer/renderer.hpp>
+#include <metatron/render/monte-carlo/context.hpp>
+#include <metatron/render/renderer/transform.hpp>
+#include <metatron/scene/scene.hpp>
+#include <metatron/core/stl/chrono.hpp>
+#include <ImfChannelList.h>
+#include <ImfFrameBuffer.h>
+#include <ImfHeader.h>
+#include <ImfOutputFile.h>
+#include <deque>
+#include <random>
+
+namespace mtt::render {
+
+namespace {
+
+struct Context final {
+    dvbv<f32> image;
+    uv2 size;
+};
+
+[[mtt::kernel]] auto clear(Context& ctx, uv3 px) noexcept -> void {
+    auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
+    for (auto i = 0uz; i < 4uz; ++i) ctx.image[idx + i] = 0.f;
+}
+
+[[mtt::kernel]] auto normalize(Context& ctx, uv3 px) noexcept -> void {
+    auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
+    auto w = ctx.image[idx + 3];
+    for (auto i = 0uz; i < 4uz; ++i)
+        ctx.image[idx + i] = core::guarded_div(ctx.image[idx + i], w);
+}
+
+}
+
+auto Renderer::render(core::path const& path, core::path const& output) noexcept -> void {
+    init_atmosphere();
+    init_physical_material();
+
+    auto queue = core::queue{};
+    auto timeline = core::timeline{};
+    auto signal = 0ull;
+
+    auto scene = scene::Scene{};
+    auto defaults = std::vector<scene::Scene::Record>{
+        {"/hierarchy/camera/render", "mtt::render::Local_Transform", {"{}"}},
+        {"/hierarchy/shape", "mtt::render::Local_Transform", {"{}"}},
+        {"/hierarchy/medium", "mtt::render::Local_Transform", {"{}"}},
+        {"/hierarchy/light", "mtt::render::Local_Transform", {"{}"}},
+        {"/hierarchy/medium/vaccum", "mtt::render::Local_Transform", {"{}"}},
+        {"/medium/vaccum", "mtt::render::Vaccum_Medium", {"{}"}},
+        {"/spectra/zero", "mtt::render::Constant_Spectrum", {R"({"x":0.0})"}},
+    };
+
+    auto color_dir = core::filesystem::find("color-space");
+    for (auto const& entry : std::filesystem::directory_iterator{color_dir}) {
+        if (entry.path().extension() != ".color") continue;
+        auto stem = entry.path().stem().string();
+        auto file = std::ifstream{entry.path()};
+        auto rgbw = fm42{};
+        for (auto i = 0; i < 4; ++i) file >> rgbw[i][0] >> rgbw[i][1];
+        auto illuminant = std::string{};
+        auto integral = 0.f;
+        file >> illuminant >> integral;
+        defaults.push_back({
+            std::format("/color-space/{}", stem),
+            "mtt::render::Color_Space",
+            {std::format(
+                R"({{"path":"color-space/{}.coeff","rgbw":[[{},{}],[{},{}],[{},{}],[{},{}]],"illuminant":"{}","illuminant_Y_integral":{}}})",
+                stem,
+                rgbw[0][0], rgbw[0][1],
+                rgbw[1][0], rgbw[1][1],
+                rgbw[2][0], rgbw[2][1],
+                rgbw[3][0], rgbw[3][1],
+                illuminant,
+                integral
+            )},
+        });
+    }
+
+    auto spectra_dir = core::filesystem::find("spectra");
+    for (auto const& entry : std::filesystem::directory_iterator{spectra_dir}) {
+        auto ext = entry.path().extension();
+        auto stem = entry.path().stem().string();
+        auto rel = std::format("spectra/{}", entry.path().filename().string());
+        auto spec_entity = std::format("/spectra/{}", stem);
+        if (ext == ".vspd") {
+            defaults.push_back({spec_entity, "mtt::render::Visible_Spectrum", {std::format(R"({{"path":"{}"}})", rel)}});
+        } else if (ext == ".dspd") {
+            defaults.push_back({spec_entity, "mtt::render::Discrete_Spectrum", {std::format(R"({{"path":"{}"}})", rel)}});
+            if (stem.ends_with(".eta")) {
+                auto mat = stem.substr(0, stem.size() - 4);
+                defaults.push_back({std::format("/texture/eta/{}", mat), "mtt::render::Constant_Spectrum_Texture", {std::format(R"({{"x":"{}"}})", spec_entity)}});
+            } else if (stem.ends_with(".k")) {
+                auto mat = stem.substr(0, stem.size() - 2);
+                defaults.push_back({std::format("/texture/k/{}", mat), "mtt::render::Constant_Spectrum_Texture", {std::format(R"({{"x":"{}"}})", spec_entity)}});
+            }
+        }
+    }
+
+    scene.load(path, defaults);
+    scene.hook(scene.layer<core::Transform>(), [](scene::Scene& s) noexcept {
+        auto const& wt = *s.host<core::Transform>("/hierarchy/camera");
+        auto t = wt.transform;
+        auto inv_t = wt.inv_transform;
+
+        auto rt = core::Transform{Local_Transform{
+            .translation = -fv3{t[0][3], t[1][3], t[2][3]},
+        }};
+        t[0][3] = t[1][3] = t[2][3] = 0.f;
+        inv_t[0][3] = inv_t[1][3] = inv_t[2][3] = 0.f;
+
+        auto ct = core::Transform{};
+        ct.inv_transform = t;
+        ct.transform = inv_t;
+
+        *s.host<core::Transform>("/hierarchy/camera/render") = std::move(ct);
+        *s.host<core::Transform>("/hierarchy/shape") = rt;
+        *s.host<core::Transform>("/hierarchy/medium") = rt;
+        *s.host<core::Transform>("/hierarchy/light") = rt;
+
+        auto children = core::table<std::vector<std::string_view>>{};
+        for (auto entity : s.view<core::Transform>()) {
+            auto slash = entity.find_last_of('/');
+            if (slash == std::string_view::npos) continue;
+            auto parent = slash == 0 ? std::string_view{"/"} : entity.substr(0, slash);
+            if (!s.contains<core::Transform>(parent)) continue;
+            children[std::string{parent}].push_back(entity);
+        }
+
+        auto trace = [&](this auto&& self, std::string_view entity) noexcept -> void {
+            auto it = children.find(entity);
+            if (it == children.end()) return;
+            auto const& parent_t = *s.host<core::Transform>(entity);
+            for (auto child : it->second) {
+                auto& child_t = *s.host<core::Transform>(child);
+                child_t = core::Transform{parent_t, child_t};
+                self(child);
+            }
+        };
+
+        trace("/hierarchy/shape");
+        trace("/hierarchy/medium");
+        trace("/hierarchy/light");
+    });
+
+    {
+        auto recorders = core::thread_list<core::recorder>{[q = &queue] { return core::recorder{q, {}}; }};
+        scene.parse({{"recorder", std::ref(recorders)}});
+        scene.synchronize(*recorders);
+        auto timelines = std::deque<core::timeline>{};
+        for (auto& r : recorders) r.submit({{&timelines.emplace_back(), 1ull}});
+        for (auto& t : timelines) t.wait(1ull);
+    }
+
+    auto ctx = Monte_Carlo_Context{
+        .integrator = scene.device<Integrator>("/integrator"),
+        .accel = scene.device<Acceleration>("/accel"),
+        .emitter = scene.device<Emitter>("/emitter"),
+        .sampler = scene.device<Sampler>("/sampler"),
+        .filter = scene.device<Filter>("/filter"),
+        .lens = scene.device<Lens>("/lens"),
+        .film = scene.device<Film>("/film"),
+        .camera = scene.device<core::Transform>("/hierarchy/camera/render"),
+    };
+
+    auto rd = std::random_device{};
+    auto seed = rd();
+    core::print("seed: 0x{:x}", seed);
+
+    auto* film = scene.host<Film>("/film");
+    auto spp = film->spp;
+    auto size = film->image_size;
+    auto img = Context{film->image, size};
+
+    {
+        auto recorder = core::recorder{&queue, {{&timeline, signal}}};
+        core::pipenc{recorder, clear, img}.dispatch({size, 1});
+        recorder.submit({{&timeline, ++signal}});
+    }
+
+    auto progress = core::progress{spp};
+    for (auto i = 0u; i < spp; ++i) {
+        auto recorder = core::recorder{&queue, {{&timeline, signal}}};
+        ctx.sample_index = i;
+        ctx.seed = seed;
+        ctx.integrator.trace(recorder, ctx);
+        recorder.submit({{&timeline, ++signal}});
+        ++progress;
+    }
+
+    auto count = usize(size[0]) * usize(size[1]) * 4uz;
+    auto host = hsb<f32>{count};
+    {
+        auto recorder = core::recorder{&queue, {{&timeline, signal}}};
+        core::pipenc{recorder, normalize, img}.dispatch({size, 1});
+        core::memonc{recorder}.copy(
+            core::span<f32, core::heap::device>{film->image, count},
+            core::span<f32, core::heap::host>{host, count}
+        );
+        recorder.submit({{&timeline, ++signal}});
+    }
+
+    timeline.wait(signal);
+    ~progress;
+
+    auto w = i32(size[0]);
+    auto h = i32(size[1]);
+    auto header = Imf::Header{w, h};
+    header.channels().insert("R", Imf::Channel{Imf::FLOAT});
+    header.channels().insert("G", Imf::Channel{Imf::FLOAT});
+    header.channels().insert("B", Imf::Channel{Imf::FLOAT});
+
+    auto* base = (char*)host.ptr;
+    auto xstrd = sizeof(f32) * 4uz;
+    auto ystrd = xstrd * usize(size[0]);
+    auto fb = Imf::FrameBuffer{};
+    fb.insert("R", Imf::Slice{Imf::FLOAT, base + sizeof(f32) * 0uz, xstrd, ystrd});
+    fb.insert("G", Imf::Slice{Imf::FLOAT, base + sizeof(f32) * 1uz, xstrd, ystrd});
+    fb.insert("B", Imf::Slice{Imf::FLOAT, base + sizeof(f32) * 2uz, xstrd, ystrd});
+
+    auto file = Imf::OutputFile{output.c_str(), header};
+    file.setFrameBuffer(fb);
+    file.writePixels(h);
+}
+
+}

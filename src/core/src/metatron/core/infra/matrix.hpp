@@ -5,6 +5,13 @@
 #include <span>
 #include <tuple>
 
+namespace glz {
+
+template<typename>
+struct meta;
+
+}
+
 namespace mtt::core {
 
 // forward declaration to support the declaration of 0d matrix
@@ -103,6 +110,7 @@ private:
 
     template<typename U, usize... dims>
     friend struct matrix;
+    friend struct glz::meta<matrix>;
 };
 
 template<typename T, usize dim0, usize... rest>

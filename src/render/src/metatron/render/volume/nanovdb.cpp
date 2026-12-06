@@ -1,6 +1,7 @@
 #include <metatron/render/volume/nanovdb.hpp>
 #include <metatron/core/stl/concept.hpp>
 #include <metatron/core/stl/filesystem.hpp>
+#include <metatron/core/stl/print.hpp>
 #include <nanovdb/math/SampleFromVoxels.h>
 
 namespace mtt::render {
@@ -33,7 +34,7 @@ auto from_nanovdb(nanovdb::CoordBBox const& bbox) {
     return core::Bounding_Box{p_min, p_max};
 }
 
-Nanovdb_Volume::Nanovdb_Volume(std::string_view path) noexcept {
+Nanovdb_Volume::Nanovdb_Volume(std::string_view path, core::recorder& recorder) noexcept {
     handle = nanovdb::io::readGrid(core::filesystem::find(path));
     bbox = from_nanovdb(grid()->worldBBox());
 }

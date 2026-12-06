@@ -3,111 +3,42 @@
 #include <metatron/core/math/cmath.hpp>
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/filesystem.hpp>
-#include <assimp/Importer.hpp>
-#include <assimp/postprocess.h>
-#include <assimp/scene.h>
+#include <metatron/core/stl/print.hpp>
+#include <fstream>
+#include <string>
 
 namespace mtt::render {
 
 Mesh::Mesh(std::string_view path) noexcept {
     auto file = core::filesystem::find(path);
-    auto importer = Assimp::Importer{};
-    auto* scene = importer.ReadFile(file.c_str(), 0 | aiProcess_FlipUVs | aiProcess_FlipWindingOrder | aiProcess_MakeLeftHanded);
+    auto in = std::ifstream{file, std::ios::binary};
+    if (!in) core::abort("ply error: cannot open {}", path);
 
-    if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->HasMeshes())
-        core::abort("assimp error: while loading {}: {}", path, importer.GetErrorString());
-    auto* mesh = scene->mMeshes[0];
-
-    auto indices = std::vector<uv3>(mesh->mNumFaces);
-    for (auto i = 0uz; i < mesh->mNumFaces; ++i) {
-        auto face = mesh->mFaces[i];
-        indices[i] = {
-            face.mIndices[0],
-            face.mIndices[1],
-            face.mIndices[2]
-        };
+    auto nverts = 0uz;
+    auto nfaces = 0uz;
+    auto line = std::string{};
+    while (std::getline(in, line)) {
+        if (line.starts_with("element position ")) nverts = std::stoull(line.substr(17));
+        else if (line.starts_with("element index ")) nfaces = std::stoull(line.substr(14));
+        else if (line == "end_header") break;
     }
 
-    auto vertices = std::vector<fv3>(mesh->mNumVertices);
-    auto normals = std::vector<fv3>(mesh->mNumVertices);
-    auto uvs = std::vector<fv2>(mesh->mNumVertices);
-    for (auto i = 0uz; i < mesh->mNumVertices; ++i) {
-        vertices[i] = {
-            mesh->mVertices[i].x,
-            mesh->mVertices[i].y,
-            mesh->mVertices[i].z
-        };
-        normals[i] = {
-            mesh->mNormals[i].x,
-            mesh->mNormals[i].y,
-            mesh->mNormals[i].z
-        };
-        uvs[i] = mesh->mTextureCoords[0]
-            ? fv2{mesh->mTextureCoords[0][i].x, mesh->mTextureCoords[0][i].y}
-            : 1.f * core::cartesian_to_unit_spherical(core::normalize(vertices[i])) / fv2{core::pi, 2.f * core::pi};
-    }
-
-    auto dpdu = std::vector<fv3>(indices.size());
-    auto dpdv = std::vector<fv3>(indices.size());
-    auto dndu = std::vector<fv3>(indices.size());
-    auto dndv = std::vector<fv3>(indices.size());
-
-    for (auto i = 0uz; i < indices.size(); ++i) {
-        auto prim = indices[i];
-        auto v = fm33{
-            vertices[prim[0]],
-            vertices[prim[1]],
-            vertices[prim[2]],
-        };
-        auto n = fm33{
-            normals[prim[0]],
-            normals[prim[1]],
-            normals[prim[2]],
-        };
-        auto uv = fm32{
-            uvs[prim[0]],
-            uvs[prim[1]],
-            uvs[prim[2]],
-        };
-
-        auto A = fm22{uv[0] - uv[2], uv[1] - uv[2]};
-        auto dpduv = core::cramer(A, fm23{v[0] - v[2], v[1] - v[2]});
-        // remove parallel dpduv
-        // fallback to make sure normal is correct
-        if (false
-            || !core::isfinite(dpduv[0])
-            || !core::isfinite(dpduv[1])
-            || core::length(core::cross(dpduv[0], dpduv[1])) < core::epsilon<f32>) {
-            dpduv = core::orthogonalize(normals[prim[0]]);
-            if (dpduv[0] == fv3{0}) core::print("idx: {} {}", i, n);
-        }
-
-        auto dnduv = core::cramer(A, fm23{n[0] - n[2], n[1] - n[2]});
-        if (!core::isfinite(dnduv[0]) || !core::isfinite(dnduv[1])) {
-            auto dn = core::normalize(core::cross(n[2] - n[0], n[1] - n[0]));
-            dnduv = core::length(dn) == 0 ? fm23{0.f} : core::orthogonalize(dn);
-        }
-
-        dpdu[i] = dpduv[0];
-        dpdv[i] = dpduv[1];
-        dndu[i] = dnduv[0];
-        dndv[i] = dnduv[1];
-    }
-    num_prims = indices.size();
-    auto store = []<typename T>(buf<T>& target, std::vector<T> const& data) {
-        target = data.size();
+    auto read = [&]<typename T>(buf<T>& target, usize n) {
+        target = n;
         target.map();
-        std::ranges::copy(data, target.ptr);
+        in.read((char*)target.ptr, i64(n * sizeof(T)));
         target.unmap();
     };
-    store(this->indices, indices);
-    store(this->vertices, vertices);
-    store(this->normals, normals);
-    store(this->uvs, uvs);
-    store(this->dpdu, dpdu);
-    store(this->dpdv, dpdv);
-    store(this->dndu, dndu);
-    store(this->dndv, dndv);
+
+    num_prims = nfaces;
+    read(vertices, nverts);
+    read(normals, nverts);
+    read(uvs, nverts);
+    read(indices, nfaces);
+    read(dpdu, nfaces);
+    read(dpdv, nfaces);
+    read(dndu, nfaces);
+    read(dndv, nfaces);
 }
 
 auto Mesh::size() const noexcept -> usize {
@@ -244,56 +175,6 @@ auto Mesh::sample(
         dndu[idx],
         dndv[idx],
     };
-}
-
-auto Mesh::query(
-    core::Ray const& r, usize idx
-) const noexcept -> fv4 {
-    auto rs = r.d;
-    auto ri = core::maxi(core::abs(rs));
-    std::swap(rs[2], rs[ri]);
-    auto rt = fv3{
-                  -rs[0], -rs[1], 1.f
-              }
-        / rs[2];
-
-    auto local_to_shear = [&](auto&& x) {
-        auto y = x - r.o;
-        std::swap(y[2], y[ri]);
-        auto z = y[2] * rt;
-        y[2] = 0.f;
-        return y + z;
-    };
-
-    auto prim = indices[idx];
-    auto v = core::vector<fv3, 3>{
-        local_to_shear(vertices[prim[0]]),
-        local_to_shear(vertices[prim[1]]),
-        local_to_shear(vertices[prim[2]]),
-    };
-
-    auto ef = [](fv2 p, fv2 v0, fv2 v1) -> f32 {
-        return core::determinant(fm22{v1 - v0, p - v0});
-    };
-    auto e = fv3{
-        ef({0.f}, v[1], v[2]),
-        ef({0.f}, v[2], v[0]),
-        ef({0.f}, v[0], v[1]),
-    };
-    auto det = core::sum(e);
-
-    if (false
-        || core::abs(det) < core::epsilon<f32>
-        || core::signbit(e[0]) != core::signbit(e[1])
-        || core::signbit(e[1]) != core::signbit(e[2])) return fv4{core::inf<f32>};
-
-    auto bary = e / det;
-    auto t = core::blerp(v, bary)[2];
-    if (t < core::epsilon<f32>) return fv4{core::inf<f32>};
-
-    auto ng = core::cross(vertices[prim[1]] - vertices[prim[0]], vertices[prim[2]] - vertices[prim[0]]);
-    auto face = core::dot(ng, r.d) < 0.f ? 1.f : -1.f;
-    return fv4{bary[1], bary[2], face, t};
 }
 
 auto Mesh::pdf(

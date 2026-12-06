@@ -5,12 +5,13 @@ namespace mtt::render {
 
 auto grad(
     core::Ray_Differential const& diff,
-    render::Shape_Interaction const& intr
+    Shape_Interaction const& intr
 ) noexcept -> fv4 {
     auto tangent = core::Plane{intr.p, intr.n};
     auto dt = core::hit(diff.r, tangent);
     auto dxt = core::hit(diff.rx, tangent);
     auto dyt = core::hit(diff.ry, tangent);
+    if (!core::isfinite(dt) || !core::isfinite(dxt) || !core::isfinite(dyt)) return fv4{0.f};
 
     auto p = diff.r.o + dt * diff.r.d;
     auto dpdx = diff.rx.o + dxt * diff.rx.d - p;
@@ -24,7 +25,7 @@ auto grad(
 
 auto propagate(
     core::Ray_Differential const& diff,
-    render::Shape_Interaction const& intr,
+    Shape_Interaction const& intr,
     fv4 const& duvdxy,
     fv3 const& wi, fv4 const& eta
 ) noexcept -> core::Ray_Differential {

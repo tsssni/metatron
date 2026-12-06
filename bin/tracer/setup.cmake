@@ -1,1 +1,1 @@
-list(APPEND deps metatron)
+list(APPEND deps mimalloc render)

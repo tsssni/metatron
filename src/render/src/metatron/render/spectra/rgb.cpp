@@ -4,11 +4,11 @@
 
 namespace mtt::render {
 
-using Spectrum_Type = render::Color_Space::Spectrum_Type;
+using Spectrum_Type = Color_Space::Spectrum_Type;
 
-Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, render::Color_Space const* color_space) noexcept {
-    auto cs = color_space;
-    illuminant = type == Spectrum_Type::illuminant ? color_space->illuminant : nullptr;
+Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, Color_Space const* color_space) noexcept {
+    auto* cs = twinv<Color_Space>{(Color_Space*)color_space}.map().ptr;
+    illuminant = type == Spectrum_Type::illuminant ? cs->illuminant : nullptr;
 
     s = 1.f;
     switch (type) {
@@ -22,8 +22,13 @@ Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, render::Color_Space cons
         s = 2.f * core::max(rgb);
         break;
     }
+    if (s <= 0.f) {
+        s = 0.f;
+        c = fv3{0.f};
+        return;
+    }
     rgb = rgb / s;
-    s /= type == Spectrum_Type::illuminant ? color_space->illuminant_Y_integral : 1.f;
+    s /= type == Spectrum_Type::illuminant ? cs->illuminant_Y_integral : 1.f;
 
     if (core::constant(rgb)) {
         c = fv3{(rgb[0] - 0.5f) / core::pow<1, 2>(rgb[0] * (1.f - rgb[0])), 0.f, 0.f};
@@ -36,7 +41,12 @@ Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, render::Color_Space cons
     auto y = rgb[(maxc + 2) % 3] * (cs->table_res - 1) / z;
 
     // compute integer indices and offsets for coefficient interpolation
-    auto scale = std::span<f32 const>{cs->scale.ptr, (usize)cs->table_res};
+    auto scale_view = bufv<f32>{cs->scale.ptr};
+    auto table_view = bufv<f32>{cs->table.ptr};
+    scale_view.map();
+    table_view.map();
+
+    auto scale = std::span<f32 const>{scale_view.ptr, (usize)cs->table_res};
     auto bound = i32(std::ranges::lower_bound(scale, z) - std::begin(scale));
     auto xi = core::min((i32)x, cs->table_res - 2);
     auto yi = core::min((i32)y, cs->table_res - 2);
@@ -44,7 +54,7 @@ Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, render::Color_Space cons
 
     auto dx = x - xi;
     auto dy = y - yi;
-    auto dz = (z - cs->scale[zi]) / (cs->scale[zi + 1] - cs->scale[zi]);
+    auto dz = (z - scale_view[zi]) / (scale_view[zi + 1] - scale_view[zi]);
 
     // trilinearly interpolate sigmoid polynomial coefficients
     for (auto i = 0; i < 3; ++i) {
@@ -53,7 +63,7 @@ Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, render::Color_Space cons
             auto idx = maxc * cs->table_res + zi + dz;
             idx = idx * cs->table_res + yi + dy;
             idx = idx * cs->table_res + xi + dx;
-            return cs->table[idx * 3 + i];
+            return table_view[idx * 3 + i];
         };
 
         c[2 - i] = core::lerp(
@@ -70,6 +80,9 @@ Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, render::Color_Space cons
             dz
         );
     }
+
+    scale_view.unmap();
+    table_view.unmap();
 }
 
 auto Rgb_Spectrum::operator()(f32 lambda) const noexcept -> f32 {

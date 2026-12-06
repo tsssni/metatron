@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/infra/vector.hpp>
 #include <metatron/core/stl/concept.hpp>
 #include <metatron/core/stl/function.hpp>
 #include <metatron/core/stl/singleton.hpp>
@@ -7,6 +8,7 @@
 #include <mutex>
 #include <stack>
 #include <thread>
+#include <vector>
 
 namespace mtt::core {
 
@@ -39,30 +41,7 @@ private:
     bool stop{false};
 };
 
-inline scheduler::scheduler(usize num_threads) noexcept {
-    auto storage = std::vector<task>{};
-    storage.reserve(64);
-    threads.reserve(num_threads);
-    tasks = decltype(tasks){std::move(storage)};
-    for (auto i = 0; i < num_threads; ++i) {
-        threads.emplace_back([this] { while (true) {
-        auto lock = std::unique_lock{mutex};
-        cv.wait(lock, [this] { return !tasks.empty() || stop; });
-        if (stop && tasks.empty()) break;
-        auto task = std::move(tasks.top());
-        tasks.pop(); lock.unlock(); (*task)();
-    } });
-    }
-}
-
-inline scheduler::~scheduler() noexcept {
-    {
-        auto lock = std::lock_guard{mutex};
-        stop = true;
-    }
-    cv.notify_all();
-    for (auto& t : threads) t.join();
-}
+extern template struct singleton<scheduler>;
 
 template<typename F, usize size>
 auto scheduler::sync_parallel(uzv<size> const& grid, F&& f) noexcept requires(std::invocable<F, uzv<size>> && size >= 1 && size <= 3) {
@@ -78,15 +57,6 @@ template<std::invocable F>
 auto scheduler::async_dispatch(F&& f) noexcept {
     return instance().dispatch(std::forward<F>(f));
 }
-
-auto inline scheduler::index() noexcept -> usize {
-    auto static thread_local tid = maxv<u32>;
-    auto static aid = std::atomic<u32>{0};
-    if (tid == maxv<u32>) tid = aid.fetch_add(1);
-    return tid;
-}
-
-auto inline scheduler::size() noexcept -> usize { return instance().threads.size() + 1; }
 
 template<typename F, usize size>
 auto scheduler::parallel(uzv<size> const& grid, F&& f, bool sync) noexcept requires(true && std::invocable<F, uzv<size>> && std::same_as<std::invoke_result_t<F, uzv<size>>, void> && size >= 1 && size <= 3) {
@@ -146,5 +116,31 @@ auto scheduler::dispatch(F&& f) noexcept {
     cv.notify_one();
     return future;
 }
+
+template<typename T>
+struct thread_list final {
+    std::vector<T> items;
+
+    template<std::invocable F>
+    requires std::same_as<std::invoke_result_t<F>, T>
+    thread_list(F&& f) noexcept {
+        items.reserve(scheduler::size());
+        for (auto i = 0uz; i < scheduler::size(); ++i)
+            items.emplace_back(f());
+    }
+
+    operator T&() noexcept { return items[scheduler::index()]; }
+    operator T const&() const noexcept { return items[scheduler::index()]; }
+
+    auto operator*() noexcept -> T& { return items[scheduler::index()]; }
+    auto operator*() const noexcept -> T const& { return items[scheduler::index()]; }
+    auto operator->() noexcept -> T* { return &items[scheduler::index()]; }
+    auto operator->() const noexcept -> T const* { return &items[scheduler::index()]; }
+
+    auto begin() noexcept { return items.begin(); }
+    auto end() noexcept { return items.end(); }
+    auto begin() const noexcept { return items.begin(); }
+    auto end() const noexcept { return items.end(); }
+};
 
 }

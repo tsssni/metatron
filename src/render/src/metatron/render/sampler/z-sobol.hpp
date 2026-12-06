@@ -1,9 +1,10 @@
 #pragma once
 #include <metatron/render/sampler/context.hpp>
+#include <metatron/core/infra/prelude.hpp>
 
 namespace mtt::render {
 
-struct Z_Sobol_Sampler final {
+struct [[mtt::reflection]] Z_Sobol_Sampler final {
     buf<u32> matrices;
     Z_Sobol_Sampler() noexcept;
 

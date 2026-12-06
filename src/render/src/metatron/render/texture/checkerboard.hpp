@@ -1,19 +1,20 @@
 #pragma once
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/scene/resource.hpp>
 
 namespace mtt::render {
 
-struct Checkerboard_Texture final {
-    render::Spectrum x;
-    render::Spectrum y;
+struct [[mtt::reflection]] Checkerboard_Texture final {
+    Spectrum x;
+    Spectrum y;
     uv2 uv_scale;
     f32 w_x;
     f32 w_y;
 
     Checkerboard_Texture(
-        render::Spectrum x,
-        render::Spectrum y,
-        render::Spectrum CIE_Y,
+        Spectrum x,
+        Spectrum y,
+        Spectrum CIE_Y = scene::ref<Spectrum, "/spectra/CIE-Y">,
         uv2 uv_scale = {1}
     ) noexcept;
 

@@ -226,9 +226,9 @@ auto constexpr cbrt(vector<T, size> const& x) noexcept -> vector<T, size> {
     return foreach([](T const& v, auto) { return cbrt(v); }, x);
 }
 
-template<usize n, usize d = 1, typename T, usize size>
+template<usize n, usize d = 1, bool guarded = false, typename T, usize size>
 auto constexpr pow(vector<T, size> const& x) noexcept -> vector<T, size> requires(d == 1 || floating_point<T>) {
-    return foreach([](T const& v, auto) { return pow<n, d>(v); }, x);
+    return foreach([](T const& v, auto) { return pow<n, d, guarded>(v); }, x);
 }
 
 template<typename T, usize size>

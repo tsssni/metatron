@@ -1,4 +1,5 @@
 #include <metatron/render/spectra/discrete.hpp>
+#include <metatron/core/stl/filesystem.hpp>
 #include <fstream>
 #include <sstream>
 #include <vector>
@@ -6,7 +7,7 @@
 namespace mtt::render {
 
 Discrete_Spectrum::Discrete_Spectrum(std::string const& path) noexcept {
-    auto file = std::ifstream{path};
+    auto file = std::ifstream{core::filesystem::find(path)};
     auto line = std::string{};
     auto data = std::vector<fv2>{};
     data.reserve(256);

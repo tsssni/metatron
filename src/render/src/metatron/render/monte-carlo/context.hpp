@@ -8,7 +8,7 @@ namespace mtt::render {
 
 struct Monte_Carlo_Context final {
     Integrator integrator;
-    Acceleration accel;
+    Acceleration const* accel = nullptr;
     Emitter emitter;
     Sampler sampler;
     Filter filter;

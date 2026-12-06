@@ -124,7 +124,7 @@ auto constexpr sqrt(complex<T> const& z) noexcept -> complex<T> {
 template<floating_point T>
 auto constexpr sqr(complex<T> const& z) noexcept -> complex<T> { return z * z; }
 
-template<usize n, usize d = 1, floating_point T>
+template<usize n, usize d = 1, bool guarded = false, floating_point T>
 auto constexpr pow(complex<T> x) noexcept -> complex<T> {
     auto y = [&] {
         if constexpr (d == 1) return x;

@@ -1,20 +1,21 @@
 #pragma once
 #include <metatron/render/media/henyey-greenstein.hpp>
+#include <metatron/scene/resource.hpp>
 
 namespace mtt::render {
 
-struct Homogeneous_Medium final {
-    render::Henyey_Greenstein_Phase_Function phase;
-    render::Spectrum sigma_a;
-    render::Spectrum sigma_s;
-    render::Spectrum sigma_e;
+struct [[mtt::reflection]] Homogeneous_Medium final {
+    Henyey_Greenstein_Phase_Function phase;
+    Spectrum sigma_a = scene::ref<Spectrum, "/spectra/zero">;
+    Spectrum sigma_s = scene::ref<Spectrum, "/spectra/zero">;
+    Spectrum sigma_e = scene::ref<Spectrum, "/spectra/zero">;
 
     struct Iterator final {
         Homogeneous_Medium const* medium;
         core::Ray r;
         fv4 lambda;
         f32 t_max;
-        auto march(f32 u) noexcept -> Medium_Interaction<render::Henyey_Greenstein_Phase_Function>;
+        auto march(f32 u) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
     };
 
     auto begin(

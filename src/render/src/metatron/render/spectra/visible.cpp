@@ -1,5 +1,6 @@
 #include <metatron/render/spectra/visible.hpp>
 #include <metatron/core/math/cmath.hpp>
+#include <metatron/core/stl/filesystem.hpp>
 #include <fstream>
 #include <sstream>
 
@@ -8,7 +9,7 @@ namespace mtt::render {
 Visible_Spectrum::Visible_Spectrum(std::string const& path) noexcept
 : storage((usize)(visible_lambda[1] - visible_lambda[0]) + 1) {
     auto idx = 0;
-    auto file = std::ifstream{path};
+    auto file = std::ifstream{core::filesystem::find(path)};
     storage.map();
 
     auto line = std::string{};

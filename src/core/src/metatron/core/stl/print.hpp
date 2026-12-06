@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/infra/matrix.hpp>
 #include <cpptrace/cpptrace.hpp>
 #include <format>
 #include <print>

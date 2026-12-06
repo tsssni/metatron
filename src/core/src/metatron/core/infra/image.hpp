@@ -80,6 +80,7 @@ struct bc final {
         || ((n == 1 || n == 2 || n == 3 || n == 7) && (e == encoding::un || e == encoding::srgb))
         || ((n == 4 || n == 5) && (e == encoding::un || e == encoding::sn))
         || (n == 6 && (e == encoding::uf || e == encoding::sf));
+    auto static constexpr mode = n;
     auto static constexpr block = bv2{4, 4};
     auto static constexpr bytes = usize{n == 1 || n == 4 ? 8 : 16};
 };
@@ -100,9 +101,13 @@ concept encodable = [] {
     }
 }();
 
+template<typename R, usize dims, usize usage>
+concept imagable = array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4;
+
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 struct image final {
+    struct pixel;
     auto static constexpr sampled = 1uz << 0;
     auto static constexpr storage = 1uz << 1;
 
@@ -122,30 +127,30 @@ struct image final {
     auto destroy() noexcept -> void requires(unique);
 
     template<typename S, encoding E>
-    auto update(uzv4 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique>;
+    auto update(uzv3 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique>;
 
-    auto size(i32 mip = -1) const noexcept -> uzv4;
+    auto size(i32 mip = -1) const noexcept -> uzv3;
     auto operator[](fv2 uv, fv4 duvdxy) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0 && dims == 2);
     auto operator[](fv3 uvw) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0);
-    auto operator[](uzv3 xyz) noexcept -> R& requires((usage & storage) != 0);
+    auto operator[](uzv3 xyz) noexcept -> pixel requires((usage & storage) != 0);
     auto operator[](uzv3 xyz) const noexcept -> R;
     operator u32() const noexcept;
     operator bool() const noexcept;
 };
 
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 template<bool rhs_unique>
 image<R, dims, usage, unique>::image(image<R, dims, usage, rhs_unique> const& rhs) noexcept requires(!unique && rhs_unique)
 : idx(rhs.idx) {}
 
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::image(image&& rhs) noexcept requires(unique)
 : idx(std::exchange(rhs.idx, maxv<u32>)) {}
 
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::operator=(image&& rhs) noexcept -> image& requires(unique) {
     auto next = std::exchange(rhs.idx, maxv<u32>);
     destroy();
@@ -154,20 +159,20 @@ auto image<R, dims, usage, unique>::operator=(image&& rhs) noexcept -> image& re
 }
 
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::~image() noexcept requires(unique) { destroy(); }
 
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::operator u32() const noexcept { return idx; }
 
 template<typename R, usize dims, usize usage, bool unique>
-requires(array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3) && usage > 0 && usage < 4)
+requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::operator bool() const noexcept { return idx != maxv<u32>; }
 
 template<typename I>
-concept tiled = requires {
-    []<typename R, usize dims, usize usage, bool unique>(image<R, dims, usage, unique> const*) {}((I const*)nullptr);
+concept tiled = requires(I const* p) {
+    []<typename R, usize dims, usize usage, bool unique>(image<R, dims, usage, unique> const*) {}(p);
 };
 
 }
@@ -208,3 +213,5 @@ using urw2v = urw<2, false>;
 using urw3v = urw<3, false>;
 
 }
+
+#include <metatron/core/backend/image.hpp>

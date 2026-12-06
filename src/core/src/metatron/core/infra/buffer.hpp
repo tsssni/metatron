@@ -44,8 +44,8 @@ struct buffer final {
     explicit operator u64() const noexcept;
     operator bool() const noexcept;
 
-    auto map() noexcept -> void requires(h != heap::device && h != heap::host);
-    auto unmap() noexcept -> void requires(h != heap::device && h != heap::host);
+    auto map() noexcept -> buffer& requires(h != heap::device && h != heap::host);
+    auto unmap() noexcept -> buffer& requires(h != heap::device && h != heap::host);
 };
 
 template<typename T, heap h, usize alignment, bool unique>
@@ -88,18 +88,18 @@ struct span final {
 };
 
 template<typename B>
-concept pointer = requires {
-    []<typename T, heap h, usize alignment>(buffer<T, h, alignment, false> const*) {}((B const*)nullptr);
+concept pointer = requires(B const* p) {
+    []<typename T, heap h, usize alignment>(buffer<T, h, alignment, false> const*) {}(p);
 };
 
 template<typename S>
-concept dual = requires {
-    []<typename T, usize alignment>(span<T, heap::twin, alignment> const*) {}((S const*)nullptr);
+concept dual = requires(S const* p) {
+    []<typename T, usize alignment>(span<T, heap::twin, alignment> const*) {}(p);
 };
 
 template<typename S>
-concept contiguous = requires {
-    []<typename T, heap h, usize alignment>(span<T, h, alignment> const*) {}((S const*)nullptr);
+concept contiguous = requires(S const* p) {
+    []<typename T, heap h, usize alignment>(span<T, h, alignment> const*) {}(p);
 };
 
 }
@@ -109,4 +109,27 @@ namespace mtt {
 template<typename T, core::heap h = core::heap::coherent, usize alignment = sizeof(u32)>
 using buf = core::buffer<T, h, alignment, true>;
 
+template<typename T, core::heap h = core::heap::coherent, usize alignment = sizeof(u32)>
+using bufv = core::buffer<T, h, alignment, false>;
+
+template<typename T, usize alignment = sizeof(u32)>
+using dvb = core::buffer<T, core::heap::device, alignment, true>;
+
+template<typename T, usize alignment = sizeof(u32)>
+using dvbv = core::buffer<T, core::heap::device, alignment, false>;
+
+template<typename T, usize alignment = sizeof(u32)>
+using hsb = core::buffer<T, core::heap::host, alignment, true>;
+
+template<typename T, usize alignment = sizeof(u32)>
+using hsbv = core::buffer<T, core::heap::host, alignment, false>;
+
+template<typename T, usize alignment = sizeof(u32)>
+using twin = core::buffer<T, core::heap::twin, alignment, true>;
+
+template<typename T, usize alignment = sizeof(u32)>
+using twinv = core::buffer<T, core::heap::twin, alignment, false>;
+
 }
+
+#include <metatron/core/backend/buffer.hpp>

@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/infra/vector.hpp>
 #include <metatron/core/math/transform.hpp>
 
 namespace mtt::core {

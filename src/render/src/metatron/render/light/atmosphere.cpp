@@ -113,7 +113,7 @@ struct Sun_Context final {
 };
 
 [[mtt::kernel]] auto load_sun(Sun_Context& ctx, uv3 px) noexcept -> void {
-    auto bspec = render::Blackbody_Spectrum{ctx.temperature};
+    auto bspec = Blackbody_Spectrum{ctx.temperature};
     auto sun_scale = fv<atmo_num_lambda>{};
     for (auto i = 0; i < atmo_num_lambda; ++i)
         sun_scale[i] = bspec(atmo_lambda[i]) * sun_blackbody_scale / sun_perp_radiance[i];
@@ -202,12 +202,13 @@ auto constexpr integral_num_samples = 200u;
 
 struct Integral_Context final {
     Atmosphere_Light* light;
-    render::Spectrum CIE_Y;
+    Spectrum CIE_Y;
     fv2 const* nodes;
     fv2* partials;
 };
 
-[[mtt::kernel]] auto integrate(Integral_Context& ctx, uv3 px, uv3 group, u32 wavesize) noexcept -> void {
+[[mtt::kernel]] auto integrate(Integral_Context& ctx, uv3 px, uv3 group, uv3) noexcept -> void {
+    auto wavesize = core::wave::size();
     auto lane = px[0] % wavesize;
     auto row = ctx.nodes[group[0]];
     auto partial = fv2{0.f};
@@ -243,7 +244,8 @@ struct Integral_Context final {
     if (core::wave::elect()) ctx.partials[group[0]] = partial;
 }
 
-[[mtt::kernel]] auto reduce(Integral_Context& ctx, uv3 px, u32 wavesize) noexcept -> void {
+[[mtt::kernel]] auto reduce(Integral_Context& ctx, uv3 px, uv3, uv3) noexcept -> void {
+    auto wavesize = core::wave::size();
     auto lane = px[0] % wavesize;
     auto luminance = fv2{0.f};
     for (auto i = lane; i < integral_num_samples; i += wavesize)
@@ -261,7 +263,7 @@ Atmosphere_Light::Atmosphere_Light(
     f32 aperture,
     f32 temperature,
     f32 intensity,
-    render::Spectrum CIE_Y,
+    Spectrum CIE_Y,
     core::recorder& recorder
 ) noexcept
 : d(core::unit_spherical_to_cartesian(direction)), t(fq::from_rotation_between({0.f, 1.f, 0.f}, d)), turbidity(turbidity), albedo(albedo) {
@@ -285,7 +287,7 @@ Atmosphere_Light::Atmosphere_Light(
         albedo,
         eta,
     };
-    // core::pipenc{recorder, load_sky, params_ctx}.dispatch({atmo_num_lambda * sky_num_params, 1, 1});
+    core::pipenc{recorder, load_sky, params_ctx}.dispatch({atmo_num_lambda * sky_num_params, 1, 1});
 
     auto radiance_ctx = Sky_Context{
         sky_radiance_table.ptr,
@@ -295,7 +297,7 @@ Atmosphere_Light::Atmosphere_Light(
         albedo,
         eta,
     };
-    // core::pipenc{recorder, load_sky, radiance_ctx}.dispatch({atmo_num_lambda, 1, 1});
+    core::pipenc{recorder, load_sky, radiance_ctx}.dispatch({atmo_num_lambda, 1, 1});
 
     auto sun_ctx = Sun_Context{
         this,
@@ -306,10 +308,10 @@ Atmosphere_Light::Atmosphere_Light(
         temperature,
         intensity,
     };
-    // core::pipenc{recorder, load_sun, sun_ctx}.dispatch({sun_num_segments * atmo_num_lambda * sun_num_ctls, 1, 1});
+    core::pipenc{recorder, load_sun, sun_ctx}.dispatch({sun_num_segments * atmo_num_lambda * sun_num_ctls, 1, 1});
 
     auto tgmm_ctx = Tgmm_Context{this, tgmm_table.ptr, eta};
-    // core::pipenc{recorder, load_tgmm, tgmm_ctx}.dispatch({tgmm_num_gaussian, 1, 1});
+    core::pipenc{recorder, load_tgmm, tgmm_ctx}.dispatch({tgmm_num_gaussian, 1, 1});
 
     auto [nodes, weights] = core::gauss_legendre<f32>(integral_num_samples);
     auto integral_nodes = buf<fv2>{integral_num_samples};
@@ -320,8 +322,8 @@ Atmosphere_Light::Atmosphere_Light(
     integral_nodes.unmap();
 
     auto ctx = Integral_Context{this, CIE_Y, integral_nodes.ptr, integral_partials.ptr};
-    // core::pipenc{recorder, integrate, ctx}.dispatch({integral_num_samples, 1, 1}, uv3{0});
-    // core::pipenc{recorder, reduce, ctx}.dispatch({1, 1, 1}, uv3{0});
+    core::pipenc{recorder, integrate, ctx}.dispatch({integral_num_samples, 1, 1}, uv3{0});
+    core::pipenc{recorder, reduce, ctx}.dispatch({1, 1, 1}, uv3{0});
     recorder.retain(std::move(integral_nodes), std::move(integral_partials));
 }
 
@@ -342,7 +344,7 @@ auto Atmosphere_Light::operator()(
     wi = core::unit_spherical_to_cartesian({theta, phi});
 
     auto s = State{core::unit_to_cos_theta(wi), core::dot(d, wi), cos_sun};
-    auto L = render::visit([&](f32 lambda, usize i) { return hosek(lambda, s); }, lambda);
+    auto L = visit([&](f32 lambda, usize i) { return hosek(lambda, s); }, lambda);
 
     auto tgmm_phi = phi + core::pi * 0.5f - phi_sun;
     auto sun_pdf = 0.f;
@@ -392,12 +394,15 @@ auto Atmosphere_Light::flags() const noexcept -> Light_Flags {
 }
 
 Atmosphere_Light::State::State(f32 cos_theta, f32 cos_gamma, f32 cos_sun) noexcept
-: cos_theta(cos_theta), cos_gamma(cos_gamma), gamma(core::acos(cos_gamma)), sqrt_cos_theta(core::pow<1, 2>(cos_theta)) {
-    auto eta = core::pi * 0.5f - core::acos(cos_theta);
+: cos_theta(core::clamp(cos_theta, 0.f, 1.f)),
+  cos_gamma(core::clamp(cos_gamma, -1.f, 1.f)),
+  gamma(core::acos(this->cos_gamma)),
+  sqrt_cos_theta(core::pow<1, 2>(this->cos_theta)) {
+    auto eta = core::max(0.f, core::pi * 0.5f - core::acos(this->cos_theta));
     segment = core::min(sun_num_segments - 1, i32(core::pow<1, 3>(eta / (core::pi * 0.5f)) * sun_num_segments));
     x = eta - core::pi * 0.5f * core::pow<3>(f32(segment) / f32(sun_num_segments));
-    auto sin_gamma_sqr = 1.f - core::pow<2>(cos_gamma);
-    cos_psi = core::pow<1, 2>(1.f - sin_gamma_sqr / (1.f - core::pow<2>(cos_sun)));
+    auto sin_gamma_sqr = 1.f - core::pow<2>(this->cos_gamma);
+    cos_psi = core::pow<1, 2, true>(1.f - sin_gamma_sqr / (1.f - core::pow<2>(cos_sun)));
 }
 
 auto Atmosphere_Light::hosek(f32 lambda, State const& s) const noexcept -> f32 {
@@ -433,7 +438,7 @@ auto Atmosphere_Light::hosek_sky(i32 idx, State const& s) const noexcept -> f32 
         + F * core::pow<2>(s.cos_gamma)
         + G * chi(H, s.cos_gamma)
         + I * s.sqrt_cos_theta;
-    return c0 * c1 * sky_radiance[idx] / render::CIE_Y_integral;
+    return c0 * c1 * sky_radiance[idx] / CIE_Y_integral;
 }
 
 auto Atmosphere_Light::hosek_sun(i32 idx, State const& s) const noexcept -> f32 {
@@ -443,7 +448,7 @@ auto Atmosphere_Light::hosek_sun(i32 idx, State const& s) const noexcept -> f32 
         L += sun_radiance[s.segment * atmo_num_lambda * sun_num_ctls + idx * sun_num_ctls + i] * x_pow;
         x_pow *= s.x;
     }
-    return L / render::CIE_Y_integral;
+    return L / CIE_Y_integral;
 }
 
 auto Atmosphere_Light::hosek_limb(i32 idx, State const& s) const noexcept -> f32 {

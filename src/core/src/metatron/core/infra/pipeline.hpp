@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/core/stl/protocol.hpp>
+#include <memory>
 
 namespace mtt::core {
 
@@ -37,11 +38,16 @@ auto cartesian::visit(F& f, T tag, Ts... tags) const noexcept -> void {
 
 template<typename F, typename C>
 struct pipenc final {
+    struct contents;
+    std::unique_ptr<contents> impl;
+
     pipenc(recorder& r, F& f, C& c) noexcept;
     ~pipenc() noexcept;
 
-    auto dispatch(uv3 groups, uv3 invocs) noexcept -> void;
-    auto dispatch(uv3 size) noexcept -> void;
+    auto dispatch(uv3 groups, uv3 invocs) noexcept -> void requires std::invocable<F, C&, uv3, uv3, uv3>;
+    auto dispatch(uv3 size) noexcept -> void requires std::invocable<F, C&, uv3>;
 };
 
 }
+
+#include <metatron/core/backend/pipeline.hpp>

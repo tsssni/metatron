@@ -6,6 +6,9 @@
 namespace mtt::core {
 
 struct memonc final {
+    struct contents;
+    std::unique_ptr<contents> impl;
+
     memonc(recorder& r) noexcept;
     ~memonc() noexcept;
 
@@ -19,3 +22,5 @@ struct memonc final {
 };
 
 }
+
+#include <metatron/core/backend/memory.hpp>

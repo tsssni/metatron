@@ -4,7 +4,7 @@
 namespace mtt::core {
 
 auto inline constexpr cartesian_to_unit_spherical(fv3 const& d) noexcept -> fv2 {
-    auto theta = acos(d[1]);
+    auto theta = acos(clamp(d[1], -1.f, 1.f));
     auto phi = atan2(d[2], d[0]);
     if (phi < 0.f) phi += 2.f * pi;
     return {theta, phi};
@@ -12,7 +12,7 @@ auto inline constexpr cartesian_to_unit_spherical(fv3 const& d) noexcept -> fv2 
 
 auto inline constexpr unit_spherical_to_cartesian(f32 cos_theta, f32 phi) noexcept -> fv3 {
     auto sin_theta_2 = 1.f - cos_theta * cos_theta;
-    auto sin_theta = pow<1, 2>(sin_theta_2);
+    auto sin_theta = pow<1, 2, true>(sin_theta_2);
     auto x = sin_theta * cos(phi);
     auto z = sin_theta * sin(phi);
     auto y = cos_theta;

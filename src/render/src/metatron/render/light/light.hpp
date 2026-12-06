@@ -5,8 +5,6 @@
 
 namespace mtt::render {
 
-auto init() noexcept -> void;
-
 struct Light final : core::protocol<Area_Light, Environment_Light, Atmosphere_Light> {
     using protocol::protocol;
 

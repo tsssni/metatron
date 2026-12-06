@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/core/infra/prelude.hpp>
 #include <metatron/core/math/ray.hpp>
 #include <metatron/core/math/transform.hpp>
 #include <metatron/core/stl/concept.hpp>
@@ -22,7 +23,7 @@ concept Phase_Function = requires(
     { t.sample(ctx, u) } noexcept -> std::same_as<Phase_Interaction>;
 };
 
-template<render::Phase_Function Phase_Function>
+template<Phase_Function Phase_Function>
 struct Medium_Interaction final {
     Phase_Function phase;
     fv3 p;

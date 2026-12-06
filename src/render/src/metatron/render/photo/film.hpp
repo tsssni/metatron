@@ -1,6 +1,7 @@
 #pragma once
 #include <metatron/render/filter/filter.hpp>
 #include <metatron/render/spectra/stochastic.hpp>
+#include <metatron/scene/resource.hpp>
 
 namespace mtt::render {
 
@@ -13,26 +14,38 @@ struct Fixel final {
     fv2 dxdy;
     f32 weight;
 
-    auto operator=(render::Stochastic_Spectrum const& spectrum) noexcept -> void;
+    auto operator=(Stochastic_Spectrum const& spectrum) noexcept -> void;
 };
 
-struct Film final {
+struct [[mtt::reflection]] Film final {
     u32 spp;
     u32 depth;
     u32 stride;
     fv2 film_size;
+    uv2 image_size;
 
-    render::Spectrum r;
-    render::Spectrum g;
-    render::Spectrum b;
-    render::Color_Space const* color_space;
+    Spectrum r;
+    Spectrum g;
+    Spectrum b;
+    Color_Space const* color_space;
 
-    frw2 image;
+    dvb<f32> image;
     fv2 dxdy;
-    auto update(uv2 image_size) noexcept -> void;
+
+    Film(
+        u32 spp = 16,
+        u32 depth = 16,
+        u32 stride = 1,
+        fv2 film_size = {0.036f, 0.024f},
+        uv2 image_size = {1920, 1080},
+        Spectrum r = scene::ref<Spectrum, "/spectra/CIE-X">,
+        Spectrum g = scene::ref<Spectrum, "/spectra/CIE-Y">,
+        Spectrum b = scene::ref<Spectrum, "/spectra/CIE-Z">,
+        Color_Space const* color_space = scene::ref<Color_Space const*, "/color-space/sRGB">
+    ) noexcept;
 
     auto operator()(
-        render::Filter filter,
+        Filter filter,
         uzv2 const& pixel,
         fv2 const& u
     ) noexcept -> Fixel;

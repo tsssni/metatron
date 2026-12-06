@@ -8,7 +8,7 @@
 namespace mtt::core {
 
 template<floating_point T>
-auto gauss_legendre(i32 n) {
+auto constexpr gauss_legendre(i32 n) {
     using A = std::vector<T>;
     auto p = A(n), w = A(n);
     n--;

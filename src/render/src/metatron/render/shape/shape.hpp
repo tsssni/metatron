@@ -14,7 +14,7 @@ struct Shape final : core::protocol<Mesh, Sphere> {
         fv4 const& pos, usize idx
     ) const noexcept -> Shape_Interaction;
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
-    auto query(core::Ray const& r, usize idx) const noexcept -> fv4;
+    auto intersect() const noexcept -> core::intrfn;
 };
 
 auto inline Shape::size() const noexcept -> usize {
@@ -36,8 +36,8 @@ auto inline Shape::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx)
     return visit([&, idx](auto* p) noexcept { return p->sample(ctx, u, idx); });
 }
 
-auto inline Shape::query(core::Ray const& r, usize idx) const noexcept -> fv4 {
-    return visit([&, idx](auto* p) noexcept { return p->query(r, idx); });
+auto inline Shape::intersect() const noexcept -> core::intrfn {
+    return visit([](auto* p) noexcept { return p->intersect(); });
 }
 
 template<typename T>

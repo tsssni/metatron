@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/core/infra/accel.hpp>
+#include <metatron/core/infra/atomic.hpp>
 #include <metatron/core/infra/buffer.hpp>
 #include <metatron/core/infra/command.hpp>
 #include <metatron/core/infra/complex.hpp>

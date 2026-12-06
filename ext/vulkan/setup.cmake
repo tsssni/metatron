@@ -1,4 +1,7 @@
-if(NOT system MATCHES "darwin")
+if(system MATCHES "darwin")
+    extend(VulkanHeaders)
+    list(APPEND deps Vulkan::Headers)
+else()
     extend(Vulkan)
     list(APPEND deps Vulkan::Vulkan Vulkan::Headers)
 endif()

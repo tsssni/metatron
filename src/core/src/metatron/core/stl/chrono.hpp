@@ -1,8 +1,7 @@
 #pragma once
-#include <metatron/core/stl/print.hpp>
+#include <metatron/core/infra/type.hpp>
 #include <atomic>
 #include <chrono>
-#include <cstdio>
 
 namespace mtt::core {
 
@@ -49,24 +48,5 @@ private:
     core::timer timer;
     usize total;
 };
-
-inline progress::progress(usize total) noexcept
-: total(total) {}
-
-auto inline progress::operator+(usize size) noexcept -> void {
-    auto count = atomic_count.fetch_add(size) + 1;
-    auto percent = static_cast<usize>(100.f * count / total);
-
-    auto last = atomic_percent.load();
-    if (percent > last && atomic_percent.compare_exchange_weak(last, percent)) {
-        auto [ms, s, mi] = timer.ts<usize, milliseconds, seconds, minutes>();
-        auto total_s = ms * 100 / percent / 1000;
-        std::print("\rprogress: {}% time: [{:02d}:{:02d}/{:02d}:{:02d}]", percent, mi, s % 60, total_s / 60, total_s % 60);
-        std::fflush(stdout);
-    }
-}
-
-auto inline progress::operator++() noexcept -> void { *this + 1; }
-auto inline progress::operator~() noexcept -> void { std::println(); }
 
 }

@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/core/infra/prelude.hpp>
 
 namespace mtt::render {
 
