@@ -1,15 +1,16 @@
 function(derive unit)
-    set(target metatron-${unit})
+    set(target mtt-${unit})
     if(NOT TARGET ${target})
         return()
     endif()
-    get_property(path TARGET ${target} PROPERTY metatron-path)
-    get_property(mode TARGET ${target} PROPERTY metatron-mode)
-    get_property(origin TARGET metatron-build PROPERTY metatron-origin)
+    get_property(path TARGET ${target} PROPERTY mtt-path)
+    get_property(mode TARGET ${target} PROPERTY mtt-mode)
+    get_property(access TARGET ${target} PROPERTY mtt-access)
+    get_property(origin TARGET mtt-build PROPERTY mtt-origin)
 
     if(${mode} STREQUAL "bin")
         set_target_properties(${target} PROPERTIES INSTALL_RPATH "${origin}/../lib")
-    elseif(${mode} STREQUAL "lib")
+    elseif(${mode} STREQUAL "lib" OR (${mode} STREQUAL "src" AND NOT ${access} STREQUAL "INTERFACE"))
         set_target_properties(${target} PROPERTIES INSTALL_RPATH "${origin}")
     endif()
 
@@ -30,7 +31,25 @@ function(derive unit)
         )
     endif()
 
-    if(${mode} STREQUAL "lib" AND EXISTS ${path}/src/include)
+    if(${mode} STREQUAL "src")
+        if(EXISTS ${path}/src/metatron)
+            install(
+                DIRECTORY ${path}/src/metatron/
+                DESTINATION include/metatron
+                FILES_MATCHING PATTERN "*.hpp"
+            )
+        endif()
+        get_property(features TARGET ${target} PROPERTY mtt-features)
+        foreach(feature ${features})
+            if(EXISTS ${path}/src-${feature}/metatron)
+                install(
+                    DIRECTORY ${path}/src-${feature}/metatron/
+                    DESTINATION include/metatron
+                    FILES_MATCHING PATTERN "*.hpp"
+                )
+            endif()
+        endforeach()
+    elseif(${mode} STREQUAL "lib" AND EXISTS ${path}/src/include)
         install(
             DIRECTORY ${path}/src/include/
             DESTINATION include/${target}
@@ -39,31 +58,18 @@ function(derive unit)
 endfunction()
 
 function(release)
-    get_property(metatron-units TARGET metatron-build PROPERTY metatron-units)
-    get_property(metatron-exts TARGET metatron-build PROPERTY metatron-exts)
-    get_property(metatron-mods TARGET metatron-build PROPERTY metatron-mods)
-    get_property(origin TARGET metatron-build PROPERTY metatron-origin)
-
-    set_target_properties(metatron PROPERTIES INSTALL_RPATH "${origin}")
-    install(
-        TARGETS metatron
-        EXPORT metatron-targets
-        LIBRARY DESTINATION lib
-    )
-
-    install(
-        DIRECTORY ${CMAKE_SOURCE_DIR}/include/metatron/
-        DESTINATION include/metatron
-        FILES_MATCHING PATTERN "*.hpp"
-    )
+    get_property(mtt-units TARGET mtt-build PROPERTY mtt-units)
+    get_property(mtt-exts TARGET mtt-build PROPERTY mtt-exts)
+    get_property(mtt-mods TARGET mtt-build PROPERTY mtt-mods)
 
     install(
         EXPORT metatron-targets
         FILE metatron-targets.cmake
+        NAMESPACE mtt::
         DESTINATION lib/cmake/metatron
     )
     install(
-        FILES ${metatron-mods}
+        FILES ${mtt-mods}
         DESTINATION lib/cmake/metatron
     )
 
@@ -83,6 +89,8 @@ function(release)
         FILES
             ${CMAKE_CURRENT_BINARY_DIR}/metatron-config.cmake
             ${CMAKE_CURRENT_BINARY_DIR}/metatron-version.cmake
+            ${CMAKE_SOURCE_DIR}/cmake/generate.cmake
+            ${CMAKE_SOURCE_DIR}/scripts/reflect.py
         DESTINATION lib/cmake/metatron
     )
     install(
@@ -92,9 +100,9 @@ function(release)
 endfunction()
 
 function(deploy)
-    get_property(metatron-units TARGET metatron-build PROPERTY metatron-units)
+    get_property(mtt-units TARGET mtt-build PROPERTY mtt-units)
 
-    foreach(unit ${metatron-units})
+    foreach(unit ${mtt-units})
         derive(${unit})
     endforeach()
 

@@ -1,0 +1,6 @@
+[tool.ruff]
+line-length = 320
+extend-exclude = ["build", "ext"]
+
+[tool.ruff.format]
+line-ending = "lf"

@@ -1,15 +1,19 @@
 {
-  argparse,
-  assimp,
+  astc-encoder,
+  bcdec,
   clangStdenv,
   cmake,
   cpptrace,
   glaze,
+  ktx-tools,
   lib,
+  magic-enum,
   metal-cpp,
+  mimalloc,
   ninja,
-  openimageio,
+  openexr,
   openvdb,
+  python3,
   vulkan-loader,
   vulkan-headers,
   vulkan-tools,
@@ -17,39 +21,45 @@
 }:
 let
   stdenv = clangStdenv;
+  preset = "rel-cpu";
 in
 stdenv.mkDerivation {
   pname = "metatron";
   version = "0.3.0";
 
   src = ../.;
-  # src = fetchFromGitHub {
-  #   owner = "tsssni";
-  #   repo = "metatron";
-  #   rev = "";
-  #   sha256 = "";
-  # };
 
   nativeBuildInputs = [
     cmake
     ninja
+    (python3.withPackages (ps: [ ps.libclang ]))
   ];
 
   buildInputs = [
-    argparse
-    assimp
+    (astc-encoder.overrideAttrs (old: {
+      cmakeFlags = (old.cmakeFlags or [ ]) ++ [
+        "-DASTCENC_SHAREDLIB=ON"
+      ];
+      postInstall = (old.postInstall or "") + ''
+        install -Dm644 ../Source/astcenc.h $out/include/astcenc.h
+      '';
+    }))
+    bcdec
     cpptrace
     (glaze.override {
       enableSSL = false;
       enableInterop = false;
     })
-    openimageio
+    ktx-tools
+    magic-enum
+    mimalloc
+    openexr
     openvdb
+    vulkan-headers
     zlib
   ]
   ++ (lib.optionals stdenv.hostPlatform.isLinux [
     vulkan-loader
-    vulkan-headers
     vulkan-tools
   ])
   ++ (lib.optionals stdenv.hostPlatform.isDarwin [
@@ -57,16 +67,16 @@ stdenv.mkDerivation {
   ]);
 
   cmakeFlags = [
-    "--preset rel"
+    "--preset ${preset}"
   ];
 
   buildPhase = ''
     cd ..
-    cmake --build build/rel
+    cmake --build build/${preset}
   '';
 
   installPhase = ''
-    cd build/rel
+    cd build/${preset}
     cmake --install . --prefix $out
   '';
 
@@ -74,10 +84,6 @@ stdenv.mkDerivation {
     description = "physically-based path-tracing renderer";
     homepage = "github.com/tsssni/metatron";
     license = licenses.gpl3;
-    platforms = [
-      "x86_64-linux"
-      "aarch64-linux"
-      "aarch64-darwin"
-    ];
+    platforms = platforms.linux ++ platforms.darwin;
   };
 }
