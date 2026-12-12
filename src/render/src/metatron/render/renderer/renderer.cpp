@@ -19,12 +19,14 @@ struct Context final {
     uv2 size;
 };
 
-[[mtt::kernel]] auto clear(Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto clear(Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
     for (auto i = 0uz; i < 4uz; ++i) ctx.image[idx + i] = 0.f;
 }
 
-[[mtt::kernel]] auto normalize(Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto normalize(Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
     auto w = ctx.image[idx + 3];
     for (auto i = 0uz; i < 4uz; ++i)

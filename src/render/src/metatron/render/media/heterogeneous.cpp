@@ -10,12 +10,12 @@ struct Context final {
     frw3v storage;
 };
 
-[[mtt::kernel]] auto major(Context& ctx, uv3 px, uv3 group, uv3 groups) noexcept -> void {
+[[mtt::kernel]] auto major(Context& ctx, core::invocation ivc) noexcept -> void {
     auto wavesize = core::wave::size();
-    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{groups};
+    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
 
-    auto p0 = ctx.bbox.p_min + fv3{group} * voxel_size;
-    auto p1 = ctx.bbox.p_min + (fv3{group} + 1.f) * voxel_size;
+    auto p0 = ctx.bbox.p_min + fv3{ivc.group} * voxel_size;
+    auto p1 = ctx.bbox.p_min + (fv3{ivc.group} + 1.f) * voxel_size;
     auto b_min = ctx.density.to_index(p0);
     auto b_max = ctx.density.to_index(p1);
     auto p_min = core::min(b_min, b_max);
@@ -24,7 +24,7 @@ struct Context final {
     auto maj = core::low<f32>;
     auto extent = uzv3{p_max - p_min + 1};
     auto count = core::prod(extent);
-    auto lane = px[0] % wavesize;
+    auto lane = ivc.global[0] % wavesize;
 
     for (auto i = (usize)lane; i < count; i += wavesize) {
         auto idx = iv3{
@@ -36,7 +36,7 @@ struct Context final {
         maj = core::max(maj, ctx.density[ijk]);
     }
     maj = core::wave::max(maj);
-    if (core::wave::elect()) ctx.storage[uzv3{group}] = fv4{maj, 0.f, 0.f, 0.f};
+    if (core::wave::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
 }
 
 }

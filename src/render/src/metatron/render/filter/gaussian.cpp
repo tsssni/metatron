@@ -11,7 +11,8 @@ struct Context final {
     ftw2v weights;
 };
 
-[[mtt::kernel]] auto weight(Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto weight(Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto p = (fv2{px} + 0.5f) / fv2{ctx.weights.size()} * (2.f * ctx.radius) - ctx.radius;
     auto vx = core::gaussian(p[0], 0.f, ctx.sigma) - core::gaussian(ctx.radius[0], 0.f, ctx.sigma);
     auto vy = core::gaussian(p[1], 0.f, ctx.sigma) - core::gaussian(ctx.radius[1], 0.f, ctx.sigma);

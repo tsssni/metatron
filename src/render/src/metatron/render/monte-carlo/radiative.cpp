@@ -293,7 +293,8 @@ template<Intersectable Shape, Participating Medium>
     pay.medium_to_render = l_ctx.inside ? div->ext_to_render : div->int_to_render;
 }
 
-[[mtt::kernel]] auto sample(Monte_Carlo_Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto sample(Monte_Carlo_Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto size = ctx.film->image_size;
     if (px[0] >= size[0] || px[1] >= size[1]) return;
 

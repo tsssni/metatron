@@ -18,7 +18,8 @@ struct Context final {
     Image_Distribution distribution;
 };
 
-[[mtt::kernel]] auto weight(Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto weight(Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto uv = (fv2{px} + 0.5f) / fv2{ctx.weights.size()};
     auto c = ctx.texture[fv3{uv, 0.f}];
     auto w = core::abs(core::avg(core::shrink(c)));

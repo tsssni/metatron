@@ -36,6 +36,13 @@ auto cartesian::visit(F& f, T tag, Ts... tags) const noexcept -> void {
     }(std::type_identity<typename T::ts>{});
 }
 
+struct invocation final {
+    uv3 global;
+    uv3 local;
+    uv3 group;
+    uv3 groups;
+};
+
 template<typename F, typename C>
 struct pipenc final {
     struct contents;
@@ -44,8 +51,8 @@ struct pipenc final {
     pipenc(recorder& r, F& f, C& c) noexcept;
     ~pipenc() noexcept;
 
-    auto dispatch(uv3 groups, uv3 invocs) noexcept -> void requires std::invocable<F, C&, uv3, uv3, uv3>;
-    auto dispatch(uv3 size) noexcept -> void requires std::invocable<F, C&, uv3>;
+    auto dispatch(uv3 groups, uv3 invocs) noexcept -> void requires std::invocable<F, C&, invocation>;
+    auto dispatch(uv3 size) noexcept -> void requires std::invocable<F, C&, invocation>;
 };
 
 }

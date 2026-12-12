@@ -74,7 +74,8 @@ struct Sky_Context final {
     f32 eta;
 };
 
-[[mtt::kernel]] auto load_sky(Sky_Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto load_sky(Sky_Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto x = core::pow<1, 3>(ctx.eta / (core::pi * 0.5f));
 
     auto t_low = (i32)ctx.turbidity - 1;
@@ -112,7 +113,8 @@ struct Sun_Context final {
     f32 intensity;
 };
 
-[[mtt::kernel]] auto load_sun(Sun_Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto load_sun(Sun_Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto bspec = Blackbody_Spectrum{ctx.temperature};
     auto sun_scale = fv<atmo_num_lambda>{};
     for (auto i = 0; i < atmo_num_lambda; ++i)
@@ -150,7 +152,8 @@ struct Tgmm_Context final {
     f32 eta;
 };
 
-[[mtt::kernel]] auto load_tgmm(Tgmm_Context& ctx, uv3 px) noexcept -> void {
+[[mtt::kernel]] auto load_tgmm(Tgmm_Context& ctx, core::invocation ivc) noexcept -> void {
+    auto px = ivc.global;
     auto t_idx = core::clamp(ctx.light->turbidity - 2.f, 0.f, (f32)(tgmm_num_turbility - 1));
     auto t_low = (i32)t_idx;
     auto t_high = core::min(t_low + 1, tgmm_num_turbility - 1);
@@ -207,10 +210,10 @@ struct Integral_Context final {
     fv2* partials;
 };
 
-[[mtt::kernel]] auto integrate(Integral_Context& ctx, uv3 px, uv3 group, uv3) noexcept -> void {
+[[mtt::kernel]] auto integrate(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
     auto wavesize = core::wave::size();
-    auto lane = px[0] % wavesize;
-    auto row = ctx.nodes[group[0]];
+    auto lane = ivc.global[0] % wavesize;
+    auto row = ctx.nodes[ivc.group[0]];
     auto partial = fv2{0.f};
 
     for (auto i = lane; i < integral_num_samples; i += wavesize) {
@@ -241,12 +244,12 @@ struct Integral_Context final {
     }
 
     partial = {core::wave::sum(partial[0]), core::wave::sum(partial[1])};
-    if (core::wave::elect()) ctx.partials[group[0]] = partial;
+    if (core::wave::elect()) ctx.partials[ivc.group[0]] = partial;
 }
 
-[[mtt::kernel]] auto reduce(Integral_Context& ctx, uv3 px, uv3, uv3) noexcept -> void {
+[[mtt::kernel]] auto reduce(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
     auto wavesize = core::wave::size();
-    auto lane = px[0] % wavesize;
+    auto lane = ivc.global[0] % wavesize;
     auto luminance = fv2{0.f};
     for (auto i = lane; i < integral_num_samples; i += wavesize)
         luminance += ctx.partials[i];
