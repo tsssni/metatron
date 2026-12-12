@@ -1,7 +1,6 @@
 #pragma once
 #include <metatron/render/filter/filter.hpp>
 #include <metatron/render/spectra/stochastic.hpp>
-#include <metatron/scene/resource.hpp>
 
 namespace mtt::render {
 
@@ -17,7 +16,19 @@ struct Fixel final {
     auto operator=(Stochastic_Spectrum const& spectrum) noexcept -> void;
 };
 
-struct [[mtt::reflection]] Film final {
+struct Film final {
+    struct Descriptor final {
+        u32 spp = 16;
+        u32 depth = 16;
+        u32 stride = 1;
+        fv2 film_size{0.036f, 0.024f};
+        uv2 image_size{1920, 1080};
+        Spectrum r{};
+        Spectrum g{};
+        Spectrum b{};
+        Color_Space const* color_space{};
+    };
+
     u32 spp;
     u32 depth;
     u32 stride;
@@ -32,17 +43,7 @@ struct [[mtt::reflection]] Film final {
     dvb<f32> image;
     fv2 dxdy;
 
-    Film(
-        u32 spp = 16,
-        u32 depth = 16,
-        u32 stride = 1,
-        fv2 film_size = {0.036f, 0.024f},
-        uv2 image_size = {1920, 1080},
-        Spectrum r = scene::ref<Spectrum, "/spectra/CIE-X">,
-        Spectrum g = scene::ref<Spectrum, "/spectra/CIE-Y">,
-        Spectrum b = scene::ref<Spectrum, "/spectra/CIE-Z">,
-        Color_Space const* color_space = scene::ref<Color_Space const*, "/color-space/sRGB">
-    ) noexcept;
+    Film(Descriptor const& d) noexcept;
 
     auto operator()(
         Filter filter,

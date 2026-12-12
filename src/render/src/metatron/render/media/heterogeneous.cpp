@@ -146,28 +146,24 @@ auto Heterogeneous_Medium::Iterator::update_transmittance(f32 t) noexcept -> voi
     transmittance *= exp;
 }
 
-Heterogeneous_Medium::Heterogeneous_Medium(
-    Henyey_Greenstein_Phase_Function phase,
-    Spectrum sigma_a, Spectrum sigma_s, Spectrum sigma_e,
-    uzv3 dimensions, Volume density, f32 density_scale, core::recorder& recorder
-) noexcept
-: phase(phase),
-  sigma_a(sigma_a),
-  sigma_s(sigma_s),
-  sigma_e(sigma_e),
-  majorant(
-      density.visit([](auto* ptr) noexcept {
+Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& recorder) noexcept
+: phase(d.phase),
+  sigma_a(d.sigma_a),
+  sigma_s(d.sigma_s),
+  sigma_e(d.sigma_e),
+  majorant({
+      d.density.visit([](auto* ptr) noexcept {
           using V = std::remove_pointer_t<decltype(ptr)>;
           return twinv<V>{ptr}.map().ptr->bounding_box();
       }),
-      dimensions
-  ),
-  density(density),
-  density_scale(density_scale) {
+      d.dimensions,
+  }),
+  density(d.density),
+  density_scale(d.density_scale) {
     auto storage = frw3{};
-    storage.update<core::ordinary<32>, core::encoding::sf>(dimensions);
+    storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
     auto ctx = Context{density, majorant.bbox, storage};
-    core::pipenc{recorder, major, ctx}.dispatch(uv3{dimensions}, uv3{0});
+    core::pipenc{recorder, major, ctx}.dispatch(uv3{d.dimensions}, uv3{0});
     core::memonc{recorder}.copy(storage, majorant.storage);
     recorder.retain(std::move(storage));
 }

@@ -6,10 +6,10 @@
 
 namespace mtt::render {
 
-Visible_Spectrum::Visible_Spectrum(std::string const& path) noexcept
+Visible_Spectrum::Visible_Spectrum(Descriptor const& d) noexcept
 : storage((usize)(visible_lambda[1] - visible_lambda[0]) + 1) {
     auto idx = 0;
-    auto file = std::ifstream{core::filesystem::find(path)};
+    auto file = std::ifstream{core::filesystem::find(d.path)};
     storage.map();
 
     auto line = std::string{};

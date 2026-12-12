@@ -20,8 +20,8 @@ struct Context final {
 
 }
 
-Lanczos_Filter::Lanczos_Filter(fv2 radius, f32 tau, core::recorder& recorder) noexcept
-: radius(radius), tau(tau) {
+Lanczos_Filter::Lanczos_Filter(Descriptor const& d, core::recorder& recorder) noexcept
+: radius(d.radius), tau(d.tau) {
     auto weights = ftw2{};
     weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
     auto ctx = Context{radius, tau, weights};

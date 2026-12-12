@@ -5,7 +5,7 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Independent_Sampler final {
+struct Independent_Sampler final {
     auto start(Sampler_Context& ctx) const noexcept -> void;
     auto generate_1d(Sampler_Context& ctx) const noexcept -> f32;
     auto generate_2d(Sampler_Context& ctx) const noexcept -> fv2;

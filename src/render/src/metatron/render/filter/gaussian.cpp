@@ -21,8 +21,8 @@ struct Context final {
 
 }
 
-Gaussian_Filter::Gaussian_Filter(fv2 radius, f32 sigma, core::recorder& recorder) noexcept
-: radius(radius), sigma(sigma) {
+Gaussian_Filter::Gaussian_Filter(Descriptor const& d, core::recorder& recorder) noexcept
+: radius(d.radius), sigma(d.sigma) {
     auto weights = ftw2{};
     weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
     auto ctx = Context{radius, sigma, weights};

@@ -14,7 +14,5 @@
 !/CMake*
 !/LICENSE
 !/README.md
-!/pyproject.toml
-__pycache__/
 /bin/*/.clang-format
 /src/*/.clang-format

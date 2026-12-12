@@ -1,20 +1,18 @@
 #pragma once
 #include <metatron/render/accel/interaction.hpp>
-#include <metatron/scene/scene.hpp>
+#include <metatron/core/infra/command.hpp>
+#include <span>
 #include <vector>
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Acceleration final {
+struct Acceleration final {
     core::tlas tlas;
     std::vector<core::blas> blas;
     buf<Divider const*> dividers;
     buf<u32> instances;
 
-    Acceleration(
-        scene::Scene::View<Divider> scene = {},
-        core::recorder& recorder = scene::ext<core::recorder&>
-    ) noexcept;
+    Acceleration(std::span<Divider const* const> dividers, core::recorder& recorder) noexcept;
 
     auto operator()(
         core::Ray const& r,

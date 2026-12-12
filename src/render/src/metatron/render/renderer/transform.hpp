@@ -4,12 +4,12 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Local_Transform final {
+struct Local_Transform final {
     fv3 translation{0.f};
     fv3 scaling{1.f};
     fq rotation{0.f, 0.f, 0.f, 1.f};
 
-    [[mtt::reflection]] operator core::Transform() const noexcept {
+    operator core::Transform() const noexcept {
         auto t = fm44{
             {1.f, 0.f, 0.f, translation[0]},
             {0.f, 1.f, 0.f, translation[1]},
@@ -22,12 +22,12 @@ struct [[mtt::reflection]] Local_Transform final {
     }
 };
 
-struct [[mtt::reflection]] Look_At_Transform final {
+struct Look_At_Transform final {
     fv3 position{0.f};
     fv3 look_at{0.f, 0.f, 1.f};
     fv3 up{0.f, 1.f, 0.f};
 
-    [[mtt::reflection]] operator core::Transform() const noexcept {
+    operator core::Transform() const noexcept {
         auto forward = core::normalize(look_at - position);
         auto right = core::normalize(core::cross(up, forward));
         auto ortho_up = core::normalize(core::cross(forward, right));

@@ -4,7 +4,11 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Mesh final {
+struct Mesh final {
+    struct Descriptor final {
+        std::string_view path{};
+    };
+
     buf<uv3> indices;
 
     buf<fv3> vertices;
@@ -17,7 +21,7 @@ struct [[mtt::reflection]] Mesh final {
     buf<fv3> dndv;
 
     usize num_prims = 0;
-    Mesh(std::string_view path) noexcept;
+    Mesh(Descriptor const& d) noexcept;
 
     auto size() const noexcept -> usize;
     auto bounding_box(

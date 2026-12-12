@@ -3,12 +3,19 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Thin_Lens final {
+struct Thin_Lens final {
+    struct Descriptor final {
+        f32 aperture = 5.6f;
+        f32 focal_length = 0.035f;
+        f32 focus_distance = 10.f;
+    };
+
     f32 aperture;
     f32 focal_length;
     f32 focus_distance;
     f32 focal_distance;
-    Thin_Lens(f32 aperture = 5.6f, f32 focal_length = 0.035f, f32 focus_distance = 10.f) noexcept;
+
+    Thin_Lens(Descriptor const& d) noexcept;
     auto sample(fv2 const& o, fv2 const& u) const noexcept -> Lens_Interaction;
 };
 

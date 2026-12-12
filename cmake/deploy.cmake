@@ -89,8 +89,6 @@ function(release)
         FILES
             ${CMAKE_CURRENT_BINARY_DIR}/metatron-config.cmake
             ${CMAKE_CURRENT_BINARY_DIR}/metatron-version.cmake
-            ${CMAKE_SOURCE_DIR}/cmake/generate.cmake
-            ${CMAKE_SOURCE_DIR}/scripts/reflect.py
         DESTINATION lib/cmake/metatron
     )
     install(

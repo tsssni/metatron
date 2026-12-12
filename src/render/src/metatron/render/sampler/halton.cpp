@@ -4,8 +4,9 @@
 
 namespace mtt::render {
 
-Halton_Sampler::Halton_Sampler(uv2 scale_exponential) noexcept
-: exponential(scale_exponential), scale({1u << scale_exponential[0], core::pow(3u, scale_exponential[1])}) {
+Halton_Sampler::Halton_Sampler(Descriptor const& d) noexcept
+: exponential(d.scale_exponential),
+  scale({1u << d.scale_exponential[0], core::pow(3u, d.scale_exponential[1])}) {
     auto mulinv = uv2{
         core::multiplicative_inverse(scale[0], scale[1]),
         core::multiplicative_inverse(scale[1], scale[0])

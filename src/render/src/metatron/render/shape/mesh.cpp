@@ -9,10 +9,10 @@
 
 namespace mtt::render {
 
-Mesh::Mesh(std::string_view path) noexcept {
-    auto file = core::filesystem::find(path);
+Mesh::Mesh(Descriptor const& d) noexcept {
+    auto file = core::filesystem::find(d.path);
     auto in = std::ifstream{file, std::ios::binary};
-    if (!in) core::abort("ply error: cannot open {}", path);
+    if (!in) core::abort("ply error: cannot open {}", d.path);
 
     auto nverts = 0uz;
     auto nfaces = 0uz;

@@ -4,12 +4,18 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Uniform_Volume final {
+struct Uniform_Volume final {
+    struct Descriptor final {
+        core::Bounding_Box bbox{};
+        uzv3 dimensions{};
+    };
+
     core::Bounding_Box bbox;
     iv3 dims;
     fv3 voxel_size;
     ft3 storage;
-    Uniform_Volume(core::Bounding_Box const& bbox, uzv3 dimensions) noexcept;
+
+    Uniform_Volume(Descriptor const& d) noexcept;
 
     auto to_local(iv3 const& ijk) const noexcept -> fv3;
     auto to_index(fv3 const& pos) const noexcept -> iv3;

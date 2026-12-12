@@ -4,13 +4,10 @@
 
 namespace mtt::render {
 
-Color_Space::Color_Space(
-    std::string_view path,
-    fm42 const& rgbw,
-    Discrete_Spectrum* illuminant,
-    f32 illuminant_Y_integral
-) noexcept
-: illuminant(illuminant), illuminant_Y_integral(illuminant_Y_integral) {
+Color_Space::Color_Space(Descriptor const& d) noexcept
+: illuminant(d.illuminant), illuminant_Y_integral(d.illuminant_Y_integral) {
+    auto const& rgbw = d.rgbw;
+    auto const& path = d.path;
     auto xyY_to_XYZ = [](fv3 const& xyY) noexcept -> fv3 {
         auto [x, y, Y] = xyY;
         return {x * Y / y, Y, (1.f - x - y) * Y / y};

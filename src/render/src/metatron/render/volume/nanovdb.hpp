@@ -1,5 +1,4 @@
 #pragma once
-#include <metatron/scene/resource.hpp>
 #include <metatron/core/infra/command.hpp>
 #include <metatron/core/math/bounding-box.hpp>
 #include <nanovdb/io/IO.h>
@@ -7,14 +6,16 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Nanovdb_Volume final {
+struct Nanovdb_Volume final {
+    struct Descriptor final {
+        std::string_view path{};
+    };
+
     using Grid = nanovdb::GridHandle<>;
     Grid handle;
     core::Bounding_Box bbox;
-    Nanovdb_Volume(
-        std::string_view path,
-        core::recorder& recorder = scene::ext<core::recorder&>
-    ) noexcept;
+
+    Nanovdb_Volume(Descriptor const& d, core::recorder& recorder) noexcept;
 
     auto to_local(iv3 const& ijk) const noexcept -> fv3;
     auto to_index(fv3 const& pos) const noexcept -> iv3;

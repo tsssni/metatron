@@ -1,5 +1,5 @@
-#include <metatron/core/stl/print.hpp>
 #include <metatron/render/renderer/renderer.hpp>
+#include <metatron/core/stl/print.hpp>
 #include <getopt.h>
 #include <mimalloc-new-delete.h>
 #include <array>
@@ -29,11 +29,21 @@ auto main(i32 argc, char* argv[]) -> i32 {
 
     for (auto opt = 0; (opt = getopt_long(argc, argv, "s:o:hv", options.data(), nullptr)) != -1;) {
         switch (opt) {
-        case 's': scene = optarg; break;
-        case 'o': output = optarg; break;
-        case 'h': usage(); return 0;
-        case 'v': core::print("mtt-tracer 0.3.0"); return 0;
-        default: usage(); return 1;
+        case 's':
+            scene = optarg;
+            break;
+        case 'o':
+            output = optarg;
+            break;
+        case 'h':
+            usage();
+            return 0;
+        case 'v':
+            core::print("mtt-tracer 0.3.0");
+            return 0;
+        default:
+            usage();
+            return 1;
         }
     }
 

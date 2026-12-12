@@ -13,7 +13,6 @@
   ninja,
   openexr,
   openvdb,
-  python3,
   vulkan-loader,
   vulkan-headers,
   vulkan-tools,
@@ -32,7 +31,6 @@ stdenv.mkDerivation {
   nativeBuildInputs = [
     cmake
     ninja
-    (python3.withPackages (ps: [ ps.libclang ]))
   ];
 
   buildInputs = [

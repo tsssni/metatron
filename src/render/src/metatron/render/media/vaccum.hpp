@@ -3,7 +3,7 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Vaccum_Phase_Function final {
+struct Vaccum_Phase_Function final {
     auto operator()(
         fv3 const& wo, fv3 const& wi
     ) const noexcept -> Phase_Interaction;
@@ -12,7 +12,7 @@ struct [[mtt::reflection]] Vaccum_Phase_Function final {
     ) const noexcept -> Phase_Interaction;
 };
 
-struct [[mtt::reflection]] Vaccum_Medium final {
+struct Vaccum_Medium final {
     struct Iterator final {
         core::Ray r;
         f32 t_max;

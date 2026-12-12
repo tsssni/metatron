@@ -34,8 +34,8 @@ auto from_nanovdb(nanovdb::CoordBBox const& bbox) {
     return core::Bounding_Box{p_min, p_max};
 }
 
-Nanovdb_Volume::Nanovdb_Volume(std::string_view path, core::recorder& recorder) noexcept {
-    handle = nanovdb::io::readGrid(core::filesystem::find(path));
+Nanovdb_Volume::Nanovdb_Volume(Descriptor const& d, core::recorder& recorder) noexcept {
+    handle = nanovdb::io::readGrid(core::filesystem::find(d.path));
     bbox = from_nanovdb(grid()->worldBBox());
 }
 

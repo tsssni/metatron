@@ -2,18 +2,17 @@
 #include <metatron/render/material/material.hpp>
 #include <metatron/render/media/medium.hpp>
 #include <metatron/render/shape/shape.hpp>
-#include <metatron/scene/resource.hpp>
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Divider final {
+struct Divider final {
     Shape shape{};
-    Medium int_medium = scene::ref<Medium, "/medium/vaccum">;
-    Medium ext_medium = scene::ref<Medium, "/medium/vaccum">;
+    Medium int_medium{};
+    Medium ext_medium{};
     Material material{};
     core::Transform const* local_to_render{};
-    core::Transform const* int_to_render = scene::ref<core::Transform const*, "/hierarchy/medium/vaccum">;
-    core::Transform const* ext_to_render = scene::ref<core::Transform const*, "/hierarchy/medium/vaccum">;
+    core::Transform const* int_to_render{};
+    core::Transform const* ext_to_render{};
 };
 
 enum Accel_Flags {

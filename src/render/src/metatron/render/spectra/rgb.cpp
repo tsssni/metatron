@@ -6,8 +6,10 @@ namespace mtt::render {
 
 using Spectrum_Type = Color_Space::Spectrum_Type;
 
-Rgb_Spectrum::Rgb_Spectrum(fv3 rgb, Spectrum_Type type, Color_Space const* color_space) noexcept {
-    auto* cs = twinv<Color_Space>{(Color_Space*)color_space}.map().ptr;
+Rgb_Spectrum::Rgb_Spectrum(Descriptor const& d) noexcept {
+    auto rgb = d.rgb;
+    auto type = d.type;
+    auto* cs = twinv<Color_Space>{(Color_Space*)d.color_space}.map().ptr;
     illuminant = type == Spectrum_Type::illuminant ? cs->illuminant : nullptr;
 
     s = 1.f;

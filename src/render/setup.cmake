@@ -1,1 +1,1 @@
-list(APPEND deps core ktx nanovdb openexr scene vulkan)
+list(APPEND deps core ktx magic-enum nanovdb openexr vulkan)

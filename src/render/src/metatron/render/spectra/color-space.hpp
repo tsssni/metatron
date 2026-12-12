@@ -5,11 +5,18 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Color_Space final {
+struct Color_Space final {
     enum struct Spectrum_Type {
         albedo,
         unbounded,
         illuminant,
+    };
+
+    struct Descriptor final {
+        std::string_view path{};
+        fm42 rgbw{};
+        Discrete_Spectrum* illuminant{};
+        f32 illuminant_Y_integral = 0.f;
     };
 
     fm33 from_XYZ;
@@ -21,12 +28,7 @@ struct [[mtt::reflection]] Color_Space final {
     buf<f32> scale;
     buf<f32> table;
 
-    Color_Space(
-        std::string_view path,
-        fm42 const& rgbw,
-        Discrete_Spectrum* illuminant,
-        f32 illuminant_Y_integral
-    ) noexcept;
+    Color_Space(Descriptor const& d) noexcept;
 };
 
 }

@@ -1,12 +1,21 @@
 #pragma once
 #include <metatron/render/media/henyey-greenstein.hpp>
 #include <metatron/render/volume/volume.hpp>
-#include <metatron/scene/resource.hpp>
 #include <metatron/core/distribution/exponential.hpp>
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Heterogeneous_Medium final {
+struct Heterogeneous_Medium final {
+    struct Descriptor final {
+        Henyey_Greenstein_Phase_Function phase{};
+        Spectrum sigma_a{};
+        Spectrum sigma_s{};
+        Spectrum sigma_e{};
+        uzv3 dimensions{64};
+        Volume density{};
+        f32 density_scale = 1.f;
+    };
+
     Henyey_Greenstein_Phase_Function phase;
     Spectrum sigma_a;
     Spectrum sigma_s;
@@ -15,16 +24,7 @@ struct [[mtt::reflection]] Heterogeneous_Medium final {
     Volume density;
     f32 density_scale;
 
-    Heterogeneous_Medium(
-        Henyey_Greenstein_Phase_Function phase,
-        Spectrum sigma_a = scene::ref<Spectrum, "/spectra/zero">,
-        Spectrum sigma_s = scene::ref<Spectrum, "/spectra/zero">,
-        Spectrum sigma_e = scene::ref<Spectrum, "/spectra/zero">,
-        uzv3 dimensions = {64},
-        Volume density = {},
-        f32 density_scale = 1.f,
-        core::recorder& recorder = scene::ext<core::recorder&>
-    ) noexcept;
+    Heterogeneous_Medium(Descriptor const& d, core::recorder& recorder) noexcept;
 
     struct Iterator final {
         Heterogeneous_Medium const* medium;

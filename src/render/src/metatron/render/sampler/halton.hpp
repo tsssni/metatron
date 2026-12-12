@@ -5,12 +5,17 @@
 namespace mtt::render {
 
 // halton with owen scrambling: https://pbr-book.org/4ed/Sampling_and_Reconstruction/Halton_Sampler
-struct [[mtt::reflection]] Halton_Sampler final {
+struct Halton_Sampler final {
+    struct Descriptor final {
+        uv2 scale_exponential{7, 4};
+    };
+
     uv2 exponential;
     uv2 scale;
     uv2 scale_mulinv;
     u32 stride;
-    Halton_Sampler(uv2 scale_exponential = {7, 4}) noexcept;
+
+    Halton_Sampler(Descriptor const& d) noexcept;
 
     auto start(Sampler_Context& ctx) const noexcept -> void;
     auto generate_1d(Sampler_Context& ctx) const noexcept -> f32;

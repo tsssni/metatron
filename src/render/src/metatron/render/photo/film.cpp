@@ -16,27 +16,17 @@ auto Fixel::operator=(Stochastic_Spectrum const& spectrum) noexcept -> void {
     core::atomic::add(film->image[idx + 3], weight);
 }
 
-Film::Film(
-    u32 spp,
-    u32 depth,
-    u32 stride,
-    fv2 film_size,
-    uv2 image_size,
-    Spectrum r,
-    Spectrum g,
-    Spectrum b,
-    Color_Space const* color_space
-) noexcept
-: spp(spp),
-  depth(depth),
-  stride(stride),
-  film_size(film_size),
-  image_size(image_size),
-  r(r),
-  g(g),
-  b(b),
-  color_space(color_space),
-  image(usize(image_size[0]) * usize(image_size[1]) * 4uz) {
+Film::Film(Descriptor const& d) noexcept
+: spp(d.spp),
+  depth(d.depth),
+  stride(d.stride),
+  film_size(d.film_size),
+  image_size(d.image_size),
+  r(d.r),
+  g(d.g),
+  b(d.b),
+  color_space(d.color_space),
+  image(usize(d.image_size[0]) * usize(d.image_size[1]) * 4uz) {
     auto aspect_ratio = f32(image_size[0]) / f32(image_size[1]);
     if (aspect_ratio > 1.f) this->film_size[1] = this->film_size[0] / aspect_ratio;
     else this->film_size[0] = this->film_size[1] * aspect_ratio;

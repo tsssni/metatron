@@ -1,6 +1,6 @@
 #pragma once
-#include <metatron/scene/resource.hpp>
 #include <metatron/core/infra/memory.hpp>
+#include <metatron/core/stl/descriptor.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/function.hpp>
 #include <metatron/core/stl/json.hpp>
@@ -10,13 +10,15 @@
 #include <metatron/core/stl/thread.hpp>
 #include <magic_enum/magic_enum.hpp>
 #include <any>
+#include <array>
 #include <memory>
+#include <tuple>
 #include <typeindex>
 #include <unordered_map>
 #include <utility>
 #include <vector>
 
-namespace mtt::scene {
+namespace mtt::render {
 
 struct Scene final {
     struct Record final {
@@ -25,61 +27,43 @@ struct Scene final {
         glz::raw_json serialized;
     };
 
-    template<typename... Ts>
-    struct View final {
-        using ts = core::array<Ts...>;
-        Scene const* ptr = nullptr;
-
-        auto constexpr operator->() const noexcept -> Scene const* { return ptr; }
-        auto constexpr operator*() const noexcept -> Scene const& { return *ptr; }
-        constexpr operator bool() const noexcept { return ptr != nullptr; }
-    };
-
-    using External_Map = core::table<std::any>;
-    using Parser = auto (*)(Scene&, std::string_view, std::string_view, External_Map const&) -> void;
+    using External = core::table<std::any>;
+    using Defaults = std::unordered_map<usize, std::string>;
+    using Parser = auto (*)(Scene&, std::string_view, std::string_view, External const&, Defaults const&) -> void;
     using Hook = core::function<void(Scene&) noexcept>;
 
-    template<typename T>
-    auto static extract(External_Map const& ext, std::string_view name) -> T&;
+    Scene() noexcept;
 
-    template<typename T, typename... Deps>
-    auto static init(
-        std::string_view type_name,
-        std::vector<std::string> externals,
-        Parser parser
-    ) noexcept -> bool;
+    template<typename T>
+    auto static extract(External const& ext, std::string_view name) -> T&;
+    template<typename T, typename Target = T, typename... Deps>
+    auto static bind(auto... defaults) noexcept -> bool;
 
     template<typename... Ts>
     auto layer() const noexcept -> u32;
-
     auto hook(u32 layer, Hook cb) noexcept -> void;
     auto load(core::path const& path, std::span<Record const> extra = {}) noexcept -> void;
-    auto parse(External_Map const& ext = {}) noexcept -> void;
+    auto parse(External const& ext = {}) noexcept -> void;
     auto synchronize(core::recorder& recorder) noexcept -> void;
 
     template<typename T, typename... Args>
     auto emplace(std::string_view entity, Args&&... args) noexcept -> void;
-
     template<typename Target, typename Type, typename... Args>
     auto construct(std::string_view entity, Args&&... args) noexcept -> void;
 
     template<typename T>
     requires(!core::polymorphic<T>)
     auto host(std::string_view entity) const noexcept -> T*;
-
     template<core::polymorphic P>
     auto host(std::string_view entity) const noexcept -> P;
-
     template<typename T>
     requires(!core::polymorphic<T>)
     auto device(std::string_view entity) const noexcept -> T*;
-
     template<core::polymorphic P>
     auto device(std::string_view entity) const noexcept -> P;
 
     template<typename T>
     auto view() const -> std::vector<std::string_view>;
-
     template<typename T>
     auto contains(std::string_view entity) const noexcept -> bool;
 
@@ -89,6 +73,7 @@ private:
         std::type_index id;
         std::vector<std::type_index> deps;
         std::vector<std::string> externals;
+        Defaults defaults;
         auto (*reserve)(Scene&, std::span<std::string_view const>) -> void;
         Parser parser;
     };
@@ -143,64 +128,7 @@ private:
 };
 
 template<typename T>
-using field = decltype([]<typename R> {
-    if constexpr (std::is_pointer_v<R> || core::polymorphic<R> || std::is_enum_v<R> || std::same_as<R, std::string_view>)
-        return std::type_identity<std::string>{};
-    else return std::type_identity<R>{};
-}.template operator()<std::remove_cvref_t<T>>())::type;
-
-template<typename T>
-auto constexpr translate(auto const& v) noexcept -> field<T> requires requires { v.view(); } {
-    return std::string{v.view()};
-}
-
-template<typename T>
-auto constexpr translate(std::remove_cvref_t<T> const& v) noexcept -> field<T> {
-    using R = std::remove_cvref_t<T>;
-    if constexpr (std::is_pointer_v<R> || core::polymorphic<R>) return {};
-    else if constexpr (std::is_enum_v<R>) return std::string{magic_enum::enum_name(v)};
-    else if constexpr (std::same_as<R, std::string_view>) return std::string{v};
-    else return v;
-}
-
-template<typename T>
-auto resolve(Scene const& scene, field<T> const& v) noexcept -> std::remove_cvref_t<T> {
-    using R = std::remove_cvref_t<T>;
-    if constexpr (std::is_pointer_v<R>) {
-        using P = std::remove_cv_t<std::remove_pointer_t<R>>;
-        return v.empty() ? nullptr : scene.device<P>(v);
-    } else if constexpr (core::polymorphic<R>) {
-        return v.empty() ? R{} : scene.device<R>(v);
-    } else if constexpr (std::is_enum_v<R>) {
-        auto e = magic_enum::enum_cast<R>(v);
-        if (!e) core::abort("scene: unknown enum value {}", v);
-        return *e;
-    } else {
-        return v;
-    }
-}
-
-template<typename T>
-auto collect(std::vector<std::type_index>& deps) -> void {
-    using R = std::remove_cv_t<std::remove_pointer_t<std::remove_cvref_t<T>>>;
-    auto constexpr is_view = requires(R const* p) {
-        []<typename... Vs>(Scene::View<Vs...> const*) {}(p);
-    };
-    if constexpr (is_view) {
-        [&]<typename... Vs>(core::array<Vs...>) {
-            (collect<Vs>(deps), ...);
-        }(typename R::ts{});
-    } else if constexpr (core::polymorphic<R>) {
-        [&]<typename... Ps>(core::array<Ps...>) {
-            (deps.emplace_back(typeid(Ps)), ...);
-        }(typename R::ts{});
-    } else {
-        deps.emplace_back(typeid(R));
-    }
-}
-
-template<typename T>
-auto Scene::extract(External_Map const& ext, std::string_view name) -> T& {
+auto Scene::extract(External const& ext, std::string_view name) -> T& {
     auto const& a = ext.at(std::string{name});
     if (auto* p = std::any_cast<std::reference_wrapper<T>>(&a))
         return p->get();
@@ -212,22 +140,153 @@ auto Scene::extract(External_Map const& ext, std::string_view name) -> T& {
     return *std::any_cast<std::reference_wrapper<L>>(a).get();
 }
 
-template<typename T, typename... Deps>
-auto Scene::init(
-    std::string_view type_name,
-    std::vector<std::string> externals,
-    Parser parser
-) noexcept -> bool {
+template<typename T, typename Target, typename... Deps>
+auto Scene::bind(auto... args) noexcept -> bool {
+    using D = core::descriptor<T>;
+    using Es = core::array<core::recorder&>;
+    auto constexpr static exts = std::array<std::string_view, 1>{"recorder"};
+    auto constexpr customized = (std::convertible_to<decltype(args), Parser> || ...);
+
+    auto constexpr match = []<usize Mask, usize I = 0, typename... Args>(this auto self) -> bool {
+        if constexpr (I == exts.size()) {
+            if constexpr (core::descriptable<T>) return std::is_constructible_v<T, D const&, Args...>;
+            else return std::is_constructible_v<T, Args...>;
+        } else if constexpr ((Mask >> I) & 1uz) {
+            using C = Es::template type<I>;
+            return self.template operator()<Mask, I + 1, Args..., C>();
+        } else {
+            return self.template operator()<Mask, I + 1, Args...>();
+        }
+    };
+
+    auto constexpr mask = [&] consteval {
+        auto found = false;
+        auto result = 0uz;
+        if constexpr (!customized) {
+            [&]<usize... Ms>(std::index_sequence<Ms...>) {
+                (((!found && match.template operator()<Ms>()) ? (found = true, result = Ms) : 0uz), ...);
+            }(std::make_index_sequence<(1uz << exts.size())>{});
+        }
+        return result;
+    }();
+
     auto deps = std::vector<std::type_index>{};
-    (collect<Deps>(deps), ...);
+    auto link = [&]<typename U>() {
+        using R = std::remove_cv_t<std::remove_pointer_t<std::remove_cvref_t<U>>>;
+        if constexpr (core::polymorphic<R>) {
+            [&]<typename... Ps>(core::array<Ps...>) {
+                (deps.emplace_back(typeid(Ps)), ...);
+            }(typename R::ts{});
+        } else {
+            deps.emplace_back(typeid(R));
+        }
+    };
+    if constexpr (core::descriptable<T>)
+        if constexpr (glz::reflect<D>::size > 0) {
+            auto dummy = D{};
+            auto tie = glz::to_tie(dummy);
+            glz::for_each<glz::reflect<D>::size>([&]<usize I>() {
+                using F = std::remove_cvref_t<decltype(glz::get<I>(tie))>;
+                if constexpr (std::is_pointer_v<F> || core::polymorphic<F>)
+                    link.template operator()<F>();
+            });
+        }
+    (link.template operator()<Deps>(), ...);
+
+    auto externals = std::vector<std::string>{};
+    for (auto i = 0uz; i < exts.size(); ++i)
+        if ((mask >> i) & 1uz) externals.emplace_back(exts[i]);
+
+    auto defs = Defaults{};
+    auto custom = Parser{nullptr};
+    ([&] {
+        using A = std::remove_cvref_t<decltype(args)>;
+        if constexpr (std::convertible_to<A, Parser>) {
+            custom = args;
+        } else if constexpr (std::convertible_to<A, std::string_view>) {
+            externals.emplace_back(std::string_view{args});
+        } else {
+            auto dummy = D{};
+            auto tie = glz::to_tie(dummy);
+            auto [ptr, path] = args;
+            glz::for_each<glz::reflect<D>::size>([&]<usize I>() {
+                if ((void const*)&glz::get<I>(tie) == (void const*)&(dummy.*ptr))
+                    defs[I] = std::string{path};
+            });
+        }
+    }(),
+     ...);
+
+    auto parser = custom;
+    if constexpr (!customized) parser = +[](Scene& scene, std::string_view entity, std::string_view json, External const& ext, Defaults const& defs) {
+        auto invoke = [&]<usize I = 0>(this auto self, auto&&... args) {
+            if constexpr (I == exts.size()) scene.construct<Target, T>(entity, std::forward<decltype(args)>(args)...);
+            else if constexpr (!((mask >> I) & 1uz)) self.template operator()<I + 1>(std::forward<decltype(args)>(args)...);
+            else self.template operator()<I + 1>(std::forward<decltype(args)>(args)..., extract<std::remove_reference_t<Es::template type<I>>>(ext, exts[I]));
+        };
+        if constexpr (!core::descriptable<T>) return invoke();
+        else if constexpr (glz::reflect<D>::size == 0) return invoke(D{});
+        else {
+            auto desc = D{};
+            auto strings = std::vector<std::string>{};
+            auto fields = std::unordered_map<std::string_view, glz::raw_json>{};
+            if (!json.empty() && json != "{}") core::json::load(json, fields);
+
+            auto resolve = [&]<typename F>(F& member, std::string_view path) {
+                if constexpr (std::is_pointer_v<F>) {
+                    using P = std::remove_cv_t<std::remove_pointer_t<F>>;
+                    member = path.empty() ? nullptr : scene.device<P>(path);
+                } else {
+                    member = path.empty() ? F{} : scene.device<F>(path);
+                }
+            };
+
+            auto tie = glz::to_tie(desc);
+            glz::for_each<glz::reflect<D>::size>([&]<usize I>() {
+                constexpr auto key = glz::reflect<D>::keys[I];
+                auto& member = glz::get<I>(tie);
+                using F = std::remove_cvref_t<decltype(member)>;
+                auto it = fields.find(key);
+                if (it == fields.end()) {
+                    if constexpr (std::is_pointer_v<F> || core::polymorphic<F>) {
+                        if (auto dit = defs.find(I); dit != defs.end()) {
+                            auto const& [_, path] = *dit;
+                            resolve(member, path);
+                        }
+                    }
+                    return;
+                }
+                auto const& [_, val] = *it;
+                auto const& raw = val.str;
+                if constexpr (std::is_pointer_v<F> || core::polymorphic<F>) {
+                    auto s = std::string{};
+                    core::json::load(raw, s);
+                    resolve(member, s);
+                } else if constexpr (std::is_enum_v<F>) {
+                    auto s = std::string{};
+                    core::json::load(raw, s);
+                    auto e = magic_enum::enum_cast<F>(s);
+                    if (!e) core::abort("scene: unknown enum value {}", s);
+                    member = *e;
+                } else if constexpr (std::same_as<F, std::string_view>) {
+                    auto& s = strings.emplace_back();
+                    core::json::load(raw, s);
+                    member = s;
+                } else {
+                    core::json::load(raw, member);
+                }
+            });
+            invoke(std::move(desc));
+        }
+    };
+
     entries().push_back(Entry{
-        .name = std::string{type_name},
-        .id = std::type_index{typeid(T)},
+        .name = std::string{glz::name_v<T>},
+        .id = std::type_index{typeid(Target)},
         .deps = std::move(deps),
         .externals = std::move(externals),
-        .reserve = +[](Scene& s, std::span<std::string_view const> entities) {
-            s.reserve<T>(entities);
-        },
+        .defaults = std::move(defs),
+        .reserve = +[](Scene& s, std::span<std::string_view const> entities) { s.reserve<Target>(entities); },
         .parser = parser,
     });
     return true;
@@ -252,14 +311,16 @@ auto Scene::pool() -> Pool<T>& {
     auto it = pools.find(key);
     if (it == pools.end())
         it = pools.emplace(key, core::make_erasure<Pool<T>>()).first;
-    return *(Pool<T>*)it->second.get();
+    auto& [_, erased] = *it;
+    return *(Pool<T>*)erased.get();
 }
 
 template<typename T>
 auto Scene::pool() const noexcept -> Pool<T> const* {
     auto it = pools.find(std::type_index{typeid(T)});
     if (it == pools.end()) return nullptr;
-    return (Pool<T> const*)it->second.get();
+    auto const& [_, erased] = *it;
+    return (Pool<T> const*)erased.get();
 }
 
 template<typename T>
@@ -283,8 +344,9 @@ auto Scene::emplace(std::string_view entity, Args&&... args) noexcept -> void {
     auto it = p->indices.find(entity);
     if (it == p->indices.end())
         core::abort("scene: entity {} not reserved", entity);
-    std::construct_at(p->mapped.ptr + it->second, std::forward<Args>(args)...);
-    p->alive[it->second] = 1;
+    auto [_, idx] = *it;
+    std::construct_at(p->mapped.ptr + idx, std::forward<Args>(args)...);
+    p->alive[idx] = 1;
 }
 
 template<typename Target, typename Type, typename... Args>
@@ -302,7 +364,8 @@ auto Scene::host(std::string_view entity) const noexcept -> T* {
     if (!p) return nullptr;
     auto it = p->indices.find(entity);
     if (it == p->indices.end()) return nullptr;
-    return p->mapped.ptr + it->second;
+    auto [_, idx] = *it;
+    return p->mapped.ptr + idx;
 }
 
 template<core::polymorphic P>
@@ -325,7 +388,8 @@ auto Scene::device(std::string_view entity) const noexcept -> T* {
     if (!p) return nullptr;
     auto it = p->indices.find(entity);
     if (it == p->indices.end()) return nullptr;
-    return p->storage.ptr + it->second;
+    auto [_, idx] = *it;
+    return p->storage.ptr + idx;
 }
 
 template<core::polymorphic P>

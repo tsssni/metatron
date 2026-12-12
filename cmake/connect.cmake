@@ -18,10 +18,6 @@ function(link unit)
         message(STATUS "mtt::${unit} link libraries ${libs}")
         target_link_libraries(${target} ${access} ${libs})
     endif()
-
-    if(${mode} STREQUAL "bin")
-        mtt_generate(mtt::${unit})
-    endif()
 endfunction()
 
 function(connect)

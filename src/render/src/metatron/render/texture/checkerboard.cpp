@@ -2,10 +2,10 @@
 
 namespace mtt::render {
 
-Checkerboard_Texture::Checkerboard_Texture(Spectrum x, Spectrum y, Spectrum CIE_Y, uv2 uv_scale) noexcept
-: x(x), y(y), uv_scale(uv_scale) {
-    auto Y_x = CIE_Y | x;
-    auto Y_y = CIE_Y | y;
+Checkerboard_Texture::Checkerboard_Texture(Descriptor const& d) noexcept
+: x(d.x), y(d.y), uv_scale(d.uv_scale) {
+    auto Y_x = d.CIE_Y | x;
+    auto Y_y = d.CIE_Y | y;
     w_x = Y_x / (Y_x + Y_y);
     w_y = Y_y / (Y_x + Y_y);
 }

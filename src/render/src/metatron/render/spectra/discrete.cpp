@@ -6,8 +6,8 @@
 
 namespace mtt::render {
 
-Discrete_Spectrum::Discrete_Spectrum(std::string const& path) noexcept {
-    auto file = std::ifstream{core::filesystem::find(path)};
+Discrete_Spectrum::Discrete_Spectrum(Descriptor const& d) noexcept {
+    auto file = std::ifstream{core::filesystem::find(d.path)};
     auto line = std::string{};
     auto data = std::vector<fv2>{};
     data.reserve(256);

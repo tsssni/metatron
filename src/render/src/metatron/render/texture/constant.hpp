@@ -3,7 +3,7 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Constant_Spectrum_Texture final {
+struct Constant_Spectrum_Texture final {
     Spectrum x;
 
     auto operator()(
@@ -15,7 +15,7 @@ struct [[mtt::reflection]] Constant_Spectrum_Texture final {
     auto pdf(fv2 const& uv) const noexcept -> f32;
 };
 
-struct [[mtt::reflection]] Constant_Vector_Texture final {
+struct Constant_Vector_Texture final {
     fv4 x;
 
     auto operator()(

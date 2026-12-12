@@ -4,8 +4,9 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Z_Sobol_Sampler final {
+struct Z_Sobol_Sampler final {
     buf<u32> matrices;
+
     Z_Sobol_Sampler() noexcept;
 
     auto start(Sampler_Context& ctx) const noexcept -> void;

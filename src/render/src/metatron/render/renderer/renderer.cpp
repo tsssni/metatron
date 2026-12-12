@@ -1,7 +1,7 @@
 #include <metatron/render/renderer/renderer.hpp>
 #include <metatron/render/monte-carlo/context.hpp>
 #include <metatron/render/renderer/transform.hpp>
-#include <metatron/scene/scene.hpp>
+#include <metatron/render/scene/scene.hpp>
 #include <metatron/core/stl/chrono.hpp>
 #include <ImfChannelList.h>
 #include <ImfFrameBuffer.h>
@@ -43,8 +43,8 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     auto timeline = core::timeline{};
     auto signal = 0ull;
 
-    auto scene = scene::Scene{};
-    auto defaults = std::vector<scene::Scene::Record>{
+    auto scene = Scene{};
+    auto defaults = std::vector<Scene::Record>{
         {"/hierarchy/camera/render", "mtt::render::Local_Transform", {"{}"}},
         {"/hierarchy/shape", "mtt::render::Local_Transform", {"{}"}},
         {"/hierarchy/medium", "mtt::render::Local_Transform", {"{}"}},
@@ -101,7 +101,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     }
 
     scene.load(path, defaults);
-    scene.hook(scene.layer<core::Transform>(), [](scene::Scene& s) noexcept {
+    scene.hook(scene.layer<core::Transform>(), [](Scene& s) noexcept {
         auto const& wt = *s.host<core::Transform>("/hierarchy/camera");
         auto t = wt.transform;
         auto inv_t = wt.inv_transform;

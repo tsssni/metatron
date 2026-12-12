@@ -259,17 +259,13 @@ struct Integral_Context final {
 
 }
 
-Atmosphere_Light::Atmosphere_Light(
-    fv2 direction,
-    f32 turbidity,
-    f32 albedo,
-    f32 aperture,
-    f32 temperature,
-    f32 intensity,
-    Spectrum CIE_Y,
-    core::recorder& recorder
-) noexcept
-: d(core::unit_spherical_to_cartesian(direction)), t(fq::from_rotation_between({0.f, 1.f, 0.f}, d)), turbidity(turbidity), albedo(albedo) {
+Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recorder) noexcept
+: d(core::unit_spherical_to_cartesian(desc.direction)), t(fq::from_rotation_between({0.f, 1.f, 0.f}, d)), turbidity(desc.turbidity), albedo(desc.albedo) {
+    auto const& direction = desc.direction;
+    auto aperture = desc.aperture;
+    auto temperature = desc.temperature;
+    auto intensity = desc.intensity;
+    auto CIE_Y = desc.CIE_Y;
     sky_params = atmo_num_lambda * sky_num_params;
     sky_radiance = atmo_num_lambda;
     sun_radiance = sun_num_segments * atmo_num_lambda * sun_num_ctls;

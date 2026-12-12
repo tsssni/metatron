@@ -4,7 +4,7 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Area_Light final {
+struct Area_Light final {
     Shape shape;
     u32 primitive;
 

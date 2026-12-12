@@ -5,9 +5,14 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Visible_Spectrum final {
+struct Visible_Spectrum final {
+    struct Descriptor final {
+        std::string path{};
+    };
+
     buf<f32> storage;
-    Visible_Spectrum(std::string const& path) noexcept;
+
+    Visible_Spectrum(Descriptor const& d) noexcept;
     auto operator()(f32 lambda) const noexcept -> f32;
 };
 

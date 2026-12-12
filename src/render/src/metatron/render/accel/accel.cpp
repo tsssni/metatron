@@ -3,17 +3,12 @@
 
 namespace mtt::render {
 
-Acceleration::Acceleration(
-    scene::Scene::View<Divider> scene,
-    core::recorder& recorder
-) noexcept {
-    auto divs = std::vector<Divider const*>{};
+Acceleration::Acceleration(std::span<Divider const* const> divs, core::recorder& recorder) noexcept {
     auto hosts = std::vector<Divider const*>{};
-    for (auto entity : scene->view<Divider>()) {
-        divs.push_back(scene->device<Divider>(entity));
-        hosts.push_back(scene->host<Divider>(entity));
-    }
-    this->dividers = std::span<Divider const* const>{divs};
+    hosts.reserve(divs.size());
+    for (auto* ptr : divs)
+        hosts.push_back(twinv<Divider const>{ptr}.map().ptr);
+    this->dividers = divs;
 
     auto enc = core::accelenc{recorder};
     auto instances = std::vector<core::tlas::instance>{};

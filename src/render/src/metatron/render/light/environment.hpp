@@ -4,7 +4,7 @@
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Environment_Light final {
+struct Environment_Light final {
     Spectrum_Texture env_map;
 
     auto operator()(

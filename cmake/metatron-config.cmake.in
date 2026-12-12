@@ -7,7 +7,6 @@ foreach(ext @mtt-exts@)
 endforeach()
 
 include(${CMAKE_CURRENT_LIST_DIR}/metatron-targets.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/generate.cmake)
 foreach(unit @mtt-units@)
     check_required_components(mtt::${unit})
 endforeach()

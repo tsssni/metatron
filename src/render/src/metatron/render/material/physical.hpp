@@ -39,7 +39,7 @@ struct Physical_Bsdf final {
 
 auto init_physical_material() noexcept -> void;
 
-struct [[mtt::reflection]] Physical_Material final {
+struct Physical_Material final {
     Spectrum_Texture reflectance;
     Spectrum_Texture eta;
     Spectrum_Texture k;

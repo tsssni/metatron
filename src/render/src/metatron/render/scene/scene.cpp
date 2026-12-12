@@ -1,7 +1,9 @@
-#include <metatron/scene/scene.hpp>
+#include <metatron/render/scene/scene.hpp>
 #include <metatron/core/math/graph.hpp>
+#include <ranges>
+#include <tuple>
 
-namespace mtt::scene {
+namespace mtt::render {
 
 auto Scene::entries() noexcept -> std::vector<Entry>& {
     auto static list = std::vector<Entry>{};
@@ -22,17 +24,20 @@ auto Scene::load(core::path const& path, std::span<Record const> extra) noexcept
     for (auto const& r : extra) bins[r.type].push_back(r);
 
     auto const& all = entries();
-    auto groups = std::unordered_map<std::type_index, std::pair<Entry const*, std::vector<std::string_view>>>{};
+    auto groups = std::unordered_map<std::type_index, std::tuple<Entry const*, std::vector<std::string_view>>>{};
     for (auto const& e : all) {
-        if (auto it = bins.find(e.name); it != bins.end() && !it->second.empty()) {
+        if (auto it = bins.find(e.name); it != bins.end()) {
+            auto const& [_, list] = *it;
+            if (list.empty()) continue;
             auto& [entry, entities] = groups[e.id];
             entry = &e;
-            for (auto const& r : it->second)
-                entities.push_back(r.entity);
+            entities.append_range(list | std::views::transform(&Record::entity));
         }
     }
-    for (auto const& [_, item] : groups)
-        item.first->reserve(*this, item.second);
+    for (auto const& [_, item] : groups) {
+        auto const& [entry, entities] = item;
+        entry->reserve(*this, entities);
+    }
 
     for (auto const& wave : core::topological_sort(all, &Entry::id, &Entry::deps)) {
         auto layer = std::vector<Entry const*>{};
@@ -42,9 +47,9 @@ auto Scene::load(core::path const& path, std::span<Record const> extra) noexcept
     }
 }
 
-auto Scene::parse(External_Map const& ext) noexcept -> void {
+auto Scene::parse(External const& ext) noexcept -> void {
     for (auto layer = 0u; layer < layers.size(); ++layer) {
-        auto tasks = std::vector<std::pair<Entry const*, Record const*>>{};
+        auto tasks = std::vector<std::tuple<Entry const*, Record const*>>{};
         for (auto const* e : layers[layer]) {
             auto ready = true;
             for (auto const& req : e->externals) {
@@ -55,19 +60,20 @@ auto Scene::parse(External_Map const& ext) noexcept -> void {
             }
             if (!ready) continue;
             if (auto it = bins.find(e->name); it != bins.end()) {
-                for (auto const& r : it->second)
-                    tasks.emplace_back(e, &r);
+                auto const& [_, list] = *it;
+                tasks.append_range(list | std::views::transform([&](auto const& r) { return std::tuple{e, &r}; }));
             }
         }
         if (!tasks.empty()) {
             core::scheduler::sync_parallel(uzv1{tasks.size()}, [&](auto idx) {
                 auto [i] = idx;
                 auto [e, r] = tasks[i];
-                e->parser(*this, r->entity, r->serialized.str, ext);
+                e->parser(*this, r->entity, r->serialized.str, ext, e->defaults);
             });
         }
         if (auto it = hooks.find(layer); it != hooks.end()) {
-            for (auto const& cb : it->second) cb(*this);
+            auto const& [_, list] = *it;
+            for (auto const& cb : list) cb(*this);
         }
     }
 }

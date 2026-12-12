@@ -1,10 +1,10 @@
 #pragma once
 #include <metatron/render/emitter/interaction.hpp>
-#include <metatron/scene/scene.hpp>
+#include <span>
 
 namespace mtt::render {
 
-struct [[mtt::reflection]] Uniform_Emitter final {
+struct Uniform_Emitter final {
     struct Primitive final {
         Light light;
         core::Transform const* local_to_render;
@@ -14,7 +14,8 @@ struct [[mtt::reflection]] Uniform_Emitter final {
     usize num_inf_prims = 0;
     buf<Primitive> prims;
     buf<Primitive> inf_prims;
-    Uniform_Emitter(scene::Scene::View<Light, core::Transform> scene = {}) noexcept;
+
+    Uniform_Emitter(std::span<Primitive const> prims, std::span<Primitive const> inf_prims) noexcept;
 
     auto sample(
         core::Ray_Context const& ctx, f32 u
