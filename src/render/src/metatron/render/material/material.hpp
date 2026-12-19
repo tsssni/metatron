@@ -9,10 +9,10 @@ template<typename T>
 concept Surfaced = requires(
     T const& t,
     core::Ray_Context const& ctx,
-    fv2 const& uv, fv4 const& duvdxy
+    Shape_Interaction const& intr, fv4 const& duvdxy
 ) {
-    { t.sample(ctx, uv, duvdxy) } noexcept;
-    requires Scattering<decltype(t.sample(ctx, uv, duvdxy).bsdf)>;
+    { t.sample(ctx, intr, duvdxy) } noexcept;
+    requires Scattering<decltype(t.sample(ctx, intr, duvdxy).bsdf)>;
 };
 
 using Material = core::protocol<Physical_Material, Interface_Material>;

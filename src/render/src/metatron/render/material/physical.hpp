@@ -42,11 +42,12 @@ struct Physical_Material final {
 
     Vector_Texture alpha;
     Vector_Texture normal;
+    Vector_Texture bump;
     buf<f32> static fresnel_reflectance_table;
 
     auto sample(
         core::Ray_Context const& ctx,
-        fv2 const& uv, fv4 const& duvdxy
+        Shape_Interaction const& intr, fv4 const& duvdxy
     ) const noexcept -> Material_Interaction<Physical_Bsdf>;
 };
 

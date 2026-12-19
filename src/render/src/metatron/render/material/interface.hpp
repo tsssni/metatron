@@ -11,7 +11,7 @@ struct Interface_Bsdf final {
 struct Interface_Material final {
     auto sample(
         core::Ray_Context const& ctx,
-        fv2 const& uv, fv4 const& duvdxy
+        Shape_Interaction const& intr, fv4 const& duvdxy
     ) const noexcept -> Material_Interaction<Interface_Bsdf>;
 };
 

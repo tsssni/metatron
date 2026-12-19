@@ -9,8 +9,11 @@ namespace mtt::render {
 struct Shape_Interaction final {
     fv3 p;
     fv3 n;
+
+    fv3 gn;
     fv3 tn;
     fv3 bn;
+
     fv2 uv;
     f32 t;
     f32 pdf;

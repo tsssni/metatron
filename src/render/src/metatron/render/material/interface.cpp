@@ -12,12 +12,12 @@ auto Interface_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const no
 
 auto Interface_Material::sample(
     core::Ray_Context const& ctx,
-    fv2 const& uv, fv4 const& duvdxy
+    Shape_Interaction const& intr, fv4 const& duvdxy
 ) const noexcept -> Material_Interaction<Interface_Bsdf> {
     return {
         .bsdf = Interface_Bsdf{},
         .emission = fv4{0.f},
-        .normal = {0.f, 0.f, 1.f},
+        .normal = intr.n,
     };
 }
 

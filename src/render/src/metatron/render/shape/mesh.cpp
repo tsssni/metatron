@@ -81,13 +81,15 @@ auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize i
     auto bary = fv3{1.f - pos[0] - pos[1], pos[0], pos[1]};
     auto t = pos[3];
     auto pdf = this->pdf(r, np, idx);
+    auto prim = indices[idx];
     auto p = blerp(vertices.ptr, bary, idx);
     auto n = blerp(normals.ptr, bary, idx);
+    auto gn = core::normalize(core::cross(vertices[prim[1]] - vertices[prim[0]], vertices[prim[2]] - vertices[prim[0]]));
     auto tn = core::gram_schmidt(dpdu[idx], n);
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
 
-    return {p, n, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
+    return {p, n, gn, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
 }
 
 auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
@@ -162,13 +164,14 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
     auto bary = fv3{1.f - b_1 - b_2, b_1, b_2};
 
     auto n = blerp(normals.ptr, bary, idx);
+    auto gn = core::normalize(core::cross(v[1] - v[0], v[2] - v[0]));
     if (core::dot(d, n) >= 0.f) return {};
     auto pdf = this->pdf({ctx.r.o, d}, ctx.n, idx);
     auto p = ctx.r.o + t * d;
     auto tn = core::gram_schmidt(dpdu[idx], n);
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
-    return {p, n, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
+    return {p, n, gn, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
 }
 
 auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {

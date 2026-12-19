@@ -175,8 +175,9 @@ auto init_physical_material() noexcept -> void {
 
 auto Physical_Material::sample(
     core::Ray_Context const& ctx,
-    fv2 const& uv, fv4 const& duvdxy
+    Shape_Interaction const& intr, fv4 const& duvdxy
 ) const noexcept -> Material_Interaction<Physical_Bsdf> {
+    auto uv = intr.uv;
     auto guarded_sample = [&]<typename T>(T tex, auto const& fallback) {
         if (!tex) return fallback;
         if constexpr (std::same_as<T, Spectrum_Texture>)
@@ -186,10 +187,9 @@ auto Physical_Material::sample(
     auto reflectance = guarded_sample(this->reflectance, fv4{2.f});
     auto eta = guarded_sample(this->eta, fv4{0.f});
     auto k = guarded_sample(this->k, fv4{0.f});
-    auto emission = this->emission ? this->emission(uv, {0.f}, ctx.lambda) : fv4{0.f};
-
+    auto emission = emit(this->emission, ctx, uv);
     auto alpha = fv2{guarded_sample(this->alpha, fv4{0.f})};
-    auto normal = guarded_sample(this->normal, fv4{0.5f, 0.5f, 1.f, 0.f});
+    auto normal = perturb(this->bump, this->normal, intr, duvdxy);
 
     auto lambda = ctx.lambda;
     auto degraded = true
@@ -243,7 +243,7 @@ auto Physical_Material::sample(
             .type = type,
         },
         .emission = emission,
-        .normal = core::shrink(normal) * 2.f - 1.f,
+        .normal = normal,
     };
 }
 

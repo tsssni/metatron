@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/render/shape/interaction.hpp>
 #include <metatron/render/texture/texture.hpp>
 #include <metatron/core/math/ray.hpp>
 #include <metatron/core/math/transform.hpp>
@@ -37,5 +38,8 @@ struct Material_Interaction final {
     fv4 emission;
     fv3 normal = {0.f};
 };
+
+auto emit(Spectrum_Texture emission, core::Ray_Context const& ctx, fv2 const& uv) noexcept -> fv4;
+auto perturb(Vector_Texture bump, Vector_Texture normal, Shape_Interaction const& intr, fv4 const& duvdxy) noexcept -> fv3;
 
 }
