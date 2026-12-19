@@ -13,10 +13,10 @@ struct blas final {
     struct data;
     u32 idx = maxv<u32>;
     auto destroy() noexcept -> void;
-    operator bool() const noexcept;
+    explicit operator bool() const noexcept;
 
-    auto update(span<fv3> vertices, span<u32> indices) noexcept -> void;
-    auto update(span<Bounding_Box> boxes) noexcept -> void;
+    auto update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices) noexcept -> void;
+    auto update(span<bufv<Bounding_Box>> boxes) noexcept -> void;
 };
 
 inline blas::operator bool() const noexcept { return idx != maxv<u32>; }
@@ -25,7 +25,7 @@ struct tlas final {
     struct data;
     u32 idx = maxv<u32>;
     auto destroy() noexcept -> void;
-    operator bool() const noexcept;
+    explicit operator bool() const noexcept;
 
     struct instance final {
         blas geometry;
@@ -39,10 +39,10 @@ struct tlas final {
         u32 instance = maxv<u32>;
         u32 primitive = maxv<u32>;
         fv4 pos = fv4{inf<f32>};
-        operator bool() const noexcept;
+        explicit operator bool() const noexcept;
     };
 
-    auto update(span<instance> instances) noexcept -> void;
+    auto update(span<bufv<instance>> instances) noexcept -> void;
     auto operator()(Ray const& r, fv2 const& range, u8 mask = 0xffu, bool any_hit = false) const noexcept -> hit;
 };
 

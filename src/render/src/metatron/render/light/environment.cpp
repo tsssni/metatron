@@ -27,8 +27,4 @@ auto Environment_Light::sample(core::Ray_Context const& ctx, fv2 const& u) const
     return (*this)({ctx.r.o, wi}, ctx.lambda);
 }
 
-auto Environment_Light::flags() const noexcept -> Light_Flags {
-    return Light_Flags::inf;
-}
-
 }

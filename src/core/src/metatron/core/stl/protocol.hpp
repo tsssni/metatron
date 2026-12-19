@@ -26,7 +26,7 @@ struct protocol {
     auto is() const noexcept -> bool;
 
     explicit operator u64() const noexcept;
-    operator bool() const noexcept;
+    explicit operator bool() const noexcept;
 
     template<typename S, typename Func>
     auto constexpr visit(this S&& self, Func&& f) -> decltype(auto);

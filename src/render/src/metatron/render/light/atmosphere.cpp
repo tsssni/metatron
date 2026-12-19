@@ -211,12 +211,12 @@ struct Integral_Context final {
 };
 
 [[mtt::kernel]] auto integrate(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto wavesize = core::wave::size();
-    auto lane = ivc.global[0] % wavesize;
+    auto size = core::subgroup::size();
+    auto lane = ivc.global[0] % size;
     auto row = ctx.nodes[ivc.group[0]];
     auto partial = fv2{0.f};
 
-    for (auto i = lane; i < integral_num_samples; i += wavesize) {
+    for (auto i = lane; i < integral_num_samples; i += size) {
         auto column = ctx.nodes[i];
         auto phi = core::pi * (column[0] + 1.f);
         auto cos_phi = core::cos(phi);
@@ -243,18 +243,18 @@ struct Integral_Context final {
         partial += luminance * fv2{core::pi * 0.5f, core::pi * 0.5f * (1.f - ctx.light->cos_sun)} * (row[1] * column[1]);
     }
 
-    partial = {core::wave::sum(partial[0]), core::wave::sum(partial[1])};
-    if (core::wave::elect()) ctx.partials[ivc.group[0]] = partial;
+    partial = {core::subgroup::sum(partial[0]), core::subgroup::sum(partial[1])};
+    if (core::subgroup::elect()) ctx.partials[ivc.group[0]] = partial;
 }
 
 [[mtt::kernel]] auto reduce(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto wavesize = core::wave::size();
-    auto lane = ivc.global[0] % wavesize;
+    auto size = core::subgroup::size();
+    auto lane = ivc.global[0] % size;
     auto luminance = fv2{0.f};
-    for (auto i = lane; i < integral_num_samples; i += wavesize)
+    for (auto i = lane; i < integral_num_samples; i += size)
         luminance += ctx.partials[i];
-    luminance = {core::wave::sum(luminance[0]), core::wave::sum(luminance[1])};
-    if (core::wave::elect()) ctx.light->w_sky = core::guarded_div(luminance[0], luminance[0] + luminance[1]);
+    luminance = {core::subgroup::sum(luminance[0]), core::subgroup::sum(luminance[1])};
+    if (core::subgroup::elect()) ctx.light->w_sky = core::guarded_div(luminance[0], luminance[0] + luminance[1]);
 }
 
 }
@@ -382,10 +382,6 @@ auto Atmosphere_Light::sample(core::Ray_Context const& ctx, fv2 const& u) const 
         wi = core::normalize(fv3{t | core::expand(sun_distr.sample(u_sun), 0.f)});
     }
     return (*this)({ctx.r.o, wi}, ctx.lambda);
-}
-
-auto Atmosphere_Light::flags() const noexcept -> Light_Flags {
-    return Light_Flags::inf;
 }
 
 Atmosphere_Light::State::State(f32 cos_theta, f32 cos_gamma, f32 cos_sun) noexcept

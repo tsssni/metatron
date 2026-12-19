@@ -37,75 +37,8 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
     auto init = [&]<typename S, core::encoding E>() {
         if constexpr (requires { dst.template update<S, E>(extent); }) dst.template update<S, E>(extent);
     };
+
     switch (tex->vkFormat) {
-    case VK_FORMAT_R8_UNORM:
-        init.template operator()<core::ordinary<8>, core::encoding::un>();
-        break;
-    case VK_FORMAT_R8_SRGB:
-        init.template operator()<core::ordinary<8>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_R8G8_UNORM:
-        init.template operator()<core::ordinary<8, 8>, core::encoding::un>();
-        break;
-    case VK_FORMAT_R8G8B8A8_UNORM:
-        init.template operator()<core::ordinary<8, 8, 8, 8>, core::encoding::un>();
-        break;
-    case VK_FORMAT_R8G8B8A8_SRGB:
-        init.template operator()<core::ordinary<8, 8, 8, 8>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_R16G16B16A16_SFLOAT:
-        init.template operator()<core::ordinary<16, 16, 16, 16>, core::encoding::sf>();
-        break;
-    case VK_FORMAT_R32_SFLOAT:
-        init.template operator()<core::ordinary<32>, core::encoding::sf>();
-        break;
-    case VK_FORMAT_R32G32B32A32_SFLOAT:
-        init.template operator()<core::ordinary<32, 32, 32, 32>, core::encoding::sf>();
-        break;
-    case VK_FORMAT_BC1_RGB_UNORM_BLOCK:
-    case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
-        init.template operator()<core::bc<1>, core::encoding::un>();
-        break;
-    case VK_FORMAT_BC1_RGB_SRGB_BLOCK:
-    case VK_FORMAT_BC1_RGBA_SRGB_BLOCK:
-        init.template operator()<core::bc<1>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_BC2_UNORM_BLOCK:
-        init.template operator()<core::bc<2>, core::encoding::un>();
-        break;
-    case VK_FORMAT_BC2_SRGB_BLOCK:
-        init.template operator()<core::bc<2>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_BC3_UNORM_BLOCK:
-        init.template operator()<core::bc<3>, core::encoding::un>();
-        break;
-    case VK_FORMAT_BC3_SRGB_BLOCK:
-        init.template operator()<core::bc<3>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_BC4_UNORM_BLOCK:
-        init.template operator()<core::bc<4>, core::encoding::un>();
-        break;
-    case VK_FORMAT_BC4_SNORM_BLOCK:
-        init.template operator()<core::bc<4>, core::encoding::sn>();
-        break;
-    case VK_FORMAT_BC5_UNORM_BLOCK:
-        init.template operator()<core::bc<5>, core::encoding::un>();
-        break;
-    case VK_FORMAT_BC5_SNORM_BLOCK:
-        init.template operator()<core::bc<5>, core::encoding::sn>();
-        break;
-    case VK_FORMAT_BC6H_UFLOAT_BLOCK:
-        init.template operator()<core::bc<6>, core::encoding::uf>();
-        break;
-    case VK_FORMAT_BC6H_SFLOAT_BLOCK:
-        init.template operator()<core::bc<6>, core::encoding::sf>();
-        break;
-    case VK_FORMAT_BC7_UNORM_BLOCK:
-        init.template operator()<core::bc<7>, core::encoding::un>();
-        break;
-    case VK_FORMAT_BC7_SRGB_BLOCK:
-        init.template operator()<core::bc<7>, core::encoding::srgb>();
-        break;
     case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:
         init.template operator()<core::astc<4, 4>, core::encoding::ldr>();
         break;
@@ -134,7 +67,7 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
         init.template operator()<core::astc<8, 8>, core::encoding::hdr>();
         break;
     default:
-        break;
+        core::abort("unsupported ktx2 format {} in {}", u32(tex->vkFormat), path);
     }
 
     auto enc = core::memonc{r};
@@ -142,8 +75,9 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
         auto offset = usize{0};
         ktxTexture_GetImageOffset(ktxTexture(tex), m, 0, 0, &offset);
         auto sz = ktxTexture_GetImageSize(ktxTexture(tex), m) * core::max(1u, tex->baseDepth >> m);
-        enc.copy(core::span<byte>{bufv<byte>{(byte*)tex->pData + offset}, sz}, dst, m);
+        enc.copy(core::span{bufv<byte>{(byte*)tex->pData + offset}, sz}, dst, m);
     }
+
     r.retain(std::unique_ptr<ktxTexture2, auto (*)(ktxTexture2*)->void>(tex, [](ktxTexture2* p) { ktxTexture_Destroy(ktxTexture(p)); }));
 }
 
@@ -167,14 +101,6 @@ auto Image_Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const no
     return texture[uv, duvdxy];
 }
 
-auto Image_Vector_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
-    return distr.sample(u);
-}
-
-auto Image_Vector_Texture::pdf(fv2 const& uv) const noexcept -> f32 {
-    return distr.pdf(uv);
-}
-
 Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::recorder& recorder) noexcept
 : color_space(d.color_space), type(d.type), image_tex({d.path, d.distribution, false}, recorder) {}
 
@@ -189,11 +115,11 @@ auto Image_Spectrum_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 co
 }
 
 auto Image_Spectrum_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
-    return image_tex.sample(ctx, u);
+    return image_tex.distr.sample(u);
 }
 
 auto Image_Spectrum_Texture::pdf(fv2 const& uv) const noexcept -> f32 {
-    return image_tex.pdf(uv);
+    return image_tex.distr.pdf(uv);
 }
 
 }

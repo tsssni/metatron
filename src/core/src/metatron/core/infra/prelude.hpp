@@ -9,6 +9,6 @@
 #include <metatron/core/infra/memory.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/quaternion.hpp>
+#include <metatron/core/infra/subgroup.hpp>
 #include <metatron/core/infra/type.hpp>
 #include <metatron/core/infra/vector.hpp>
-#include <metatron/core/infra/wave.hpp>

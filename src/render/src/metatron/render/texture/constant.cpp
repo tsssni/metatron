@@ -18,12 +18,4 @@ auto Constant_Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const
     return x;
 }
 
-auto Constant_Vector_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
-    return u;
-}
-
-auto Constant_Vector_Texture::pdf(fv2 const& uv) const noexcept -> f32 {
-    return 1.f;
-}
-
 }

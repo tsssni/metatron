@@ -9,9 +9,9 @@ struct Mesh final {
         std::string_view path{};
     };
 
-    buf<uv3> indices;
+    core::span<buf<uv3>> indices;
+    core::span<buf<fv3>> vertices;
 
-    buf<fv3> vertices;
     buf<fv3> normals;
     buf<fv2> uvs;
 
@@ -20,11 +20,14 @@ struct Mesh final {
     buf<fv3> dndu;
     buf<fv3> dndv;
 
-    usize num_prims = 0;
     Mesh(Descriptor const& d) noexcept;
 
     auto size() const noexcept -> usize;
+    auto area(core::Transform const& t, usize idx) const noexcept -> f32;
     auto bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box;
+    auto normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone;
+    auto uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4>;
+
     auto operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction;
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;

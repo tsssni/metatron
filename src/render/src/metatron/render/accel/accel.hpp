@@ -12,7 +12,7 @@ struct Acceleration final {
     Divider const* dividers = nullptr;
     buf<u32> instances;
 
-    Acceleration(std::span<Divider const> dividers, core::recorder& recorder) noexcept;
+    Acceleration(core::span<twinv<Divider>> dividers, core::recorder& recorder) noexcept;
 
     auto operator()(core::Ray const& r, Accel_Flags flags, fv2 const& range) const noexcept -> Accel_Interaction;
 };

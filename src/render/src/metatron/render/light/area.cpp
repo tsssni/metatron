@@ -19,8 +19,4 @@ auto Area_Light::sample(core::Ray_Context const& ctx, fv2 const& u) const noexce
     };
 }
 
-auto Area_Light::flags() const noexcept -> Light_Flags {
-    return Light_Flags(0);
-}
-
 }

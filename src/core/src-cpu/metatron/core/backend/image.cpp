@@ -79,28 +79,33 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
 
     auto width = data.extent[0];
     auto height = data.extent[1];
-    auto du = fv2{duvdxy[0], duvdxy[1]};
-    auto dv = fv2{duvdxy[2], duvdxy[3]};
-    auto ul = length(du);
-    auto vl = length(dv);
-    auto sl = min(ul, vl);
-    auto ll = max(ul, vl);
+    auto size = fv2{f32(width), f32(height)};
+    auto dst0 = fv2{duvdxy[0], duvdxy[2]};
+    auto dst1 = fv2{duvdxy[1], duvdxy[3]};
+    auto l0 = length(dst0 * size);
+    auto l1 = length(dst1 * size);
+    auto sl = min(l0, l1);
+    auto ll = max(l0, l1);
 
-    auto constexpr anisotropy = 16.f;
-    if (sl * anisotropy < ll && sl > 0.f) {
-        auto s = ll / (sl * anisotropy);
-        if (ul < vl) du *= s;
-        else dv *= s;
-        sl *= s;
-    } else if (sl == 0.f) {
-        auto p = iv2{round(uv * fv2{f32(width), f32(height)} - 0.5f)};
+    if (ll == 0.f) {
+        auto p = iv2{round(uv * size - 0.5f)};
         auto x = usize(pmod(p[0], i32(width)));
         auto y = usize(pmod(p[1], i32(height)));
         return fetch(data, 0, x, y, 0);
     }
 
+    auto constexpr anisotropy = 16.f;
+    if (sl * anisotropy < ll) {
+        if (sl > 0.f) {
+            auto s = ll / (sl * anisotropy);
+            if (l0 < l1) dst0 *= s;
+            else dst1 *= s;
+        }
+        sl = ll / anisotropy;
+    }
+
     auto lodm = f32(data.mips.size() - 1);
-    auto lod = clamp(lodm + log2(sl), 0.f, lodm);
+    auto lod = clamp(log2(sl), 0.f, lodm);
 
     auto constexpr ewa_lut = std::to_array({
         0.864664733f,
@@ -238,14 +243,14 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
         auto w = e[0];
         auto h = e[1];
         auto st = uv * fv2{f32(w), f32(h)} - 0.5f;
-        auto ux = du[0] * f32(w);
-        auto uy = du[1] * f32(h);
-        auto vx = dv[0] * f32(w);
-        auto vy = dv[1] * f32(h);
+        auto ds0 = dst0[0] * f32(w);
+        auto dt0 = dst0[1] * f32(h);
+        auto ds1 = dst1[0] * f32(w);
+        auto dt1 = dst1[1] * f32(h);
 
-        auto A = uy * uy + vy * vy + 1.f;
-        auto B = -2.f * (ux * uy + vx * vy);
-        auto C = ux * ux + vx * vx + 1.f;
+        auto A = dt0 * dt0 + dt1 * dt1 + 1.f;
+        auto B = -2.f * (ds0 * dt0 + ds1 * dt1);
+        auto C = ds0 * ds0 + ds1 * ds1 + 1.f;
         auto F = A * C - B * B / 4.f;
         A = guarded_div(A, F);
         B = guarded_div(B, F);
@@ -254,16 +259,16 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
         auto det = -B * B + 4.f * A * C;
         auto u_tan = 2.f * guarded_div(pow<1, 2>(det * C), det);
         auto v_tan = 2.f * guarded_div(pow<1, 2>(det * A), det);
-        auto u_range = iv2{i32(ceil(st[0] - u_tan)), i32(ceil(st[0] + u_tan))};
-        auto v_range = iv2{i32(ceil(st[1] - v_tan)), i32(ceil(st[1] + v_tan))};
+        auto u_range = iv2{i32(ceil(st[0] - u_tan)), i32(floor(st[0] + u_tan))};
+        auto v_range = iv2{i32(ceil(st[1] - v_tan)), i32(floor(st[1] + v_tan))};
 
         auto sum_t = fv4{0.f};
         auto sum_w = 0.f;
         for (auto j = v_range[0]; j <= v_range[1]; ++j) {
-            auto ud = f32(j) - st[1];
+            auto td = f32(j) - st[1];
             for (auto i = u_range[0]; i <= u_range[1]; ++i) {
-                auto vd = f32(i) - st[0];
-                auto r2 = A * ud * ud + B * ud * vd + C * vd * vd;
+                auto sd = f32(i) - st[0];
+                auto r2 = A * sd * sd + B * sd * td + C * td * td;
                 if (r2 >= 1.f) continue;
 
                 auto lut_idx = min<usize>(usize(r2 * f32(ewa_lut.size())), ewa_lut.size() - 1);
@@ -282,8 +287,9 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
         return sum_t / sum_w;
     };
 
-    auto lodi = min(i32(lod), max(0, i32(data.mips.size()) - 2));
-    return data.mips.size() == 1 ? filter(lodi) : lerp(filter(lodi), filter(lodi + 1), lod - f32(lodi));
+    if (lod >= lodm) return filter(i32(lodm));
+    auto lodi = i32(lod);
+    return lerp(filter(lodi), filter(lodi + 1), lod - f32(lodi));
 }
 
 }

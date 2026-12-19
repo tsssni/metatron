@@ -67,7 +67,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
         auto et = e_intr.local_to_render;
         auto l_intr = e_intr.light.sample(*et ^ l_ctx, sp.generate_2d());
-        auto p_e = e_intr.pdf * l_intr.pdf;
+        auto p_e = e_intr.pdf * l_intr.pdf * solid_angle_jacobian(*et, l_intr.wi);
         if (core::abs(p_e) < core::epsilon<f32>) return;
 
         l_intr.p = *et | core::expand(l_intr.p, 1.f);
@@ -187,7 +187,8 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
     if (!pay.ctx.inside && core::max(mat_intr.emission) > core::epsilon<f32>) {
         auto p_e = div->emitter_idx != ~0u ? pay.emitter->pdf(pay.ctx, div->emitter_idx + pay.acc.primitive).pdf : 0.f;
-        pay.mis_e *= p_e * intr.pdf;
+        auto wl = core::normalize(fv3{*lt ^ core::expand(pay.ctx.r.d, 0.f)});
+        pay.mis_e *= p_e * intr.pdf * solid_angle_jacobian(*lt, wl);
         auto mis_w = core::guarded_div(1.f, core::avg(pay.mis_s + pay.mis_e));
         pay.emission += mis_w * pay.beta * mat_intr.emission;
     }
@@ -383,7 +384,7 @@ template<Intersectable Shape, Participating Medium>
 }
 
 auto Radiative_Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) const noexcept -> void {
-    auto* film = twinv<Film>{ctx.film}.map().ptr;
+    auto* film = twinv<Film>{ctx.film}.host();
     core::pipenc(r, sample, ctx).dispatch({film->image_size, 1});
 }
 

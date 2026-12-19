@@ -11,7 +11,7 @@ struct Context final {
 };
 
 [[mtt::kernel]] auto major(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto wavesize = core::wave::size();
+    auto size = core::subgroup::size();
     auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
 
     auto p0 = ctx.bbox.p_min + fv3{ivc.group} * voxel_size;
@@ -24,9 +24,9 @@ struct Context final {
     auto maj = core::low<f32>;
     auto extent = uzv3{p_max - p_min + 1};
     auto count = core::prod(extent);
-    auto lane = ivc.global[0] % wavesize;
+    auto lane = ivc.global[0] % size;
 
-    for (auto i = usize(lane); i < count; i += wavesize) {
+    for (auto i = usize(lane); i < count; i += size) {
         auto idx = iv3{
             i / (extent[1] * extent[2]),
             (i / extent[2]) % extent[1],
@@ -35,8 +35,8 @@ struct Context final {
         auto ijk = p_min + idx;
         maj = core::max(maj, ctx.density[ijk]);
     }
-    maj = core::wave::max(maj);
-    if (core::wave::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
+    maj = core::subgroup::max(maj);
+    if (core::subgroup::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
 }
 
 }
@@ -154,7 +154,7 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
   majorant({
       d.density.visit([](auto* ptr) noexcept {
           using V = std::remove_pointer_t<decltype(ptr)>;
-          return twinv<V>{ptr}.map().ptr->bounding_box();
+          return twinv<V>{ptr}.host()->bounding_box();
       }),
       d.dimensions,
   }),

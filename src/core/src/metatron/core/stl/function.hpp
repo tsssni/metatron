@@ -29,7 +29,7 @@ struct function<R(Args...) noexcept> final {
     template<typename E, typename F = std::decay_t<E>>
     function(E&& f) noexcept requires(std::same_as<F, std::decay_t<E>> && !std::same_as<F, function> && std::is_nothrow_invocable_r_v<R, F&, Args...>);
     auto operator()(Args... args) const noexcept -> R;
-    operator bool() const noexcept;
+    explicit operator bool() const noexcept;
 
     function(function&& rhs) noexcept;
     function(function const&) = delete;

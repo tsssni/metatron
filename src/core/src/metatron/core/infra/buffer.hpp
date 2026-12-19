@@ -28,6 +28,7 @@ struct buffer final {
     buffer(T* p) noexcept requires(!unique);
 
     buffer(usize size) noexcept requires(unique);
+    buffer(usize size, T const& value) noexcept requires(unique && h != heap::device && h != heap::readback);
     template<typename U, usize extent>
     buffer(std::span<U, extent> data) noexcept requires(unique && h != heap::device && h != heap::readback);
 
@@ -42,11 +43,20 @@ struct buffer final {
     auto operator-(i64 offset) const noexcept -> buffer<T, h, alignment, false>;
 
     explicit operator u64() const noexcept;
-    operator bool() const noexcept;
+    explicit operator bool() const noexcept;
 
     auto map() noexcept -> buffer& requires(h != heap::device && h != heap::host);
     auto unmap() noexcept -> buffer& requires(h != heap::device && h != heap::host);
+    auto host() const noexcept -> T* requires(h == heap::twin);
 };
+
+template<typename T, heap h, usize alignment, bool unique>
+buffer<T, h, alignment, unique>::buffer(usize size, T const& value) noexcept requires(unique && h != heap::device && h != heap::readback)
+: buffer(size) {
+    if constexpr (h != heap::host) map();
+    std::fill_n(ptr, size, value);
+    if constexpr (h != heap::host) unmap();
+}
 
 template<typename T, heap h, usize alignment, bool unique>
 template<typename U, usize extent>
@@ -81,11 +91,22 @@ buffer<T, h, alignment, unique>::operator u64() const noexcept { return u64(ptr)
 template<typename T, heap h, usize alignment, bool unique>
 buffer<T, h, alignment, unique>::operator bool() const noexcept { return ptr != nullptr; }
 
-template<typename T, heap h = heap::coherent, usize alignment = sizeof(u32)>
+template<typename B>
 struct span final {
-    core::buffer<T, h, alignment, false> buffer;
-    usize size;
+    B buffer{};
+    usize size = 0;
+
+    auto operator[](usize idx) const noexcept -> decltype(auto) { return buffer[idx]; }
+    auto operator[](usize idx) noexcept -> decltype(auto) { return buffer[idx]; }
+    auto operator+(i64 offset) const noexcept { return span<decltype(buffer + offset)>{buffer + offset, usize(i64(size) - offset)}; }
+    auto operator-(i64 offset) const noexcept { return *this + (-offset); }
+
+    explicit operator u64() const noexcept { return u64(buffer); }
+    explicit operator bool() const noexcept { return bool(buffer) && size > 0; }
 };
+
+template<typename B>
+span(B, usize) -> span<B>;
 
 template<typename B>
 concept pointer = requires(B const* p) {
@@ -94,12 +115,12 @@ concept pointer = requires(B const* p) {
 
 template<typename S>
 concept dual = requires(S const* p) {
-    []<typename T, usize alignment>(span<T, heap::twin, alignment> const*) {}(p);
+    []<typename T, usize alignment, bool unique>(span<buffer<T, heap::twin, alignment, unique>> const*) {}(p);
 };
 
 template<typename S>
 concept contiguous = requires(S const* p) {
-    []<typename T, heap h, usize alignment>(span<T, h, alignment> const*) {}(p);
+    []<typename T, heap h, usize alignment, bool unique>(span<buffer<T, h, alignment, unique>> const*) {}(p);
 };
 
 }

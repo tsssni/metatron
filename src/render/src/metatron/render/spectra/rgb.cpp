@@ -9,7 +9,7 @@ using Spectrum_Type = Color_Space::Spectrum_Type;
 Rgb_Spectrum::Rgb_Spectrum(Descriptor const& d) noexcept {
     auto rgb = d.rgb;
     auto type = d.type;
-    auto* cs = twinv<Color_Space>{(Color_Space*)d.color_space}.map().ptr;
+    auto* cs = twinv<Color_Space>{(Color_Space*)d.color_space}.host();
     illuminant = type == Spectrum_Type::illuminant ? cs->illuminant : nullptr;
 
     s = 1.f;

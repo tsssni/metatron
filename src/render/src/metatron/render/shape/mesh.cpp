@@ -39,10 +39,12 @@ Mesh::Mesh(Descriptor const& d) noexcept {
         offset += bytes;
     };
     auto load = [&]<typename T>(buf<T>& target, usize n) {
-        target = n;
-        target.map();
-        read(target.ptr, n);
-        target.unmap();
+        target = std::span{(T*)(data.data() + offset), n};
+        offset += n * sizeof(T);
+    };
+    auto span = [&]<typename T>(core::span<buf<T>>& target, usize n) {
+        load(target.buffer, n);
+        target.size = n;
     };
 
     auto nverts = u64{};
@@ -50,11 +52,10 @@ Mesh::Mesh(Descriptor const& d) noexcept {
     read(&nverts, 1);
     read(&nfaces, 1);
 
-    num_prims = nfaces;
-    load(vertices, nverts);
+    span(indices, nfaces);
+    span(vertices, nverts);
     load(normals, nverts);
     load(uvs, nverts);
-    load(indices, nfaces);
     load(dpdu, nfaces);
     load(dpdv, nfaces);
     load(dndu, nfaces);
@@ -62,7 +63,15 @@ Mesh::Mesh(Descriptor const& d) noexcept {
 }
 
 auto Mesh::size() const noexcept -> usize {
-    return num_prims;
+    return indices.size;
+}
+
+auto Mesh::area(core::Transform const& t, usize idx) const noexcept -> f32 {
+    auto prim = indices[idx];
+    auto v0 = fv3{t | core::expand(vertices[prim[0]], 1.f)};
+    auto v1 = fv3{t | core::expand(vertices[prim[1]], 1.f)};
+    auto v2 = fv3{t | core::expand(vertices[prim[2]], 1.f)};
+    return 0.5f * core::length(core::cross(v1 - v0, v2 - v0));
 }
 
 auto Mesh::bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box {
@@ -77,12 +86,34 @@ auto Mesh::bounding_box(core::Transform const& t, usize idx) const noexcept -> c
     return {p_min, p_max};
 }
 
+auto Mesh::normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone {
+    auto prim = indices[idx];
+    auto v0 = fv3{t | core::expand(vertices[prim[0]], 1.f)};
+    auto v1 = fv3{t | core::expand(vertices[prim[1]], 1.f)};
+    auto v2 = fv3{t | core::expand(vertices[prim[2]], 1.f)};
+    auto gn = core::cross(v1 - v0, v2 - v0);
+    if (core::dot(gn, gn) < core::epsilon<f32>) return {};
+    return {core::normalize(gn), 1.f};
+}
+
+auto Mesh::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
+    auto prim = indices[idx];
+    auto uv0 = uvs[prim[0]];
+    auto uv1 = uvs[prim[1]];
+    auto uv2 = uvs[prim[2]];
+    auto uv_min = core::min(uv0, core::min(uv1, uv2));
+    auto uv_max = core::max(uv0, core::max(uv1, uv2));
+    auto c = 0.5f * (uv_min + uv_max);
+    auto d = uv_max - uv_min;
+    return {c, {d[0], 0.f, 0.f, d[1]}};
+}
+
 auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {
     auto bary = fv3{1.f - pos[0] - pos[1], pos[0], pos[1]};
     auto t = pos[3];
     auto pdf = this->pdf(r, np, idx);
     auto prim = indices[idx];
-    auto p = blerp(vertices.ptr, bary, idx);
+    auto p = blerp(vertices.buffer.ptr, bary, idx);
     auto n = blerp(normals.ptr, bary, idx);
     auto gn = core::normalize(core::cross(vertices[prim[1]] - vertices[prim[0]], vertices[prim[2]] - vertices[prim[0]]));
     auto tn = core::gram_schmidt(dpdu[idx], n);
@@ -165,7 +196,7 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
 
     auto n = blerp(normals.ptr, bary, idx);
     auto gn = core::normalize(core::cross(v[1] - v[0], v[2] - v[0]));
-    if (core::dot(d, n) >= 0.f) return {};
+    if (core::dot(d, gn) >= 0.f) return {};
     auto pdf = this->pdf({ctx.r.o, d}, ctx.n, idx);
     auto p = ctx.r.o + t * d;
     auto tn = core::gram_schmidt(dpdu[idx], n);

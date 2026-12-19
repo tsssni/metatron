@@ -36,8 +36,6 @@ struct Array_Distribution final {
 
 auto inline Array_Distribution::update(std::span<f32> ws) noexcept -> void {
     count = ws.size();
-    this->pdf = count;
-    this->cdf = count + 1;
     auto pdf = std::vector<f32>{ws.begin(), ws.end()};
     auto cdf = std::vector<f32>(ws.size() + 1);
     cdf[0] = 0.f;
@@ -45,12 +43,8 @@ auto inline Array_Distribution::update(std::span<f32> ws) noexcept -> void {
         cdf[i] = cdf[i - 1] + pdf[i - 1];
     for (auto i = 0; i < ws.size(); ++i)
         pdf[i] /= cdf[ws.size()];
-    this->pdf.map();
-    this->cdf.map();
-    for (auto i = 0uz; i < count; ++i) this->pdf[i] = pdf[i];
-    for (auto i = 0uz; i <= count; ++i) this->cdf[i] = cdf[i];
-    this->pdf.unmap();
-    this->cdf.unmap();
+    this->pdf = std::span<f32>{pdf};
+    this->cdf = std::span<f32>{cdf};
 }
 
 auto inline Array_Distribution::sample(f32 u) const noexcept -> usize {

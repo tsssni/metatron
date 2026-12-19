@@ -54,12 +54,15 @@ Scene::Scene() noexcept {
             std::tuple{&Divider::int_to_render, "/hierarchy/medium/vaccum"},
             std::tuple{&Divider::ext_to_render, "/hierarchy/medium/vaccum"}
         );
-        bind<Emitter, Emitter, Light, core::Transform, Divider>(+[](Scene& scene, std::string_view entity, std::string_view, External const&, Defaults const&) {
-            auto radiators = scene.view<Light>()
-                | std::views::transform([&](auto e) { return Radiator{scene.device<Light>(e), scene.device<core::Transform>(e)}; })
-                | std::ranges::to<std::vector>();
-            scene.emplace<Emitter>(entity, radiators, scene.device<Divider>());
-        });
+        bind<Emitter, Emitter, Light, core::Transform, Divider>(
+            "recorder",
+            +[](Scene& scene, std::string_view entity, std::string_view, External const& ext, Defaults const&) {
+                auto radiators = scene.view<Light>()
+                    | std::views::transform([&](auto e) { return Radiator{scene.device<Light>(e), scene.device<core::Transform>(e)}; })
+                    | std::ranges::to<std::vector>();
+                scene.emplace<Emitter>(entity, radiators, scene.device<Divider>(), extract<core::recorder>(ext, "recorder"));
+            }
+        );
         bind<Box_Filter>();
         bind<Gaussian_Filter>();
         bind<Lanczos_Filter>();

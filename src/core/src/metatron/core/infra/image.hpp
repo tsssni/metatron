@@ -135,7 +135,7 @@ struct image final {
     auto operator[](uzv3 xyz) noexcept -> pixel requires((usage & storage) != 0);
     auto operator[](uzv3 xyz) const noexcept -> R;
     operator u32() const noexcept;
-    operator bool() const noexcept;
+    explicit operator bool() const noexcept;
 };
 
 template<typename R, usize dims, usize usage, bool unique>

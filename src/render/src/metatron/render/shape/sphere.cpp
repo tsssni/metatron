@@ -27,9 +27,24 @@ auto Sphere::size() const noexcept -> usize {
     return 1uz;
 }
 
+auto Sphere::area(core::Transform const& t, usize idx) const noexcept -> f32 {
+    auto sx = core::length(fv3{t | fv4{1.f, 0.f, 0.f, 0.f}});
+    auto sy = core::length(fv3{t | fv4{0.f, 1.f, 0.f, 0.f}});
+    auto sz = core::length(fv3{t | fv4{0.f, 0.f, 1.f, 0.f}});
+    return 4.f * core::pi * (sx * sy + sy * sz + sz * sx) / 3.f;
+}
+
 auto Sphere::bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box {
     auto bbox = core::Bounding_Box{{-1.f}, {1.f}};
     return t | bbox;
+}
+
+auto Sphere::normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone {
+    return {{0.f, 1.f, 0.f}, -1.f};
+}
+
+auto Sphere::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
+    return {{0.5f, 0.5f}, {1.f, 0.f, 0.f, 1.f}};
 }
 
 auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {

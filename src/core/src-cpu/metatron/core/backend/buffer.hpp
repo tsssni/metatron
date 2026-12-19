@@ -53,4 +53,9 @@ auto buffer<T, h, alignment, unique>::unmap() noexcept -> buffer& requires(h != 
     return *this;
 }
 
+template<typename T, heap h, usize alignment, bool unique>
+auto buffer<T, h, alignment, unique>::host() const noexcept -> T* requires(h == heap::twin) {
+    return ptr;
+}
+
 }

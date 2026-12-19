@@ -62,7 +62,7 @@ struct Scene final {
 
     template<typename T>
     requires(!core::polymorphic<T>)
-    auto device() const noexcept -> std::span<T>;
+    auto device() const noexcept -> core::span<twinv<T>>;
     template<typename T>
     requires(!core::polymorphic<T>)
     auto device(std::string_view entity) const noexcept -> T*;
@@ -131,7 +131,7 @@ private:
     core::table<std::vector<Record>> bins;
     std::unordered_map<u32, std::vector<Hook>> hooks;
     std::unordered_map<std::type_index, core::erasure> pools;
-    std::vector<core::span<byte, core::heap::twin>> syncs;
+    std::vector<core::span<twinv<byte>>> syncs;
 };
 
 template<typename T>
@@ -398,10 +398,10 @@ auto Scene::host(std::string_view entity) const noexcept -> P {
 
 template<typename T>
 requires(!core::polymorphic<T>)
-auto Scene::device() const noexcept -> std::span<T> {
+auto Scene::device() const noexcept -> core::span<twinv<T>> {
     auto* p = pool<T>();
     if (!p) return {};
-    return {p->storage.ptr, p->alive.size()};
+    return {twinv<T>{p->storage.ptr}, p->alive.size()};
 }
 
 template<typename T>

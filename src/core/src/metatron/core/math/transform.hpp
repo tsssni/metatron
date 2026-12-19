@@ -86,14 +86,18 @@ auto constexpr inverse(Transform const& t) -> Transform {
     return inv_t;
 }
 
-auto constexpr operator|(Transform const& t, Ray_Context const& ctx) -> Ray_Context {
+}
+
+namespace mtt {
+
+auto constexpr operator|(core::Transform const& t, core::Ray_Context const& ctx) -> core::Ray_Context {
     auto result = ctx;
     result.r = t | result.r;
     result.n = t | result.n;
     return result;
 }
 
-auto constexpr operator^(Transform const& t, Ray_Context const& ctx) -> Ray_Context {
+auto constexpr operator^(core::Transform const& t, core::Ray_Context const& ctx) -> core::Ray_Context {
     auto result = ctx;
     result.r = t ^ result.r;
     result.n = t ^ result.n;

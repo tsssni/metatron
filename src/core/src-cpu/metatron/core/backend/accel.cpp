@@ -253,9 +253,7 @@ auto blas::data::operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4 {
         return y + z;
     };
 
-    auto i0 = indices[prim_idx * 3 + 0];
-    auto i1 = indices[prim_idx * 3 + 1];
-    auto i2 = indices[prim_idx * 3 + 2];
+    auto [i0, i1, i2] = indices[prim_idx];
     auto v = vector<fv3, 3>{
         local_to_shear(vertices[i0]),
         local_to_shear(vertices[i1]),
@@ -294,7 +292,7 @@ auto blas::destroy() noexcept -> void {
     idx = maxv<u32>;
 }
 
-auto blas::update(span<fv3> vertices, span<u32> indices) noexcept -> void {
+auto blas::update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices) noexcept -> void {
     auto lock = std::lock_guard{context::instance().impl->mutex};
     if (idx == maxv<u32>) {
         idx = u32(context::instance().impl->blas_pool.size());
@@ -306,7 +304,7 @@ auto blas::update(span<fv3> vertices, span<u32> indices) noexcept -> void {
     data->boxes.clear();
 }
 
-auto blas::update(span<Bounding_Box> boxes) noexcept -> void {
+auto blas::update(span<bufv<Bounding_Box>> boxes) noexcept -> void {
     auto lock = std::lock_guard{context::instance().impl->mutex};
     if (idx == maxv<u32>) {
         idx = u32(context::instance().impl->blas_pool.size());
@@ -326,7 +324,7 @@ auto tlas::destroy() noexcept -> void {
     idx = maxv<u32>;
 }
 
-auto tlas::update(span<instance> instances) noexcept -> void {
+auto tlas::update(span<bufv<instance>> instances) noexcept -> void {
     auto lock = std::lock_guard{context::instance().impl->mutex};
     if (idx == maxv<u32>) {
         idx = u32(context::instance().impl->tlas_pool.size());
@@ -439,12 +437,13 @@ auto blas::data::build() noexcept -> void {
         return;
     }
 
-    auto num_prims = indices.size() / 3;
+    auto num_prims = indices.size();
     auto tri_boxes = std::vector<Bounding_Box>(num_prims);
     for (auto i = 0uz; i < num_prims; ++i) {
-        auto& v0 = vertices[indices[i * 3 + 0]];
-        auto& v1 = vertices[indices[i * 3 + 1]];
-        auto& v2 = vertices[indices[i * 3 + 2]];
+        auto [i0, i1, i2] = indices[i];
+        auto& v0 = vertices[i0];
+        auto& v1 = vertices[i1];
+        auto& v2 = vertices[i2];
         tri_boxes[i] = {min(v0, v1, v2), max(v0, v1, v2)};
     }
     auto [o, n] = core::build(tri_boxes);

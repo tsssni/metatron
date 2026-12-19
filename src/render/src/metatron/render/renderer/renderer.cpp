@@ -194,8 +194,8 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
         core::pipenc{recorder, normalize, img}.dispatch({size, 1});
         core::memonc{recorder}.copy(
-            core::span<f32, core::heap::device>{film->image, count},
-            core::span<f32, core::heap::host>{host, count}
+            core::span{dvbv<f32>{film->image}, count},
+            core::span{hsbv<f32>{host}, count}
         );
         recorder.submit({{&timeline, ++signal}});
     }

@@ -3,41 +3,32 @@
 
 namespace mtt::render {
 
-Acceleration::Acceleration(std::span<Divider const> divs, core::recorder& recorder) noexcept {
-    this->dividers = divs.data();
-    auto const* hosts = divs.empty() ? nullptr : twinv<Divider const>{divs.data()}.map().ptr;
+Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& recorder) noexcept {
+    this->dividers = divs.buffer.ptr;
+    auto* hosts = divs ? divs.buffer.host() : nullptr;
 
     auto enc = core::accelenc{recorder};
     auto instances = std::vector<core::tlas::instance>{};
     auto map = std::vector<u32>{};
 
-    for (auto i = 0u; i < divs.size(); ++i) {
-        auto const* div = &hosts[i];
+    for (auto i = 0u; i < divs.size; ++i) {
+        auto* div = &hosts[i];
         auto fn = div->shape.intersect();
         auto b = core::blas{};
         auto data = (void const*)nullptr;
 
         if (!fn) {
-            auto* mesh = twinv<Mesh const>{div->shape.data<Mesh>()}.map().ptr;
-            auto num_prims = mesh->size();
-            if (num_prims == 0) continue;
-
-            auto num_indices = num_prims * 3;
-            auto max_vert = 0u;
-            auto* idx_ptr = (u32*)mesh->indices.ptr;
-            for (auto j = 0uz; j < num_indices; ++j)
-                if (idx_ptr[j] > max_vert) max_vert = idx_ptr[j];
-            auto num_verts = usize(max_vert) + 1;
-
+            auto* mesh = twinv<Mesh>{div->shape.data<Mesh>()}.host();
+            if (!mesh->indices) continue;
             b.update(
-                core::span<fv3>{bufv<fv3>{mesh->vertices.ptr}, num_verts},
-                core::span<u32>{bufv<u32>{idx_ptr}, num_indices}
+                core::span{bufv<fv3>{mesh->vertices.buffer.ptr}, mesh->vertices.size},
+                core::span{bufv<uv3>{mesh->indices.buffer.ptr}, mesh->indices.size}
             );
         } else {
             auto boxes = std::vector<core::Bounding_Box>{};
             data = div->shape.visit([&](auto* ptr) noexcept -> void const* {
                 using S = std::remove_pointer_t<decltype(ptr)>;
-                auto* shape = twinv<S>{ptr}.map().ptr;
+                auto* shape = twinv<S>{ptr}.host();
                 auto n = shape->size();
                 boxes.resize(n);
                 for (auto j = 0u; j < n; ++j)
@@ -46,13 +37,13 @@ Acceleration::Acceleration(std::span<Divider const> divs, core::recorder& record
             });
             if (boxes.empty()) continue;
 
-            b.update(core::span<core::Bounding_Box>{bufv<core::Bounding_Box>{boxes.data()}, boxes.size()});
+            b.update(core::span{bufv<core::Bounding_Box>{boxes.data()}, boxes.size()});
         }
 
         enc.build(b);
         blas.push_back(b);
 
-        auto& transform = *twinv<core::Transform>{(core::Transform*)div->local_to_render}.map().ptr;
+        auto& transform = *twinv<core::Transform>{(core::Transform*)div->local_to_render}.host();
         auto interface = div->material && div->material.is<Interface_Material>();
         auto mask = u8(interface ? Accel_Mask::interface : Accel_Mask::surface);
         instances.push_back({
@@ -66,11 +57,11 @@ Acceleration::Acceleration(std::span<Divider const> divs, core::recorder& record
     }
 
     if (!instances.empty()) {
-        tlas.update(core::span<core::tlas::instance>{bufv<core::tlas::instance>{instances.data()}, instances.size()});
+        tlas.update(core::span{bufv<core::tlas::instance>{instances.data()}, instances.size()});
         enc.build(tlas);
     }
 
-    this->instances = std::span<u32 const>{map};
+    this->instances = std::span<u32>{map};
 }
 
 auto Acceleration::operator()(core::Ray const& r, Accel_Flags flags, fv2 const& range) const noexcept -> Accel_Interaction {

@@ -30,20 +30,10 @@ struct Vector_Texture final : core::protocol<Constant_Vector_Texture, Image_Vect
     using protocol::protocol;
 
     auto operator()(fv2 const& uv, fv4 const& duvdxy) const noexcept -> fv4;
-    auto sample(core::Ray_Context const& ctx, fv2 u) const noexcept -> fv2;
-    auto pdf(fv2 uv) const noexcept -> f32;
 };
 
 auto inline Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const noexcept -> fv4 {
     return visit([&](auto* p) noexcept { return (*p)(uv, duvdxy); });
-}
-
-auto inline Vector_Texture::sample(core::Ray_Context const& ctx, fv2 u) const noexcept -> fv2 {
-    return visit([&, u](auto* p) noexcept { return p->sample(ctx, u); });
-}
-
-auto inline Vector_Texture::pdf(fv2 uv) const noexcept -> f32 {
-    return visit([uv](auto* p) noexcept { return p->pdf(uv); });
 }
 
 auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noexcept -> fv4;

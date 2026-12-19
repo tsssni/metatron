@@ -17,7 +17,7 @@ struct blas::data final {
     };
 
     std::vector<fv3> vertices;
-    std::vector<u32> indices;
+    std::vector<uv3> indices;
     std::vector<Bounding_Box> boxes;
     std::vector<node> nodes;
     std::vector<u32> prims;
