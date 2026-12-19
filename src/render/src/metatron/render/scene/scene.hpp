@@ -53,9 +53,16 @@ struct Scene final {
 
     template<typename T>
     requires(!core::polymorphic<T>)
+    auto host() const noexcept -> std::span<T>;
+    template<typename T>
+    requires(!core::polymorphic<T>)
     auto host(std::string_view entity) const noexcept -> T*;
     template<core::polymorphic P>
     auto host(std::string_view entity) const noexcept -> P;
+
+    template<typename T>
+    requires(!core::polymorphic<T>)
+    auto device() const noexcept -> std::span<T>;
     template<typename T>
     requires(!core::polymorphic<T>)
     auto device(std::string_view entity) const noexcept -> T*;
@@ -359,6 +366,14 @@ auto Scene::construct(std::string_view entity, Args&&... args) noexcept -> void 
 
 template<typename T>
 requires(!core::polymorphic<T>)
+auto Scene::host() const noexcept -> std::span<T> {
+    auto* p = pool<T>();
+    if (!p) return {};
+    return {p->mapped.ptr, p->alive.size()};
+}
+
+template<typename T>
+requires(!core::polymorphic<T>)
 auto Scene::host(std::string_view entity) const noexcept -> T* {
     auto* p = pool<T>();
     if (!p) return nullptr;
@@ -379,6 +394,14 @@ auto Scene::host(std::string_view entity) const noexcept -> P {
           ...));
     }(typename P::ts{});
     return result;
+}
+
+template<typename T>
+requires(!core::polymorphic<T>)
+auto Scene::device() const noexcept -> std::span<T> {
+    auto* p = pool<T>();
+    if (!p) return {};
+    return {p->storage.ptr, p->alive.size()};
 }
 
 template<typename T>

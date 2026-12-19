@@ -27,17 +27,12 @@ auto Sphere::size() const noexcept -> usize {
     return 1uz;
 }
 
-auto Sphere::bounding_box(
-    core::Transform const& t, usize idx
-) const noexcept -> core::Bounding_Box {
+auto Sphere::bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box {
     auto bbox = core::Bounding_Box{{-1.f}, {1.f}};
     return t | bbox;
 }
 
-auto Sphere::operator()(
-    core::Ray const& r, fv3 const& np,
-    fv4 const& pos, usize idx
-) const noexcept -> Shape_Interaction {
+auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {
     auto t = pos[3];
     auto p = r.o + t * r.d;
     auto n = p;
@@ -61,34 +56,23 @@ auto Sphere::operator()(
     auto dndv = dpdv;
     auto tn = core::gram_schmidt(core::normalize(dpdu), n);
     auto bn = core::cross(tn, n);
-
-    auto pdf = core::length(r.o) < 1.f
-        ? core::Sphere_Distribution{}.pdf()
-        : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / core::dot(r.o, r.o))}.pdf();
-
+    auto pdf = core::length(r.o) < 1.f ? 0.f : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / core::dot(r.o, r.o))}.pdf();
     return {p, n, tn, bn, uv, t, pdf, dpdu, dpdv, dndu, dndv};
 }
 
-auto Sphere::sample(
-    core::Ray_Context const& ctx, fv2 const& u, usize idx
-) const noexcept -> Shape_Interaction {
+auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
     auto d = core::length(ctx.r.o);
-    auto r = core::Ray{};
-    if (d < 1.f) {
-        auto distr = core::Sphere_Distribution{};
-        auto p = distr.sample(u);
-        auto dir = core::normalize(p - ctx.r.o);
-        r = core::Ray{ctx.r.o, dir};
-    } else {
-        auto cos_theta_max = core::pow<1, 2>(1.f - 1.f / (d * d));
-        auto distr = core::Cone_Distribution{cos_theta_max};
-        auto dir = core::normalize(-ctx.r.o);
-        auto sdir = distr.sample(u);
-        auto rot = fq::from_rotation_between({0.f, 0.f, 1.f}, dir);
-        sdir = core::rotate(core::expand(sdir, 0.f), rot);
-        r = core::Ray{ctx.r.o, sdir};
-    }
-    return (*this)(r, ctx.n, intersect()(r, 0u, this));
+    if (d < 1.f) return {};
+    auto cos_theta_max = core::pow<1, 2>(1.f - 1.f / (d * d));
+    auto distr = core::Cone_Distribution{cos_theta_max};
+    auto dir = core::normalize(-ctx.r.o);
+    auto sdir = distr.sample(u);
+    auto rot = fq::from_rotation_between({0.f, 1.f, 0.f}, dir);
+    sdir = core::rotate(core::expand(sdir, 0.f), rot);
+    auto r = core::Ray{ctx.r.o, sdir};
+    auto pos = intersect()(r, 0u, this);
+    if (core::isinf(pos[3])) return {};
+    return (*this)(r, ctx.n, pos);
 }
 
 auto Sphere::intersect() const noexcept -> core::intrfn {

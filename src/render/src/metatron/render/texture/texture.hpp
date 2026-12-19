@@ -46,10 +46,7 @@ auto inline Vector_Texture::pdf(fv2 uv) const noexcept -> f32 {
     return visit([uv](auto* p) noexcept { return p->pdf(uv); });
 }
 
-auto grad(
-    core::Ray_Differential const& diff,
-    Shape_Interaction const& intr
-) noexcept -> fv4;
+auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noexcept -> fv4;
 
 auto propagate(
     core::Ray_Differential const& diff,

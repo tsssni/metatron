@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/core/stl/enum.hpp>
 
 namespace mtt::render {
 
@@ -11,8 +12,7 @@ struct Light_Interaction final {
     f32 pdf;
 };
 
-enum Light_Flags {
-    delta = 1 << 0,
+enum struct Light_Flags {
     inf = 1 << 1,
 };
 

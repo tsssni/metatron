@@ -17,6 +17,7 @@
   vulkan-headers,
   vulkan-tools,
   zlib,
+  zstd,
 }:
 let
   stdenv = clangStdenv;
@@ -55,6 +56,7 @@ stdenv.mkDerivation {
     openvdb
     vulkan-headers
     zlib
+    zstd
   ]
   ++ (lib.optionals stdenv.hostPlatform.isLinux [
     vulkan-loader

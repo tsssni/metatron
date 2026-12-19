@@ -43,10 +43,10 @@ protocol<Ts...>::protocol(u64 value) noexcept
 template<typename... Ts>
 template<typename T>
 protocol<Ts...>::protocol(T* pointer) noexcept requires ts::template contains<T>
-: value(((u64)ts::template index<T> << 60) | (u64)pointer) {}
+: value((u64(ts::template index<T>) << 60) | u64(pointer)) {}
 
 template<typename... Ts>
-auto protocol<Ts...>::type() const noexcept -> u32 { return (u32)(value >> 60); }
+auto protocol<Ts...>::type() const noexcept -> u32 { return u32(value >> 60); }
 
 template<typename... Ts>
 template<typename T>

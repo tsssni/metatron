@@ -38,8 +38,8 @@ Color_Space::Color_Space(Descriptor const& d) noexcept
 
     scale.map();
     table.map();
-    file.read((char*)scale.ptr, (usize)table_res * sizeof(f32));
-    file.read((char*)table.ptr, (usize)table_res * table_res * table_res * 3 * 3 * sizeof(f32));
+    file.read((char*)scale.ptr, usize(table_res) * sizeof(f32));
+    file.read((char*)table.ptr, usize(table_res) * table_res * table_res * 3 * 3 * sizeof(f32));
     scale.unmap();
     table.unmap();
     file.close();

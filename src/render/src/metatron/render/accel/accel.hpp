@@ -9,15 +9,12 @@ namespace mtt::render {
 struct Acceleration final {
     core::tlas tlas;
     std::vector<core::blas> blas;
-    buf<Divider const*> dividers;
+    Divider const* dividers = nullptr;
     buf<u32> instances;
 
-    Acceleration(std::span<Divider const* const> dividers, core::recorder& recorder) noexcept;
+    Acceleration(std::span<Divider const> dividers, core::recorder& recorder) noexcept;
 
-    auto operator()(
-        core::Ray const& r,
-        Accel_Flags flags, fv2 const& range
-    ) const noexcept -> Accel_Interaction;
+    auto operator()(core::Ray const& r, Accel_Flags flags, fv2 const& range) const noexcept -> Accel_Interaction;
 };
 
 }

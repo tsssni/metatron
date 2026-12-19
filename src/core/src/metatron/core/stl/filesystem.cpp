@@ -40,9 +40,7 @@ auto filesystem::hit(path const& path) noexcept -> core::path {
     return {};
 }
 
-auto filesystem::load(
-    path const& path, std::ios::openmode mode, bool cstr
-) noexcept -> std::vector<byte> {
+auto filesystem::load(path const& path, std::ios::openmode mode, bool cstr) noexcept -> std::vector<byte> {
     auto size = std::filesystem::file_size(path);
     auto stream = std::ifstream{path, mode};
     auto buffer = std::vector<byte>(size + cstr);

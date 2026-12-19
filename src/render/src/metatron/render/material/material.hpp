@@ -13,7 +13,6 @@ concept Surfaced = requires(
 ) {
     { t.sample(ctx, uv, duvdxy) } noexcept;
     requires Scattering<decltype(t.sample(ctx, uv, duvdxy).bsdf)>;
-    { t.flags() } noexcept -> std::same_as<Material_Flags>;
 };
 
 using Material = core::protocol<Physical_Material, Interface_Material>;

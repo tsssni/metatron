@@ -339,10 +339,7 @@ auto tlas::update(span<instance> instances) noexcept -> void {
         data->inv_transforms[i] = inverse(data->instances[i].transform);
 }
 
-auto tlas::operator()(
-    Ray const& r,
-    fv2 const& range, u8 mask, bool any_hit
-) const noexcept -> hit {
+auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) const noexcept -> hit {
     if (idx == maxv<u32>) return {};
     auto* td = context::instance().impl->tlas_pool[idx].get();
     if (!td || td->nodes.empty() || (td->nodes[0].mask & mask) == 0) return {};

@@ -48,10 +48,10 @@ Rgb_Spectrum::Rgb_Spectrum(Descriptor const& d) noexcept {
     scale_view.map();
     table_view.map();
 
-    auto scale = std::span<f32 const>{scale_view.ptr, (usize)cs->table_res};
+    auto scale = std::span<f32 const>{scale_view.ptr, usize(cs->table_res)};
     auto bound = i32(std::ranges::lower_bound(scale, z) - std::begin(scale));
-    auto xi = core::min((i32)x, cs->table_res - 2);
-    auto yi = core::min((i32)y, cs->table_res - 2);
+    auto xi = core::min(i32(x), cs->table_res - 2);
+    auto yi = core::min(i32(y), cs->table_res - 2);
     auto zi = core::clamp(bound - 1, 0, cs->table_res - 2);
 
     auto dx = x - xi;

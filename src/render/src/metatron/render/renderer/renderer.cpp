@@ -8,7 +8,6 @@
 #include <ImfHeader.h>
 #include <ImfOutputFile.h>
 #include <deque>
-#include <random>
 
 namespace mtt::render {
 
@@ -52,6 +51,8 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         {"/hierarchy/medium/vaccum", "mtt::render::Local_Transform", {"{}"}},
         {"/medium/vaccum", "mtt::render::Vaccum_Medium", {"{}"}},
         {"/spectra/zero", "mtt::render::Constant_Spectrum", {R"({"x":0.0})"}},
+        {"/emitter", "mtt::render::Emitter", {"{}"}},
+        {"/accel", "mtt::render::Acceleration", {"{}"}},
     };
 
     auto color_dir = core::filesystem::find("color-space");
@@ -166,14 +167,11 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         .camera = scene.device<core::Transform>("/hierarchy/camera/render"),
     };
 
-    auto rd = std::random_device{};
-    auto seed = rd();
-    core::print("seed: 0x{:x}", seed);
-
     auto* film = scene.host<Film>("/film");
     auto spp = film->spp;
     auto size = film->image_size;
     auto img = Context{film->image, size};
+    ctx.seed = film->seed;
 
     {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
@@ -185,7 +183,6 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     for (auto i = 0u; i < spp; ++i) {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
         ctx.sample_index = i;
-        ctx.seed = seed;
         ctx.integrator.trace(recorder, ctx);
         recorder.submit({{&timeline, ++signal}});
         ++progress;

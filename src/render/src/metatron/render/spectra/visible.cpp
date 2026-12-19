@@ -7,7 +7,7 @@
 namespace mtt::render {
 
 Visible_Spectrum::Visible_Spectrum(Descriptor const& d) noexcept
-: storage((usize)(visible_lambda[1] - visible_lambda[0]) + 1) {
+: storage(usize(visible_lambda[1] - visible_lambda[0]) + 1) {
     auto idx = 0;
     auto file = std::ifstream{core::filesystem::find(d.path)};
     storage.map();
@@ -22,7 +22,7 @@ Visible_Spectrum::Visible_Spectrum(Descriptor const& d) noexcept
 }
 
 auto Visible_Spectrum::operator()(f32 lambda) const noexcept -> f32 {
-    auto idx = core::clamp(usize(core::round(lambda) - visible_lambda[0]), 0uz, (usize)(visible_lambda[1] - visible_lambda[0]));
+    auto idx = core::clamp(usize(core::round(lambda) - visible_lambda[0]), 0uz, usize(visible_lambda[1] - visible_lambda[0]));
     return storage[idx];
 }
 

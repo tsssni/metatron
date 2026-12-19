@@ -24,17 +24,10 @@ struct Mesh final {
     Mesh(Descriptor const& d) noexcept;
 
     auto size() const noexcept -> usize;
-    auto bounding_box(
-        core::Transform const& t, usize idx
-    ) const noexcept -> core::Bounding_Box;
-    auto operator()(
-        core::Ray const& r, fv3 const& np,
-        fv4 const& pos, usize idx
-    ) const noexcept -> Shape_Interaction;
+    auto bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box;
+    auto operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction;
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
-    auto sample(
-        core::Ray_Context const& ctx, fv2 const& u, usize idx
-    ) const noexcept -> Shape_Interaction;
+    auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
     auto intersect() const noexcept -> core::intrfn { return nullptr; }
 
 private:
@@ -44,11 +37,7 @@ private:
 };
 
 template<typename T>
-auto Mesh::blerp(
-    T const* vs,
-    fv3 const& b,
-    usize idx
-) const noexcept -> T {
+auto Mesh::blerp(T const* vs, fv3 const& b, usize idx) const noexcept -> T {
     if (!vs) return {};
     auto prim = indices[idx];
     return core::blerp<T>({vs[prim[0]], vs[prim[1]], vs[prim[2]]}, b);

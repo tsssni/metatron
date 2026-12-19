@@ -579,10 +579,7 @@ auto constexpr least_squares(matrix<T, h, w> const& a, matrix<T, h> const& b) no
 }
 
 template<floating_point T, usize n>
-auto constexpr cramer(
-    matrix<T, n, n> const& a,
-    matrix<T, n> const& b
-) noexcept -> matrix<T, n> {
+auto constexpr cramer(matrix<T, n, n> const& a, matrix<T, n> const& b) noexcept -> matrix<T, n> {
     T det_a = determinant(a);
     auto result = matrix<T, n>{};
     for (auto i = 0uz; i < n; ++i) {
@@ -596,10 +593,7 @@ auto constexpr cramer(
 }
 
 template<floating_point T, usize n, usize m>
-auto constexpr cramer(
-    matrix<T, n, n> const& a,
-    matrix<T, n, m> const& b
-) noexcept -> matrix<T, n, m> requires(n == 2) {
+auto constexpr cramer(matrix<T, n, n> const& a, matrix<T, n, m> const& b) noexcept -> matrix<T, n, m> requires(n == 2) {
     T det_a = determinant(a);
     auto result = matrix<T, n, m>{};
     result[0] = (a[1][1] * b[0] - a[0][1] * b[1]) / det_a;
@@ -609,10 +603,7 @@ auto constexpr cramer(
 }
 
 template<floating_point T, usize n, usize m>
-auto constexpr cramer(
-    matrix<T, n, n> const& a,
-    matrix<T, n, m> const& b
-) noexcept -> matrix<T, n, m> requires(n != 2) {
+auto constexpr cramer(matrix<T, n, n> const& a, matrix<T, n, m> const& b) noexcept -> matrix<T, n, m> requires(n != 2) {
     T det_a = determinant(a);
     auto result = matrix<T, n, m>{};
     for (auto i = 0uz; i < n; ++i) {

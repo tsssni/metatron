@@ -10,17 +10,13 @@ Checkerboard_Texture::Checkerboard_Texture(Descriptor const& d) noexcept
     w_y = Y_y / (Y_x + Y_y);
 }
 
-auto Checkerboard_Texture::operator()(
-    fv2 const& uv, fv4 const& duvdxy, fv4 const& spec
-) const noexcept -> fv4 {
+auto Checkerboard_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& spec) const noexcept -> fv4 {
     auto [u, v] = uzv2{uv * uv_scale};
     auto z = ((u + v) % 2 == 0) ? x : y;
     return spec & z;
 }
 
-auto Checkerboard_Texture::sample(
-    core::Ray_Context const& ctx, fv2 const& u
-) const noexcept -> fv2 {
+auto Checkerboard_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
     auto uv = fv2{};
     auto i = 0;
     if (u[0] < w_x) {

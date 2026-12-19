@@ -30,7 +30,7 @@ auto Piecewise_Distribution::sample(fv2 const& u) const noexcept -> fv2 {
 
     while (mip > 0) {
         --mip;
-        auto extent = distr.size((i32)mip);
+        auto extent = distr.size(i32(mip));
         px[0] *= extent[0] > 1 ? 2 : 1;
         px[1] *= extent[1] > 1 ? 2 : 1;
         px[2] = mip;

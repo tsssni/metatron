@@ -8,10 +8,7 @@ template<typename T, mtt::usize... dims>
 struct std::formatter<mtt::core::matrix<T, dims...>> {
     using M = mtt::core::matrix<T, dims...>;
     auto constexpr parse(std::format_parse_context& ctx);
-    auto format(
-        mtt::core::matrix<T, dims...> const& matrix,
-        std::format_context& ctx
-    ) const;
+    auto format(mtt::core::matrix<T, dims...> const& matrix, std::format_context& ctx) const;
 };
 
 template<typename T, mtt::usize... dims>

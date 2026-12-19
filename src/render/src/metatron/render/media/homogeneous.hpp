@@ -17,9 +17,7 @@ struct Homogeneous_Medium final {
         auto march(f32 u) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
     };
 
-    auto begin(
-        core::Ray_Context const& ctx, f32 t_max
-    ) const noexcept -> Iterator;
+    auto begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator;
 };
 
 }

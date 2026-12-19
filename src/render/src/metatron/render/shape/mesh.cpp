@@ -4,50 +4,68 @@
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
+#include <zstd.h>
+#include <cstring>
 #include <fstream>
-#include <string>
+#include <vector>
 
 namespace mtt::render {
 
 Mesh::Mesh(Descriptor const& d) noexcept {
     auto file = core::filesystem::find(d.path);
-    auto in = std::ifstream{file, std::ios::binary};
-    if (!in) core::abort("ply error: cannot open {}", d.path);
+    auto in = std::ifstream{file, std::ios::binary | std::ios::ate};
+    if (!in) core::abort("mesh error: cannot open {}", d.path);
 
-    auto nverts = 0uz;
-    auto nfaces = 0uz;
-    auto line = std::string{};
-    while (std::getline(in, line)) {
-        if (line.starts_with("element position ")) nverts = std::stoull(line.substr(17));
-        else if (line.starts_with("element index ")) nfaces = std::stoull(line.substr(14));
-        else if (line == "end_header") break;
+    auto raw_size = usize(in.tellg());
+    in.seekg(0);
+    auto raw = std::vector<char>(raw_size);
+    in.read(raw.data(), i64(raw_size));
+
+    auto data = std::vector<char>{};
+    auto frame_size = ZSTD_getFrameContentSize(raw.data(), raw.size());
+    if (frame_size != ZSTD_CONTENTSIZE_ERROR) {
+        if (frame_size == ZSTD_CONTENTSIZE_UNKNOWN) core::abort("mesh error: unknown zstd content size in {}", d.path);
+        data.resize(frame_size);
+        auto res = ZSTD_decompress(data.data(), data.size(), raw.data(), raw.size());
+        if (ZSTD_isError(res)) core::abort("mesh error: zstd decompress failed for {}: {}", d.path, ZSTD_getErrorName(res));
+    } else {
+        data = std::move(raw);
     }
 
-    auto read = [&]<typename T>(buf<T>& target, usize n) {
+    auto offset = 0uz;
+    auto read = [&]<typename T>(T* dst, usize n) {
+        auto bytes = n * sizeof(T);
+        std::memcpy(dst, data.data() + offset, bytes);
+        offset += bytes;
+    };
+    auto load = [&]<typename T>(buf<T>& target, usize n) {
         target = n;
         target.map();
-        in.read((char*)target.ptr, i64(n * sizeof(T)));
+        read(target.ptr, n);
         target.unmap();
     };
 
+    auto nverts = u64{};
+    auto nfaces = u64{};
+    read(&nverts, 1);
+    read(&nfaces, 1);
+
     num_prims = nfaces;
-    read(vertices, nverts);
-    read(normals, nverts);
-    read(uvs, nverts);
-    read(indices, nfaces);
-    read(dpdu, nfaces);
-    read(dpdv, nfaces);
-    read(dndu, nfaces);
-    read(dndv, nfaces);
+    load(vertices, nverts);
+    load(normals, nverts);
+    load(uvs, nverts);
+    load(indices, nfaces);
+    load(dpdu, nfaces);
+    load(dpdv, nfaces);
+    load(dndu, nfaces);
+    load(dndv, nfaces);
 }
 
 auto Mesh::size() const noexcept -> usize {
     return num_prims;
 }
 
-auto Mesh::bounding_box(
-    core::Transform const& t, usize idx
-) const noexcept -> core::Bounding_Box {
+auto Mesh::bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box {
     auto prim = indices[idx];
     auto v = core::vector<fv4, 3>{
         t | core::expand(vertices[prim[0]], 1.f),
@@ -59,10 +77,7 @@ auto Mesh::bounding_box(
     return {p_min, p_max};
 }
 
-auto Mesh::operator()(
-    core::Ray const& r, fv3 const& np,
-    fv4 const& pos, usize idx
-) const noexcept -> Shape_Interaction {
+auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {
     auto bary = fv3{1.f - pos[0] - pos[1], pos[0], pos[1]};
     auto t = pos[3];
     auto pdf = this->pdf(r, np, idx);
@@ -72,27 +87,13 @@ auto Mesh::operator()(
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
 
-    return {
-        p,
-        n,
-        tn,
-        bn,
-        uv,
-        t,
-        pdf,
-        dpdu[idx],
-        dpdv[idx],
-        dndu[idx],
-        dndv[idx],
-    };
+    return {p, n, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
 }
 
-auto Mesh::sample(
-    core::Ray_Context const& ctx, fv2 const& u, usize idx
-) const noexcept -> Shape_Interaction {
+auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
     auto prim = indices[idx];
     auto validate_vector = [](fv3 const& v) -> bool {
-        return core::dot(v, v) >= core::epsilon<f32>;
+        return core::dot(v, v) < core::epsilon<f32>;
     };
 
     auto a = core::normalize(vertices[prim[0]] - ctx.r.o);
@@ -115,8 +116,16 @@ auto Mesh::sample(
     auto beta = core::angle(n_bc, -n_ab);
     auto gamma = core::angle(n_ca, -n_bc);
 
+    auto u_w = u;
+    if (ctx.n != fv3{0.f}) {
+        auto wa = core::max(0.01f, core::abs(core::dot(ctx.n, a)));
+        auto wb = core::max(0.01f, core::abs(core::dot(ctx.n, b)));
+        auto wc = core::max(0.01f, core::abs(core::dot(ctx.n, c)));
+        u_w = core::Bilinear_Distribution{wb, wa, wb, wc}.sample(u_w);
+    }
+
     auto A_pi = alpha + beta + gamma;
-    auto A_1_pi = core::lerp(core::pi, A_pi, u[0]);
+    auto A_1_pi = core::lerp(core::pi, A_pi, u_w[0]);
 
     auto phi = A_1_pi - alpha;
     auto cos_a = core::cos(alpha);
@@ -126,15 +135,12 @@ auto Mesh::sample(
 
     auto k_1 = cos_p + cos_a;
     auto k_2 = sin_p - sin_a * dot(a, b);
-    auto cos_ac1 = core::guarded_div(
-        k_2 + (k_2 * cos_p - k_1 * sin_p) * cos_a,
-        (k_2 * sin_p + k_1 * cos_p) * sin_a
-    );
+    auto cos_ac1 = core::guarded_div(k_2 + (k_2 * cos_p - k_1 * sin_p) * cos_a, (k_2 * sin_p + k_1 * cos_p) * sin_a);
     auto sin_ac1 = core::pow<1, 2>(1.f - cos_ac1 * cos_ac1);
     auto c_1 = cos_ac1 * a + sin_ac1 * core::normalize(core::gram_schmidt(c, a));
 
     auto cos_bc1 = core::dot(b, c_1);
-    auto cos_bc2 = 1.f - u[1] * (1.f - cos_bc1);
+    auto cos_bc2 = 1.f - u_w[1] * (1.f - cos_bc1);
     auto sin_bc2 = core::pow<1, 2>(1.f - cos_bc2 * cos_bc2);
     auto d = cos_bc2 * b + sin_bc2 * core::normalize(core::gram_schmidt(c_1, b));
 
@@ -155,31 +161,17 @@ auto Mesh::sample(
     }
     auto bary = fv3{1.f - b_1 - b_2, b_1, b_2};
 
+    auto n = blerp(normals.ptr, bary, idx);
+    if (core::dot(d, n) >= 0.f) return {};
     auto pdf = this->pdf({ctx.r.o, d}, ctx.n, idx);
     auto p = ctx.r.o + t * d;
-    auto n = blerp(normals.ptr, bary, idx);
     auto tn = core::gram_schmidt(dpdu[idx], n);
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
-
-    return {
-        p,
-        n,
-        tn,
-        bn,
-        uv,
-        t,
-        pdf,
-        dpdu[idx],
-        dpdv[idx],
-        dndu[idx],
-        dndv[idx],
-    };
+    return {p, n, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
 }
 
-auto Mesh::pdf(
-    core::Ray const& r, fv3 const& np, usize idx
-) const noexcept -> f32 {
+auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
     auto prim = indices[idx];
     auto a = core::normalize(vertices[prim[0]] - r.o);
     auto b = core::normalize(vertices[prim[1]] - r.o);
@@ -193,38 +185,32 @@ auto Mesh::pdf(
     auto beta = core::angle(n_bc, -n_ab);
     auto gamma = core::angle(n_ca, -n_bc);
 
-    auto c_2 = core::normalize(r.d);
-    auto c_1 = core::normalize(core::cross(core::cross(b, c_2), core::cross(c, a)));
-    if (core::dot(c_1, a + c) < 0.f) c_1 *= -1.f;
-
-    auto u = fv2{};
-    auto pdf = 1.f;
-    u[1] = core::guarded_div(1.f - core::dot(b, c_2), (1.f - core::dot(b, c_1)));
-    pdf = core::guarded_div(pdf, 1.f - core::dot(b, c_1));
-    if (core::dot(a, c_1) > 0.99999847691f) { // 0.1 degrees
-        u[0] = 0.f;
-    } else {
-        auto n_bc1 = core::normalize(core::cross(c_1, b));
-        auto n_c1a = core::normalize(core::cross(a, c_1));
-        auto A = alpha + beta + gamma - core::pi;
-        pdf = core::guarded_div(pdf, A);
-
-        if (core::length(n_bc1) < core::epsilon<f32> || core::length(n_c1a) < core::epsilon<f32>) {
-            u = {0.5f};
-        } else {
-            auto A_1 = alpha + core::angle(n_bc1, -n_ab) + core::angle(n_c1a, -n_bc1) - core::pi;
-            u[1] = core::guarded_div(A_1, A);
-        }
-    }
-
+    auto A = alpha + beta + gamma - core::pi;
+    if (A <= 0.f) return 0.f;
+    auto pdf = core::guarded_div(1.f, A);
     if (np != fv3{0.f}) {
-        auto distr = core::Bilinear_Distribution{
-            core::dot(np, b),
-            core::dot(np, a),
-            core::dot(np, b),
-            core::dot(np, c),
-        };
-        pdf *= distr.pdf(u);
+        auto c_2 = core::normalize(r.d);
+        auto c_1 = core::normalize(core::cross(core::cross(b, c_2), core::cross(c, a)));
+        if (core::dot(c_1, a + c) < 0.f) c_1 *= -1.f;
+
+        auto u = fv2{};
+        u[1] = core::guarded_div(1.f - core::dot(b, c_2), 1.f - core::dot(b, c_1));
+        if (core::dot(a, c_1) > 0.99999847691f) {
+            u[0] = 0.f;
+        } else {
+            auto n_bc1 = core::normalize(core::cross(c_1, b));
+            auto n_c1a = core::normalize(core::cross(a, c_1));
+            if (core::length(n_bc1) < core::epsilon<f32> || core::length(n_c1a) < core::epsilon<f32>) {
+                u = {0.5f};
+            } else {
+                auto A_1 = alpha + core::angle(n_bc1, -n_ab) + core::angle(n_c1a, -n_bc1) - core::pi;
+                u[0] = core::guarded_div(A_1, A);
+            }
+        }
+        auto wa = core::max(0.01f, core::abs(core::dot(np, a)));
+        auto wb = core::max(0.01f, core::abs(core::dot(np, b)));
+        auto wc = core::max(0.01f, core::abs(core::dot(np, c)));
+        pdf *= core::Bilinear_Distribution{wb, wa, wb, wc}.pdf(u);
     }
     return pdf;
 }

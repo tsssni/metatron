@@ -78,11 +78,11 @@ struct Sky_Context final {
     auto px = ivc.global;
     auto x = core::pow<1, 3>(ctx.eta / (core::pi * 0.5f));
 
-    auto t_low = (i32)ctx.turbidity - 1;
+    auto t_low = i32(ctx.turbidity) - 1;
     auto t_high = t_low + 1;
     auto t_alpha = ctx.turbidity - t_high;
 
-    auto a_low = (i32)ctx.albedo;
+    auto a_low = i32(ctx.albedo);
     auto a_high = a_low + 1;
     auto a_alpha = ctx.albedo - a_low;
 
@@ -125,7 +125,7 @@ struct Sun_Context final {
     auto scale = ctx.intensity / ratio * sun_scale[lambda];
     auto turbidity_size = sun_num_segments * atmo_num_lambda * sun_num_ctls;
 
-    auto t_low = (i32)ctx.light->turbidity - 1;
+    auto t_low = i32(ctx.light->turbidity) - 1;
     auto t_high = t_low + 1;
     auto t_alpha = ctx.light->turbidity - t_high;
 
@@ -154,13 +154,13 @@ struct Tgmm_Context final {
 
 [[mtt::kernel]] auto load_tgmm(Tgmm_Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
-    auto t_idx = core::clamp(ctx.light->turbidity - 2.f, 0.f, (f32)(tgmm_num_turbility - 1));
-    auto t_low = (i32)t_idx;
+    auto t_idx = core::clamp(ctx.light->turbidity - 2.f, 0.f, f32(tgmm_num_turbility - 1));
+    auto t_low = i32(t_idx);
     auto t_high = core::min(t_low + 1, tgmm_num_turbility - 1);
     auto t_alpha = t_idx - t_low;
 
-    auto eta_idx = core::clamp((core::degrees(ctx.eta) - 2.f) / 3.f, 0.f, (f32)(sun_num_segments - 1));
-    auto eta_low = (i32)eta_idx;
+    auto eta_idx = core::clamp((core::degrees(ctx.eta) - 2.f) / 3.f, 0.f, f32(sun_num_segments - 1));
+    auto eta_low = i32(eta_idx);
     auto eta_high = core::min(eta_low + 1, sun_num_segments - 1);
     auto eta_alpha = eta_idx - eta_low;
 
@@ -326,9 +326,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     recorder.retain(std::move(integral_nodes), std::move(integral_partials));
 }
 
-auto Atmosphere_Light::operator()(
-    core::Ray const& r, fv4 const& lambda
-) const noexcept -> Light_Interaction {
+auto Atmosphere_Light::operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction {
     auto wi = core::normalize(r.d);
     auto cos_theta = core::unit_to_cos_theta(wi);
     auto sin_theta = core::unit_to_sin_theta(wi);
@@ -363,9 +361,7 @@ auto Atmosphere_Light::operator()(
     };
 }
 
-auto Atmosphere_Light::sample(
-    core::Ray_Context const& ctx, fv2 const& u
-) const noexcept -> Light_Interaction {
+auto Atmosphere_Light::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> Light_Interaction {
     auto wi = fv3{};
     if (u[0] < w_sky) {
         auto idx = tgmm_distr.sample(u[0] / w_sky);
@@ -408,11 +404,7 @@ auto Atmosphere_Light::hosek(f32 lambda, State const& s) const noexcept -> f32 {
     if (lambda > atmo_lambda.back()) return 0.f;
     auto [low, high, alpha] = split(lambda);
 
-    auto L = core::lerp(
-        hosek_sky(low, s),
-        hosek_sky(high, s),
-        alpha
-    );
+    auto L = core::lerp(hosek_sky(low, s), hosek_sky(high, s), alpha);
 
     if (s.cos_gamma >= cos_sun) {
         auto sun = core::lerp(hosek_sun(low, s), hosek_sun(high, s), alpha);

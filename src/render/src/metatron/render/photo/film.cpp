@@ -20,6 +20,7 @@ Film::Film(Descriptor const& d) noexcept
 : spp(d.spp),
   depth(d.depth),
   stride(d.stride),
+  seed(d.seed),
   film_size(d.film_size),
   image_size(d.image_size),
   r(d.r),
@@ -33,11 +34,7 @@ Film::Film(Descriptor const& d) noexcept
     dxdy = this->film_size / fv2{image_size};
 }
 
-auto Film::operator()(
-    Filter filter,
-    uzv2 const& pixel,
-    fv2 const& u
-) noexcept -> Fixel {
+auto Film::operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel {
     auto intr = filter.sample(u);
     auto pxpos = fv2{pixel} + 0.5f + intr.p;
     auto uv = pxpos / fv2{image_size};

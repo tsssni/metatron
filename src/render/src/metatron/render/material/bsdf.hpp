@@ -18,9 +18,9 @@ auto trowbridge_reitz(fv3 const& wm, f32 alpha_u, f32 alpha_v) noexcept -> f32;
 auto visible_trowbridge_reitz(fv3 const& wo, fv3 const& wm, f32 alpha_u, f32 alpha_v) noexcept -> f32;
 auto torrance_sparrow(
     bool reflective, f32 pr, f32 pt,
-    fv4 const& F, f32 D, f32 G,
+    fv4 const& F,
     fv3 const& wo, fv3 const& wi, fv3 const& wm,
-    fv4 const& eta, f32 alpha_u, f32 alpha_v
+    fv4 const& eta, fv2 const& alpha
 ) noexcept -> Bsdf_Interaction;
 
 }

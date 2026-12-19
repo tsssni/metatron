@@ -26,7 +26,7 @@ struct Context final {
     auto count = core::prod(extent);
     auto lane = ivc.global[0] % wavesize;
 
-    for (auto i = (usize)lane; i < count; i += wavesize) {
+    for (auto i = usize(lane); i < count; i += wavesize) {
         auto idx = iv3{
             i / (extent[1] * extent[2]),
             (i / extent[2]) % extent[1],

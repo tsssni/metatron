@@ -1,6 +1,6 @@
 #include <metatron/render/accel/accel.hpp>
 #include <metatron/render/accel/interaction.hpp>
-#include <metatron/render/emitter/uniform.hpp>
+#include <metatron/render/emitter/emitter.hpp>
 #include <metatron/render/filter/box.hpp>
 #include <metatron/render/filter/gaussian.hpp>
 #include <metatron/render/filter/lanczos.hpp>
@@ -42,26 +42,23 @@ namespace mtt::render {
 Scene::Scene() noexcept {
     auto static once = std::once_flag{};
     std::call_once(once, [] {
-        bind<Acceleration, Acceleration, Divider>("recorder", +[](Scene& scene, std::string_view entity, std::string_view, External const& ext, Defaults const&) {
-            auto divs = scene.view<Divider>()
-                | std::views::transform([&](auto e) { return scene.device<Divider>(e); })
-                | std::ranges::to<std::vector>();
-            scene.emplace<Acceleration>(entity, divs, extract<core::recorder>(ext, "recorder")); });
+        bind<Acceleration, Acceleration, Divider>(
+            "recorder",
+            +[](Scene& scene, std::string_view entity, std::string_view, External const& ext, Defaults const&) {
+                scene.emplace<Acceleration>(entity, scene.device<Divider>(), extract<core::recorder>(ext, "recorder"));
+            }
+        );
         bind<Divider>(
             std::tuple{&Divider::int_medium, "/medium/vaccum"},
             std::tuple{&Divider::ext_medium, "/medium/vaccum"},
             std::tuple{&Divider::int_to_render, "/hierarchy/medium/vaccum"},
             std::tuple{&Divider::ext_to_render, "/hierarchy/medium/vaccum"}
         );
-        bind<Uniform_Emitter, Uniform_Emitter, Light, core::Transform>(+[](Scene& scene, std::string_view entity, std::string_view, External const&, Defaults const&) {
-            auto prims = std::vector<Uniform_Emitter::Primitive>{};
-            auto inf_prims = std::vector<Uniform_Emitter::Primitive>{};
-            for (auto e : scene.view<Light>()) {
-                auto p = Uniform_Emitter::Primitive{scene.device<Light>(e), scene.device<core::Transform>(e)};
-                prims.push_back(p);
-                if (scene.host<Light>(e).flags() & Light_Flags::inf) inf_prims.push_back(p);
-            }
-            scene.emplace<Uniform_Emitter>(entity, prims, inf_prims);
+        bind<Emitter, Emitter, Light, core::Transform, Divider>(+[](Scene& scene, std::string_view entity, std::string_view, External const&, Defaults const&) {
+            auto radiators = scene.view<Light>()
+                | std::views::transform([&](auto e) { return Radiator{scene.device<Light>(e), scene.device<core::Transform>(e)}; })
+                | std::ranges::to<std::vector>();
+            scene.emplace<Emitter>(entity, radiators, scene.device<Divider>());
         });
         bind<Box_Filter>();
         bind<Gaussian_Filter>();

@@ -163,15 +163,11 @@ Image_Vector_Texture::Image_Vector_Texture(Descriptor const& d, core::recorder& 
     recorder.retain(std::move(weights));
 }
 
-auto Image_Vector_Texture::operator()(
-    fv2 const& uv, fv4 const& duvdxy
-) const noexcept -> fv4 {
+auto Image_Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const noexcept -> fv4 {
     return texture[uv, duvdxy];
 }
 
-auto Image_Vector_Texture::sample(
-    core::Ray_Context const& ctx, fv2 const& u
-) const noexcept -> fv2 {
+auto Image_Vector_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
     return distr.sample(u);
 }
 
@@ -192,9 +188,7 @@ auto Image_Spectrum_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 co
     return spec & rgb_spec;
 }
 
-auto Image_Spectrum_Texture::sample(
-    core::Ray_Context const& ctx, fv2 const& u
-) const noexcept -> fv2 {
+auto Image_Spectrum_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
     return image_tex.sample(ctx, u);
 }
 

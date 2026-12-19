@@ -3,9 +3,7 @@
 
 namespace mtt::render {
 
-auto Henyey_Greenstein_Phase_Function::operator()(
-    fv3 const& wo, fv3 const& wi
-) const noexcept -> Phase_Interaction {
+auto Henyey_Greenstein_Phase_Function::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Phase_Interaction {
     auto f = core::guarded_div(
         (1.f - g * g) / (4.f * core::pi),
         core::pow<3, 2>(1.f + g * g + 2.f * g * core::dot(-wo, wi))

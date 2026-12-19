@@ -7,27 +7,30 @@
 
 namespace mtt::render {
 
-auto constexpr reconnection_alpha = 0.04f;
+namespace {
 
-auto Physical_Bsdf::operator()(
-    fv3 const& wo, fv3 const& wi, f32 u
-) const noexcept -> Bsdf_Interaction {
-    auto flags = this->flags();
-    auto specular = flags & Bsdf_Flags::specular;
-    if (false
-        || (type != Type::plastic && specular)
-        || core::abs(wo[1]) < core::epsilon<f32>
-        || core::abs(wi[1]) < core::epsilon<f32>) return {};
+auto plastic_diffuse(Physical_Bsdf const& b, fv3 const& wi, fv4 const& Fo) noexcept -> std::tuple<fv4, f32> {
+    auto Fi = fresnel(core::unit_to_cos_theta(wi), b.eta, b.k);
+    auto pdf = core::Cosine_Hemisphere_Distribution{}.pdf(core::unit_to_cos_theta(wi));
+    auto f = (1.f - Fi) * (1.f - Fo) / (core::pi * core::pow<2>(b.eta)) * (b.reflectance / (1.f - b.reflectance * b.fresnel_reflectance));
+    return {f, (1.f - Fo[0]) * pdf};
+}
 
-    auto reflective = -wo[1] * wi[1] > 0.f;
+}
+
+auto Physical_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction {
+    auto specular = type != Type::lambertian && (alpha[0] == 0.f || alpha[1] == 0.f);
+    if ((type != Type::plastic && specular) || core::abs(wo[1]) < core::epsilon<f32> || core::abs(wi[1]) < core::epsilon<f32>) return {};
+
+    auto reflected = -wo[1] * wi[1] > 0.f;
     auto forward = wi[1] > 0.f;
-    auto wm = core::normalize(reflective ? -wo + wi : -wo + wi * eta[0]);
+    auto wm = core::normalize(reflected ? -wo + wi : -wo + wi * eta[0]);
     if (wm[1] < 0.f) wm *= -1.f;
     if (false
-        || (type != Type::dielectric && (!reflective || !forward))
+        || (type != Type::dielectric && (!reflected || !forward))
         || core::abs(wm[1]) < core::epsilon<f32>
         || core::dot(-wo, wm) < 0.f
-        || core::dot((reflective ? 1.f : -1.f) * wi, wm) < 0.f) return {};
+        || core::dot((reflected ? 1.f : -1.f) * wi, wm) < 0.f) return {};
 
     if (type == Type::lambertian) return {
         .f = lambert(reflectance),
@@ -36,39 +39,24 @@ auto Physical_Bsdf::operator()(
         .pdf = core::Cosine_Hemisphere_Distribution{}.pdf(core::unit_to_cos_theta(wi)),
     };
 
-    auto replay = u != -1;
     auto R = Bsdf_Interaction{.f = fv4{0}, .eta = eta, .wi = wi, .pdf = 0};
     auto Fo = type != Type::plastic ? fv4{1.f} : fresnel(core::unit_to_cos_theta(-wo), eta, k);
 
-    if (type == Type::plastic && (!replay || u >= Fo[0])) {
-        auto Fi = fresnel(core::unit_to_cos_theta(wi), eta, k);
-        auto pdf = core::Cosine_Hemisphere_Distribution{}.pdf(core::unit_to_cos_theta(wi));
-        auto internal = 1.f
-            * (1.f - Fi) * (1.f - Fo) / (core::pi * core::pow<2>(eta))
-            * (reflectance / (1.f - reflectance * fresnel_reflectance));
-        R.f = internal;
-        R.pdf = (1.f - Fo[0]) * pdf;
-        if (replay) return R;
+    if (type == Type::plastic) {
+        auto [f, pdf] = plastic_diffuse(*this, wi, Fo);
+        R.f = f;
+        R.pdf = pdf;
     }
-    if (replay && (alpha[0] < reconnection_alpha || alpha[1] < reconnection_alpha)) return {};
 
     if (type != Type::plastic || !specular) {
         auto F = fresnel(core::dot(-wo, wm), eta, k);
-        auto D = trowbridge_reitz(wm, alpha[0], alpha[1]);
-        auto G = smith_shadow(wo, wi, alpha[0], alpha[1]);
-
-        auto pr = F[0];
-        auto pt = 1.f - F[0];
-        pr *= bool(flags & Bsdf_Flags::reflective);
-        pt *= bool(flags & Bsdf_Flags::transmissive);
+        auto reflective = type != Type::dielectric || eta != fv4{1.f};
+        auto transmissive = type == Type::dielectric;
+        auto pr = F[0] * reflective;
+        auto pt = (1.f - F[0]) * transmissive;
         if (pr == 0.f && pt == 0.f) return {};
 
-        auto T = torrance_sparrow(
-            reflective, pr, pt,
-            F, D, G,
-            wo, wi, wm,
-            eta, alpha[0], alpha[1]
-        );
+        auto T = torrance_sparrow(reflected, pr, pt, F, wo, wi, wm, eta, alpha);
         R.f += T.f;
         R.pdf += Fo[0] * T.pdf;
     }
@@ -76,12 +64,11 @@ auto Physical_Bsdf::operator()(
     return R;
 }
 
-auto Physical_Bsdf::sample(
-    core::Ray_Context const& ctx, fv3 const& u
-) const noexcept -> Bsdf_Interaction {
+auto Physical_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Bsdf_Interaction {
     auto wo = ctx.r.d;
-    auto flags = this->flags();
-    auto specular = bool(flags & Bsdf_Flags::specular);
+    auto specular = type != Type::lambertian && (alpha[0] == 0.f || alpha[1] == 0.f);
+    auto reflective = type != Type::dielectric || eta != fv4{1.f};
+    auto transmissive = type == Type::dielectric;
     auto Fo = (!specular && type != Type::plastic) ? fv4{0.f} : fresnel(core::unit_to_cos_theta(-wo), eta, k);
 
     if (specular && (type != Type::plastic || u[0] < Fo[0])) {
@@ -89,18 +76,20 @@ auto Physical_Bsdf::sample(
         auto cos_theta_o = core::unit_to_cos_theta(-wo);
         if (core::abs(wo[1]) < core::epsilon<f32>) return {};
 
-        auto pr = Fo[0] * bool(flags & Bsdf_Flags::reflective);
-        auto pt = (1.f - Fo[0]) * bool(flags & Bsdf_Flags::transmissive);
+        auto pr = Fo[0] * reflective;
+        auto pt = (1.f - Fo[0]) * transmissive;
         if (pr == 0.f && pt == 0.f) return {};
 
-        auto reflective = u[0] < pr / (pr + pt);
-        auto wi = reflective ? core::reflect(wo, wm) : core::refract(wo, wm, eta[0]);
+        auto reflected = u[0] < pr / (pr + pt);
+        auto wi = reflected ? core::reflect(wo, wm) : core::refract(wo, wm, eta[0]);
         auto cos_theta_i = core::unit_to_cos_theta(wi);
         if (core::abs(wi[1]) < core::epsilon<f32>) return {};
 
-        auto pdf = (reflective ? pr : pt) / (pr + pt);
-        auto f = (reflective ? Fo : (1.f - Fo) / core::pow<2>(eta[0])) / core::abs(cos_theta_i);
-        return {f, eta, wi, pdf};
+        auto pdf = (reflected ? pr : pt) / (pr + pt);
+        auto f = (reflected ? Fo : (1.f - Fo) / core::pow<2>(eta[0])) / core::abs(cos_theta_i);
+        auto out_flags = Bsdf_Flags::specular;
+        if (!reflected && !core::constant(eta)) out_flags |= Bsdf_Flags::degraded;
+        return {f, eta, wi, pdf, out_flags};
     } else if (type == Type::dielectric || type == Type::conductive || (type == Type::plastic && u[0] < Fo[0])) {
         if (core::abs(wo[1]) < core::epsilon<f32>) return {};
 
@@ -121,24 +110,21 @@ auto Physical_Bsdf::sample(
         wm = core::normalize(wm * fv3{alpha[0], 1.f, alpha[1]});
 
         auto F = fresnel(core::dot(-wo, wm), eta, k);
-        auto D = trowbridge_reitz(wm, alpha[0], alpha[1]);
-
-        auto pr = F[0] * bool(flags & Bsdf_Flags::reflective);
-        auto pt = (1.f - F[0]) * bool(flags & Bsdf_Flags::transmissive);
+        auto pr = F[0] * reflective;
+        auto pt = (1.f - F[0]) * transmissive;
         if (pr == 0.f && pt == 0.f) return {};
 
-        auto reflective = (type == Type::plastic || type == Type::conductive) ? true : u[0] < pr / (pr + pt);
-        auto wi = reflective ? core::reflect(wo, wm) : core::refract(wo, wm, eta[0]);
-        auto G = smith_shadow(wo, wi, alpha[0], alpha[1]);
+        auto reflected = (type == Type::plastic || type == Type::conductive) ? true : u[0] < pr / (pr + pt);
+        auto wi = reflected ? core::reflect(wo, wm) : core::refract(wo, wm, eta[0]);
         if (core::abs(wi[1]) < core::epsilon<f32>) return {};
 
-        auto R = torrance_sparrow(
-            reflective, pr, pt,
-            F, D, G,
-            wo, wi, wm,
-            eta, alpha[0], alpha[1]
-        );
-        R.pdf *= type == Type::plastic ? Fo[0] : 1.f;
+        auto R = torrance_sparrow(reflected, pr, pt, F, wo, wi, wm, eta, alpha);
+        if (type == Type::plastic) {
+            auto [df, dpdf] = plastic_diffuse(*this, wi, Fo);
+            R.f += df;
+            R.pdf = Fo[0] * R.pdf + dpdf;
+        }
+        if (!reflected && !core::constant(eta)) R.flags |= Bsdf_Flags::degraded;
         return R;
     } else {
         auto distr = core::Cosine_Hemisphere_Distribution{};
@@ -146,27 +132,21 @@ auto Physical_Bsdf::sample(
         auto pdf = distr.pdf(wi[1]);
         if (core::abs(wi[1]) < core::epsilon<f32>) return {};
 
-        if (type == Type::lambertian) {
-            auto f = lambert(reflectance);
-            return {f, eta, wi, pdf, true};
-        } else {
-            auto Fi = fresnel(core::unit_to_cos_theta(wi), eta, k);
-            auto f = 1.f
-                * (1.f - Fi) * (1.f - Fo) / (core::pi * core::pow<2>(eta))
-                * (reflectance / (1.f - reflectance * fresnel_reflectance));
-            pdf *= (1.f - Fo[0]);
-            return {f, eta, wi, pdf, true};
+        if (type == Type::lambertian) return {lambert(reflectance), eta, wi, pdf};
+        auto [f, dpdf] = plastic_diffuse(*this, wi, Fo);
+        pdf = dpdf;
+        if (!specular) {
+            auto wm = core::normalize(-wo + wi);
+            if (wm[1] < 0.f) wm *= -1.f;
+            if (core::abs(wm[1]) >= core::epsilon<f32> && core::dot(-wo, wm) >= 0.f && core::dot(wi, wm) >= 0.f) {
+                auto F = fresnel(core::dot(-wo, wm), eta, k);
+                auto T = torrance_sparrow(true, F[0], 0.f, F, wo, wi, wm, eta, alpha);
+                f += T.f;
+                pdf += Fo[0] * T.pdf;
+            }
         }
+        return {f, eta, wi, pdf};
     }
-}
-
-auto Physical_Bsdf::flags() const noexcept -> Bsdf_Flags {
-    auto flags = 0;
-    if (type == Type::lambertian || type == Type::plastic || type == Type::conductive) flags |= Bsdf_Flags::reflective;
-    else if (type == Type::dielectric && eta == fv4{1.f}) flags |= Bsdf_Flags::transmissive;
-    else flags |= Bsdf_Flags::transmissive | Bsdf_Flags::reflective;
-    if (type != Type::lambertian && (alpha[0] == 0.f || alpha[1] == 0.f)) flags |= Bsdf_Flags::specular;
-    return Bsdf_Flags(flags);
 }
 
 buf<f32> Physical_Material::fresnel_reflectance_table;
@@ -206,7 +186,7 @@ auto Physical_Material::sample(
     auto reflectance = guarded_sample(this->reflectance, fv4{2.f});
     auto eta = guarded_sample(this->eta, fv4{0.f});
     auto k = guarded_sample(this->k, fv4{0.f});
-    auto emission = guarded_sample(this->emission, fv4{0.f});
+    auto emission = this->emission ? this->emission(uv, {0.f}, ctx.lambda) : fv4{0.f};
 
     auto alpha = fv2{guarded_sample(this->alpha, fv4{0.f})};
     auto normal = guarded_sample(this->normal, fv4{0.5f, 0.5f, 1.f, 0.f});
@@ -264,12 +244,7 @@ auto Physical_Material::sample(
         },
         .emission = emission,
         .normal = core::shrink(normal) * 2.f - 1.f,
-        .degraded = degraded,
     };
-}
-
-auto Physical_Material::flags() const noexcept -> Material_Flags {
-    return emission ? Material_Flags::emissive : Material_Flags(0);
 }
 
 }

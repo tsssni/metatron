@@ -22,10 +22,7 @@ auto inline constexpr multiplicative_inverse(usize a, usize b) noexcept -> usize
 }
 
 template<usize n>
-auto constexpr chinese_remainder_theorem(
-    vector<usize, n> const& a,
-    vector<usize, n> const& b
-) noexcept -> usize {
+auto constexpr chinese_remainder_theorem(vector<usize, n> const& a, vector<usize, n> const& b) noexcept -> usize {
     // M = sum(b)
     // m_i = M / b_i
     // c_i = m_i * m_i^(-1)

@@ -31,14 +31,8 @@ auto fresnel(f32 cos_theta_i, f32 eta, f32 k) noexcept -> f32 {
             if (!conductive && sin2_theta_t.r >= 1.f) return 1.f;
         }
 
-        auto r_parl = core::guarded_div(
-            eta * cos_theta_i - cos_theta_t,
-            eta * cos_theta_i + cos_theta_t
-        );
-        auto r_perp = core::guarded_div(
-            cos_theta_i - eta * cos_theta_t,
-            cos_theta_i + eta * cos_theta_t
-        );
+        auto r_parl = core::guarded_div(eta * cos_theta_i - cos_theta_t, eta * cos_theta_i + cos_theta_t);
+        auto r_perp = core::guarded_div(cos_theta_i - eta * cos_theta_t, cos_theta_i + eta * cos_theta_t);
         if constexpr (is_complex) return (core::norm(r_parl) + core::norm(r_perp)) / 2.f;
         else return (core::pow<2>(r_parl) + core::pow<2>(r_perp)) / 2.f;
     };
@@ -97,10 +91,12 @@ auto visible_trowbridge_reitz(fv3 const& wo, fv3 const& wm, f32 alpha_u, f32 alp
 
 auto torrance_sparrow(
     bool reflective, f32 pr, f32 pt,
-    fv4 const& F, f32 D, f32 G,
+    fv4 const& F,
     fv3 const& wo, fv3 const& wi, fv3 const& wm,
-    fv4 const& eta, f32 alpha_u, f32 alpha_v
+    fv4 const& eta, fv2 const& alpha
 ) noexcept -> Bsdf_Interaction {
+    auto D = trowbridge_reitz(wm, alpha[0], alpha[1]);
+    auto G = smith_shadow(wo, wi, alpha[0], alpha[1]);
     auto cos_theta_o = core::unit_to_cos_theta(-wo);
     auto cos_theta_i = core::unit_to_cos_theta(wi);
     auto cos_theta_om = core::dot(-wo, wm);
@@ -111,11 +107,11 @@ auto torrance_sparrow(
     auto denom = 0.f;
     if (reflective) {
         f = F * D * G / core::abs(4.f * cos_theta_o * cos_theta_i);
-        pdf = visible_trowbridge_reitz(wo, wm, alpha_u, alpha_v) / (4.f * core::abs(cos_theta_om)) * pr / (pr + pt);
+        pdf = visible_trowbridge_reitz(wo, wm, alpha[0], alpha[1]) / (4.f * core::abs(cos_theta_om)) * pr / (pr + pt);
     } else {
         denom = core::pow<2>(cos_theta_im + cos_theta_om / eta[0]);
         f = (1.f - F) * D * G * core::abs(cos_theta_om * cos_theta_im / (denom * cos_theta_i * cos_theta_o)) / core::pow<2>(eta[0]);
-        pdf = visible_trowbridge_reitz(wo, wm, alpha_u, alpha_v) * core::abs(cos_theta_im) / denom * pt / (pr + pt);
+        pdf = visible_trowbridge_reitz(wo, wm, alpha[0], alpha[1]) * core::abs(cos_theta_im) / denom * pt / (pr + pt);
     }
 
     if (pdf < core::epsilon<f32>) return {};

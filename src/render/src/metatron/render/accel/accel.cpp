@@ -3,19 +3,16 @@
 
 namespace mtt::render {
 
-Acceleration::Acceleration(std::span<Divider const* const> divs, core::recorder& recorder) noexcept {
-    auto hosts = std::vector<Divider const*>{};
-    hosts.reserve(divs.size());
-    for (auto* ptr : divs)
-        hosts.push_back(twinv<Divider const>{ptr}.map().ptr);
-    this->dividers = divs;
+Acceleration::Acceleration(std::span<Divider const> divs, core::recorder& recorder) noexcept {
+    this->dividers = divs.data();
+    auto const* hosts = divs.empty() ? nullptr : twinv<Divider const>{divs.data()}.map().ptr;
 
     auto enc = core::accelenc{recorder};
     auto instances = std::vector<core::tlas::instance>{};
     auto map = std::vector<u32>{};
 
-    for (auto i = 0u; i < hosts.size(); ++i) {
-        auto* div = hosts[i];
+    for (auto i = 0u; i < divs.size(); ++i) {
+        auto const* div = &hosts[i];
         auto fn = div->shape.intersect();
         auto b = core::blas{};
         auto data = (void const*)nullptr;
@@ -30,7 +27,7 @@ Acceleration::Acceleration(std::span<Divider const* const> divs, core::recorder&
             auto* idx_ptr = (u32*)mesh->indices.ptr;
             for (auto j = 0uz; j < num_indices; ++j)
                 if (idx_ptr[j] > max_vert) max_vert = idx_ptr[j];
-            auto num_verts = (usize)max_vert + 1;
+            auto num_verts = usize(max_vert) + 1;
 
             b.update(
                 core::span<fv3>{bufv<fv3>{mesh->vertices.ptr}, num_verts},
@@ -76,21 +73,18 @@ Acceleration::Acceleration(std::span<Divider const* const> divs, core::recorder&
     this->instances = std::span<u32 const>{map};
 }
 
-auto Acceleration::operator()(
-    core::Ray const& r,
-    Accel_Flags flags, fv2 const& range
-) const noexcept -> Accel_Interaction {
+auto Acceleration::operator()(core::Ray const& r, Accel_Flags flags, fv2 const& range) const noexcept -> Accel_Interaction {
     if (!tlas) return {};
 
-    auto any_hit = bool(flags & Accel_Flags::hit_first);
+    auto any_hit = bool(std::to_underlying(flags & Accel_Flags::hit_first));
     auto mask = u8(Accel_Mask::all);
-    if (flags & Accel_Flags::skip_interface) mask &= ~u8(Accel_Mask::interface);
-    if (flags & Accel_Flags::only_interface) mask &= u8(Accel_Mask::interface);
+    if (std::to_underlying(flags & Accel_Flags::skip_interface)) mask &= ~u8(Accel_Mask::interface);
+    if (std::to_underlying(flags & Accel_Flags::only_interface)) mask &= u8(Accel_Mask::interface);
 
     auto h = tlas(r, range, mask, any_hit);
     if (!h) return {};
     return {
-        .divider = dividers[instances[h.instance]],
+        .divider = &dividers[instances[h.instance]],
         .primitive = h.primitive,
         .pos = h.pos,
     };

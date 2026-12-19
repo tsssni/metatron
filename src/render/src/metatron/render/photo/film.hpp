@@ -21,6 +21,7 @@ struct Film final {
         u32 spp = 16;
         u32 depth = 16;
         u32 stride = 1;
+        u32 seed = 0;
         fv2 film_size{0.036f, 0.024f};
         uv2 image_size{1920, 1080};
         Spectrum r{};
@@ -32,6 +33,7 @@ struct Film final {
     u32 spp;
     u32 depth;
     u32 stride;
+    u32 seed;
     fv2 film_size;
     uv2 image_size;
 
@@ -45,11 +47,7 @@ struct Film final {
 
     Film(Descriptor const& d) noexcept;
 
-    auto operator()(
-        Filter filter,
-        uzv2 const& pixel,
-        fv2 const& u
-    ) noexcept -> Fixel;
+    auto operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel;
 };
 
 }

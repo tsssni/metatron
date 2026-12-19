@@ -9,10 +9,7 @@ struct Shape final : core::protocol<Mesh, Sphere> {
 
     auto size() const noexcept -> usize;
     auto bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box;
-    auto operator()(
-        core::Ray const& r, fv3 const& np,
-        fv4 const& pos, usize idx
-    ) const noexcept -> Shape_Interaction;
+    auto operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction;
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
     auto intersect() const noexcept -> core::intrfn;
 };
@@ -25,10 +22,7 @@ auto inline Shape::bounding_box(core::Transform const& t, usize idx) const noexc
     return visit([&, idx](auto* p) noexcept { return p->bounding_box(t, idx); });
 }
 
-auto inline Shape::operator()(
-    core::Ray const& r, fv3 const& np,
-    fv4 const& pos, usize idx
-) const noexcept -> Shape_Interaction {
+auto inline Shape::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {
     return visit([&, idx](auto* p) noexcept { return (*p)(r, np, pos, idx); });
 }
 

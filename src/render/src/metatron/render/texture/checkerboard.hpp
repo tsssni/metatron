@@ -19,12 +19,8 @@ struct Checkerboard_Texture final {
 
     Checkerboard_Texture(Descriptor const& d) noexcept;
 
-    auto operator()(
-        fv2 const& uv, fv4 const& duvdxy, fv4 const& lambda
-    ) const noexcept -> fv4;
-    auto sample(
-        core::Ray_Context const& ctx, fv2 const& u
-    ) const noexcept -> fv2;
+    auto operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& lambda) const noexcept -> fv4;
+    auto sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2;
     auto pdf(fv2 const& uv) const noexcept -> f32;
 };
 

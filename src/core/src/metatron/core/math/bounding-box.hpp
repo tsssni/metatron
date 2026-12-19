@@ -13,11 +13,7 @@ auto constexpr inside(fv3 const& p, Bounding_Box const& bbox) noexcept -> bool {
     return all([](f32 x, f32 y, f32 z, auto) { return x >= y && x < z; }, p, bbox.p_min, bbox.p_max);
 }
 
-auto constexpr hit(
-    Ray const& r,
-    fv3 const& inv_d,
-    Bounding_Box const& bbox
-) noexcept -> fv2 {
+auto constexpr hit(Ray const& r, fv3 const& inv_d, Bounding_Box const& bbox) noexcept -> fv2 {
     auto t1 = (bbox.p_min - r.o) * inv_d;
     auto t2 = (bbox.p_max - r.o) * inv_d;
     auto t_enter = max(min(t1, t2));
@@ -25,10 +21,7 @@ auto constexpr hit(
     return fv2{t_enter, t_exit};
 }
 
-auto constexpr hitvi(
-    Ray const& r,
-    Bounding_Box const& bbox
-) noexcept -> std::tuple<f32, f32, usize, usize> {
+auto constexpr hitvi(Ray const& r, Bounding_Box const& bbox) noexcept -> std::tuple<f32, f32, usize, usize> {
     auto hit_min = (bbox.p_min - r.o) / r.d;
     auto hit_max = (bbox.p_max - r.o) / r.d;
     for (auto i = 0uz; i < 3uz; ++i)
@@ -44,10 +37,7 @@ auto constexpr hitvi(
     return std::make_tuple(t_enter, t_exit, i_enter, i_exit);
 }
 
-auto constexpr merge(
-    Bounding_Box const& a,
-    Bounding_Box const& b
-) noexcept -> Bounding_Box {
+auto constexpr merge(Bounding_Box const& a, Bounding_Box const& b) noexcept -> Bounding_Box {
     return {
         .p_min = min(a.p_min, b.p_min),
         .p_max = max(a.p_max, b.p_max)

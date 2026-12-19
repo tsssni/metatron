@@ -68,7 +68,7 @@ buffer<T, h, alignment, unique>::buffer(T* p) noexcept requires(!unique)
 
 template<typename T, heap h, usize alignment, bool unique>
 auto buffer<T, h, alignment, unique>::operator+(i64 offset) const noexcept -> buffer<T, h, alignment, false> {
-    return buffer<T, h, alignment, false>{(T*)((i64)ptr + offset * (i64)sizeof(T))};
+    return buffer<T, h, alignment, false>{(T*)(i64(ptr) + offset * i64(sizeof(T)))};
 }
 
 template<typename T, heap h, usize alignment, bool unique>
@@ -77,7 +77,7 @@ auto buffer<T, h, alignment, unique>::operator-(i64 offset) const noexcept -> bu
 }
 
 template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::operator u64() const noexcept { return (u64)ptr; }
+buffer<T, h, alignment, unique>::operator u64() const noexcept { return u64(ptr); }
 template<typename T, heap h, usize alignment, bool unique>
 buffer<T, h, alignment, unique>::operator bool() const noexcept { return ptr != nullptr; }
 
