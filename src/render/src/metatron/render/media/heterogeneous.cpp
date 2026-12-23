@@ -6,6 +6,8 @@ namespace {
 
 struct Context final {
     Volume density;
+    Volume temperature;
+    Spectrum sigma_a;
     core::Bounding_Box bbox;
     frw3v storage;
 };
@@ -33,6 +35,43 @@ struct Context final {
     }
     maj = core::subgroup::max(maj);
     if (core::subgroup::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
+}
+
+[[mtt::kernel]] auto radiant(Context& ctx, core::invocation ivc) noexcept -> void {
+    auto size = core::subgroup::size();
+    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
+
+    auto p0 = ctx.bbox.p_min + fv3{ivc.group} * voxel_size;
+    auto p1 = ctx.bbox.p_min + (fv3{ivc.group} + 1.f) * voxel_size;
+    auto b_min = ctx.density.to_index(p0);
+    auto b_max = ctx.density.to_index(p1);
+    auto p_min = core::min(b_min, b_max);
+    auto p_max = core::max(b_min, b_max);
+
+    auto constexpr lambda = fv4{440.f, 520.f, 600.f, 680.f};
+    auto sigma_a = lambda & ctx.sigma_a;
+    auto sum = 0.f;
+    auto extent = uzv3{p_max - p_min + 1};
+    auto count = core::prod(extent);
+    auto lane = ivc.global[0] % size;
+
+    for (auto i = usize(lane); i < count; i += size) {
+        auto idx = iv3{i / (extent[1] * extent[2]), (i / extent[2]) % extent[1], i % extent[2]};
+        auto ijk = p_min + idx;
+        if (!ctx.density.inside(ijk)) continue;
+        auto d = ctx.density[ijk];
+        if (d <= 0.f) continue;
+        auto pos = ctx.density.to_local(ijk);
+        auto temp = ctx.temperature(pos);
+        auto L = d * sigma_a * (lambda & Blackbody_Spectrum{temp});
+        sum += core::max(0.f, core::avg(L));
+    }
+    sum = core::subgroup::sum(sum);
+    if (core::subgroup::elect()) {
+        auto avg_L = count > 0uz ? sum / f32(count) : 0.f;
+        auto phi = 4.f * core::pi * core::prod(voxel_size) * avg_L;
+        ctx.storage[uzv3{ivc.group}] = fv4{phi, 0.f, 0.f, 0.f};
+    }
 }
 
 }
@@ -134,6 +173,8 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
 : phase(d.phase),
   sigma_a(d.sigma_a),
   sigma_s(d.sigma_s),
+  density(d.density),
+  temperature(d.temperature),
   majorant({
       d.density.visit([](auto* ptr) noexcept {
           using V = std::remove_pointer_t<decltype(ptr)>;
@@ -141,18 +182,42 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
       }),
       d.dimensions,
   }),
-  density(d.density),
-  temperature(d.temperature) {
-    auto storage = frw3{};
-    storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
-    auto ctx = Context{density, majorant.bbox, storage};
+  power({
+      majorant.bbox,
+      d.temperature ? d.size : uzv3{0},
+  }) {
+    auto maj = frw3{};
+    maj.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
+    auto ctx = Context{density, temperature, sigma_a, majorant.bbox, maj};
     core::pipenc{recorder, major, ctx}.dispatch(uv3{d.dimensions}, uv3{0});
-    core::memonc{recorder}.copy(storage, majorant.storage);
-    recorder.retain(std::move(storage));
+    core::memonc{recorder}.copy(maj, majorant.storage);
+    recorder.retain(std::move(maj));
+    if (!d.temperature || core::prod(d.size) == 0uz) return;
+
+    auto pw = frw3{};
+    pw.update<core::ordinary<32>, core::encoding::sf>(d.size);
+    ctx.storage = pw;
+    core::pipenc{recorder, radiant, ctx}.dispatch(uv3{d.size}, uv3{0});
+    core::memonc{recorder}.copy(pw, power.storage);
+    recorder.retain(std::move(pw));
 }
 
 auto Heterogeneous_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator {
     return {*this, ctx, t_max};
+}
+
+auto Heterogeneous_Medium::sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
+    auto bbox = power.bounding_box(power.to_coord(idx));
+    auto p = core::lerp(bbox.p_min, bbox.p_max, u);
+    auto t = core::length(p - ctx.r.o);
+    auto d = std::as_const(density)(p);
+    auto temp = temperature ? std::as_const(temperature)(p) : 0.f;
+    auto sigma_a = ctx.lambda & this->sigma_a;
+    auto sigma_s = ctx.lambda & this->sigma_s;
+    auto sigma_e = ctx.lambda & Blackbody_Spectrum{temp};
+    auto cell = core::clamp<i32, 3>(majorant.to_index(p), iv3{0}, majorant.dimensions() - 1);
+    auto sigma_maj = majorant[cell] * (sigma_a + sigma_s);
+    return {phase, p, t, fv4{1.f}, sigma_a * d, sigma_s * d, {}, sigma_maj, sigma_e};
 }
 
 }

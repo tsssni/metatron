@@ -72,7 +72,7 @@ struct Atmosphere_Light final {
     // binary data: https://github.com/mitsuba-renderer/mitsuba-data/tree/master/sunsky/output
     auto operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction;
     // TGMM sky sampling: https://diglib.eg.org/items/b3f1efca-1d13-44d0-ad60-741c4abe3d21
-    auto sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> Light_Interaction;
+    auto sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction;
 
     struct State {
         f32 cos_theta;

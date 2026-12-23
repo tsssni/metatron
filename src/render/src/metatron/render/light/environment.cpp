@@ -19,8 +19,8 @@ auto Environment_Light::operator()(core::Ray const& r, fv4 const& lambda) const 
     };
 }
 
-auto Environment_Light::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> Light_Interaction {
-    auto uv = env_map.sample(ctx, u);
+auto Environment_Light::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction {
+    auto uv = env_map.sample(ctx, {u[0], u[1]});
     auto phi = (1.f - uv[0]) * 2.f * core::pi;
     auto theta = uv[1] * core::pi;
     auto wi = core::unit_spherical_to_cartesian({theta, phi});

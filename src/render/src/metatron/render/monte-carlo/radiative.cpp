@@ -10,6 +10,7 @@ struct Payload final {
     Emitter const* emitter;
 
     core::Ray_Context ctx;
+    core::Ray_Context stx;
     core::Ray_Differential diff;
 
     core::Ray shadow;
@@ -37,7 +38,7 @@ struct Payload final {
     if (e_intr.pdf > 0.f) {
         auto l_ctx = *e_intr.local_to_render ^ pay.ctx;
         auto l_intr = e_intr.light(l_ctx.r, l_ctx.lambda);
-        auto p_e = pay.emitter->pdf(pay.ctx, e_intr.idx).pdf;
+        auto p_e = pay.emitter->pdf(pay.stx, e_intr.idx).pdf;
         pay.mis_e *= p_e * l_intr.pdf;
         auto mis_w = core::guarded_div(1.f, core::avg(pay.mis_s + pay.mis_e));
         pay.emission += pay.beta * mis_w * l_intr.L / e_intr.pdf;
@@ -66,8 +67,12 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         if (e_intr.pdf == 0.f) return;
 
         auto et = e_intr.local_to_render;
-        auto l_intr = e_intr.light.sample(*et ^ l_ctx, sp.generate_2d());
-        auto p_e = e_intr.pdf * l_intr.pdf * solid_angle_jacobian(*et, l_intr.wi);
+        auto lu = sp.generate_2d();
+        auto lv = sp.generate_1d();
+        auto l_intr = e_intr.light.sample(*et ^ l_ctx, {lu[0], lu[1], lv});
+        if (l_intr.pdf == 0.f || l_intr.L == fv4{0.f}) return;
+        auto jacobian = e_intr.light.is<Volume_Light>() ? flight_jacobian(*et, l_intr.wi) : solid_angle_jacobian(*et, l_intr.wi);
+        auto p_e = e_intr.pdf * l_intr.pdf * jacobian;
         if (core::abs(p_e) < core::epsilon<f32>) return;
 
         l_intr.p = *et | core::expand(l_intr.p, 1.f);
@@ -85,7 +90,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         pay.shadow = {l_ctx.r.o + 0.001f * side * gn, l_intr.wi};
         pay.t = core::isinf(l_intr.t) ? l_intr.t : core::length(l_intr.p - pay.shadow.o);
         pay.gamma = pay.beta * s_intr.f * l_intr.L / p_e;
-        pay.mis_d = pay.mis_s * s_intr.pdf / p_e;
+        pay.mis_d = pay.mis_s * s_intr.pdf * l_intr.sigma_maj / p_e;
         pay.mis_l = pay.mis_s;
     };
 
@@ -94,65 +99,68 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
     auto iter = medium.begin(*medium_to_render ^ pay.ctx, intr.t);
     auto surface = false;
 
-    auto march = [&] -> bool {
-        auto m_intr = iter.march(sp.generate_1d());
-        surface = m_intr.t >= intr.t;
-        auto spectra_pdf = surface ? m_intr.transmittance : m_intr.sigma_maj * m_intr.transmittance;
-        auto flight_pdf = spectra_pdf[0];
+    auto vpdf = [&](auto const& med, fv3 const& p) noexcept -> f32 {
+        auto dims = med.power.dimensions();
+        if (pay.mis_e == fv4{0.f} || !pay.ctx.inside || div->emitter_idx == ~0u || core::prod(dims) == 0uz)
+            return 0.f;
+        auto ijk = med.power.to_index(p);
+        if (!med.power.inside(ijk)) return 0.f;
+        auto prim = u32(med.power.to_linear(ijk));
+        auto p_e = pay.emitter->pdf(pay.stx, div->emitter_idx + prim).pdf;
+        auto dp = fv3{*medium_to_render | core::expand(p, 1.f)} - pay.stx.r.o;
+        auto det = core::abs(core::determinant(medium_to_render->transform));
+        auto vol = core::prod(med.power.voxel_size) * det;
+        return p_e * core::guarded_div(core::dot(dp, dp), vol);
+    };
 
-        pay.beta *= m_intr.transmittance / flight_pdf;
-        pay.mis_s *= spectra_pdf / flight_pdf;
-        pay.mis_e *= spectra_pdf / flight_pdf;
-        if (surface) return false;
-
-        auto mis_a = core::guarded_div(1.f, core::avg(pay.mis_s));
+    auto emit = [&](auto const& m_intr, f32 flight_pdf) {
+        if (core::max(m_intr.sigma_a * m_intr.sigma_e) <= core::epsilon<f32>) return;
+        auto p_l = 0.f;
+        if constexpr (std::same_as<Material, Interface_Material> && std::same_as<Medium, Heterogeneous_Medium>)
+            p_l = vpdf(medium, m_intr.p);
+        auto mis_l = pay.mis_e * (m_intr.transmittance / flight_pdf) * p_l;
+        auto mis_a = core::guarded_div(1.f, core::avg(pay.mis_s + mis_l));
         pay.emission += mis_a * pay.beta * m_intr.sigma_a * m_intr.sigma_e;
+    };
 
-        auto p_a = core::guarded_div(m_intr.sigma_a[0], m_intr.sigma_maj[0]);
-        auto p_s = core::guarded_div(m_intr.sigma_s[0], m_intr.sigma_maj[0]);
-        auto p_n = core::guarded_div(m_intr.sigma_n[0], m_intr.sigma_maj[0]);
-        auto distribution = core::Discrete_Distribution<3>{};
-        distribution.update({p_a, p_s, p_n});
-        auto mode = distribution.sample(sp.generate_1d());
-        if (mode == 0uz) {
+    auto scatter = [&](auto const& m_intr, f32 p_s) -> bool {
+        pay.beta *= m_intr.sigma_s / p_s;
+        pay.mis_s *= m_intr.sigma_s / m_intr.sigma_maj / p_s;
+        auto point = fv3{*medium_to_render | core::expand(m_intr.p, 1.f)};
+        auto l_ctx = pay.ctx;
+        l_ctx.r.o = point;
+        l_ctx.n = {};
+        nee(l_ctx, fv3{0.f}, [&](fv3 const& wi) {
+            auto p_intr = m_intr.phase(pay.ctx.r.d, wi);
+            return Bsdf_Interaction{p_intr.f, fv4{1.f}, wi, p_intr.pdf};
+        });
+
+        auto pt = core::Transform{};
+        pt.transform = fm44{fq::from_rotation_between(-pay.ctx.r.d, {0.f, 1.f, 0.f})};
+        pt.inv_transform = core::transpose(pt.transform);
+        auto p_intr = m_intr.phase.sample(pt | pay.ctx, sp.generate_2d());
+        p_intr.wi = core::normalize(pt ^ core::expand(p_intr.wi, 0.f));
+        if (p_intr.pdf == 0.f) {
             pay.beta = fv4{0.f};
             return true;
-        } else if (mode == 1uz) {
-            pay.beta *= m_intr.sigma_s / p_s;
-            pay.mis_s *= m_intr.sigma_s / m_intr.sigma_maj / p_s;
-            auto point = fv3{*medium_to_render | core::expand(m_intr.p, 1.f)};
-            auto l_ctx = pay.ctx;
-            l_ctx.r.o = point;
-            l_ctx.n = {};
-            nee(l_ctx, fv3{0.f}, [&](fv3 const& wi) {
-                auto p_intr = m_intr.phase(pay.ctx.r.d, wi);
-                return Bsdf_Interaction{p_intr.f, fv4{1.f}, wi, p_intr.pdf};
-            });
-
-            auto pt = core::Transform{};
-            pt.transform = fm44{fq::from_rotation_between(-pay.ctx.r.d, {0.f, 1.f, 0.f})};
-            pt.inv_transform = core::transpose(pt.transform);
-            auto p_intr = m_intr.phase.sample(pt | pay.ctx, sp.generate_2d());
-            p_intr.wi = core::normalize(pt ^ core::expand(p_intr.wi, 0.f));
-            if (p_intr.pdf == 0.f) {
-                pay.beta = fv4{0.f};
-                return true;
-            }
-            pay.beta *= p_intr.f / p_intr.pdf;
-            pay.mis_e = pay.mis_s / p_intr.pdf;
-
-            auto translate = [](fv3 const& t) { auto m = fm44{1.f}; for (auto i = 0; i < 3; i++) m[i][3] = t[i]; return m; };
-            auto rot = fm44{fq::from_rotation_between(core::normalize(pay.diff.r.d), p_intr.wi)};
-            pay.diff = core::Transform{translate(point) | rot | translate(-pay.diff.r.o)} | pay.diff;
-            pay.ctx.r = {point, p_intr.wi};
-            pay.ctx.n = {};
-            pay.scattered = true;
-            return true;
         }
+        pay.beta *= p_intr.f / p_intr.pdf;
+        pay.mis_e = pay.mis_s / p_intr.pdf;
 
+        auto translate = [](fv3 const& t) { auto m = fm44{1.f}; for (auto i = 0; i < 3; i++) m[i][3] = t[i]; return m; };
+        auto rot = fm44{fq::from_rotation_between(core::normalize(pay.diff.r.d), p_intr.wi)};
+        pay.diff = core::Transform{translate(point) | rot | translate(-pay.diff.r.o)} | pay.diff;
+        pay.ctx.r = {point, p_intr.wi};
+        pay.ctx.n = {};
+        pay.stx = pay.ctx;
+        pay.scattered = true;
+        return true;
+    };
+
+    auto null = [&](auto const& m_intr, f32 flight_pdf, f32 p_n) -> bool {
         pay.beta *= m_intr.sigma_n / p_n;
         pay.mis_s *= (m_intr.sigma_n / m_intr.sigma_maj) / p_n;
-        pay.mis_e /= p_n;
+        pay.mis_e *= m_intr.transmittance * m_intr.sigma_n / (flight_pdf * p_n);
 
         auto q = core::max(pay.beta * core::guarded_div(1.f, core::avg(pay.mis_s)));
         if (q < 1.f) {
@@ -163,6 +171,31 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
             pay.beta /= q;
         }
         return false;
+    };
+
+    auto march = [&] -> bool {
+        auto m_intr = iter.march(sp.generate_1d());
+        surface = m_intr.t >= intr.t;
+        auto spectra_pdf = surface ? m_intr.transmittance : m_intr.sigma_maj * m_intr.transmittance;
+        auto flight_pdf = spectra_pdf[0];
+
+        pay.beta *= m_intr.transmittance / flight_pdf;
+        pay.mis_s *= spectra_pdf / flight_pdf;
+        if (surface) {
+            pay.mis_e *= spectra_pdf / flight_pdf;
+            return false;
+        }
+        emit(m_intr, flight_pdf);
+
+        auto p_a = core::guarded_div(m_intr.sigma_a[0], m_intr.sigma_maj[0]);
+        auto p_s = core::guarded_div(m_intr.sigma_s[0], m_intr.sigma_maj[0]);
+        auto p_n = core::guarded_div(m_intr.sigma_n[0], m_intr.sigma_maj[0]);
+        auto distribution = core::Discrete_Distribution<3>{};
+        distribution.update({p_a, p_s, p_n});
+        auto mode = distribution.sample(sp.generate_1d());
+        if (mode == 0uz) { pay.beta = fv4{0.f}; return true; }
+        else if (mode == 1uz) return scatter(m_intr, p_s);
+        else return null(m_intr, flight_pdf, p_n);
     };
 
     if (ctx.integrator.data<Radiative_Integrator>()->volumetric)
@@ -186,14 +219,15 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
     auto mat_intr = material.sample(pay.ctx, l_intr, duvdxy);
 
     if (!pay.ctx.inside && core::max(mat_intr.emission) > core::epsilon<f32>) {
-        auto p_e = div->emitter_idx != ~0u ? pay.emitter->pdf(pay.ctx, div->emitter_idx + pay.acc.primitive).pdf : 0.f;
-        auto wl = core::normalize(fv3{*lt ^ core::expand(pay.ctx.r.d, 0.f)});
-        pay.mis_e *= p_e * intr.pdf * solid_angle_jacobian(*lt, wl);
+        auto p_e = div->emitter_idx != ~0u ? pay.emitter->pdf(pay.stx, div->emitter_idx + pay.acc.primitive).pdf : 0.f;
+        auto s_pdf = shape.pdf(*lt ^ pay.stx.r, *lt ^ pay.stx.n, pay.acc.primitive);
+        auto wl = core::normalize(fv3{*lt ^ core::expand(pay.stx.r.d, 0.f)});
+        pay.mis_e *= p_e * s_pdf * solid_angle_jacobian(*lt, wl);
         auto mis_w = core::guarded_div(1.f, core::avg(pay.mis_s + pay.mis_e));
         pay.emission += mis_w * pay.beta * mat_intr.emission;
     }
 
-    auto scatter = [&] {
+    [&] {
         intr.n = core::normalize(*lt | mat_intr.normal);
         if constexpr (std::same_as<Material, Interface_Material>) {
             pay.ctx.r.o = intr.p - 0.001f * intr.gn;
@@ -240,12 +274,12 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         pay.diff = *lt | propagate(ldiff, l_intr, duvdxy, l_wi, b_intr.eta);
         pay.ctx.r = {intr.p + 0.001f * trace_n, b_intr.wi};
         pay.ctx.n = (crossed ? -1.f : 1.f) * intr.n;
+        pay.stx = pay.ctx;
         pay.beta *= b_intr.f / b_intr.pdf;
         pay.mis_e = specular ? fv4{0.f} : pay.mis_s / b_intr.pdf;
         pay.scattered = true;
         pay.degraded = degraded && !core::constant(pay.ctx.lambda);
-    };
-    scatter();
+    }();
 }
 
 template<Intersectable Shape, Participating Medium>
@@ -322,6 +356,7 @@ template<Intersectable Shape, Participating Medium>
     pay.emitter = ctx.emitter;
     pay.ctx.r = s.ray_differential.r;
     pay.ctx.lambda = spec.lambda;
+    pay.stx = pay.ctx;
     pay.diff = s.ray_differential;
 
     for (auto bounce = 0u; bounce < ctx.film->depth; bounce += pay.scattered) {
@@ -372,6 +407,7 @@ template<Intersectable Shape, Participating Medium>
             pay.mis_s = fv4{pay.mis_s[0]};
             pay.mis_e = fv4{pay.mis_e[0]};
             pay.ctx.lambda = fv4{pay.ctx.lambda[0]};
+            pay.stx.lambda = pay.ctx.lambda;
         }
         if (pay.beta == fv4{0.f}) break;
     }

@@ -361,7 +361,7 @@ auto Atmosphere_Light::operator()(core::Ray const& r, fv4 const& lambda) const n
     };
 }
 
-auto Atmosphere_Light::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> Light_Interaction {
+auto Atmosphere_Light::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction {
     auto wi = fv3{};
     if (u[0] < w_sky) {
         auto idx = tgmm_distr.sample(u[0] / w_sky);

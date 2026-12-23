@@ -7,6 +7,7 @@
 #include <metatron/render/light/area.hpp>
 #include <metatron/render/light/atmosphere.hpp>
 #include <metatron/render/light/environment.hpp>
+#include <metatron/render/light/volume.hpp>
 #include <metatron/render/material/interface.hpp>
 #include <metatron/render/material/physical.hpp>
 #include <metatron/render/media/heterogeneous.hpp>
@@ -67,6 +68,7 @@ Scene::Scene() noexcept {
         bind<Gaussian_Filter>();
         bind<Lanczos_Filter>();
         bind<Area_Light>();
+        bind<Volume_Light>();
         bind<Atmosphere_Light>(std::tuple{&Atmosphere_Light::Descriptor::CIE_Y, "/spectra/CIE-Y"});
         bind<Environment_Light>();
         bind<Interface_Material>();

@@ -1,0 +1,15 @@
+#pragma once
+#include <metatron/render/light/interaction.hpp>
+#include <metatron/render/media/heterogeneous.hpp>
+
+namespace mtt::render {
+
+struct Volume_Light final {
+    Heterogeneous_Medium const* medium;
+    u32 primitive;
+
+    auto operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction;
+    auto sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction;
+};
+
+}

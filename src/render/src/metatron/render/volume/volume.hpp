@@ -1,6 +1,7 @@
 #pragma once
 #include <metatron/render/volume/nanovdb.hpp>
 #include <metatron/render/volume/uniform.hpp>
+#include <metatron/core/math/transform.hpp>
 
 namespace mtt::render {
 
@@ -57,6 +58,12 @@ auto inline Volume::operator()(fv3 const& pos) const noexcept -> f32 {
 
 auto inline Volume::operator[](iv3 const& ijk) const noexcept -> f32 {
     return visit([&](auto* p) noexcept { return (*p)[ijk]; });
+}
+
+auto inline flight_jacobian(core::Transform const& t, fv3 const& wl) noexcept -> f32 {
+    auto det = core::abs(core::determinant(t.transform));
+    auto w = fv3{t | core::expand(wl, 0.f)};
+    return core::guarded_div(core::pow<2>(core::length(w)), det);
 }
 
 }

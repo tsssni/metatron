@@ -22,9 +22,10 @@ struct Light_Node final {
 
 struct Emitter final {
     core::span<buf<Area_Light>> areas;
+    core::span<buf<Volume_Light>> volumes;
     core::span<buf<Radiator>> lights;
     core::span<buf<Light_Node>> nodes;
-    core::span<buf<u32>> trails;
+    core::span<buf<u64>> trails;
 
     Emitter(
         std::span<Radiator> radiators,

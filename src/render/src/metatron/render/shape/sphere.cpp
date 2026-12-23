@@ -71,8 +71,12 @@ auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize
     auto dndv = dpdv;
     auto tn = core::gram_schmidt(core::normalize(dpdu), n);
     auto bn = core::cross(tn, n);
-    auto pdf = core::length(r.o) < 1.f ? 0.f : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / core::dot(r.o, r.o))}.pdf();
+    auto pdf = this->pdf(r, np, idx);
     return {p, n, n, tn, bn, uv, t, pdf, dpdu, dpdv, dndu, dndv};
+}
+
+auto Sphere::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
+    return core::length(r.o) < 1.f ? 0.f : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / core::dot(r.o, r.o))}.pdf();
 }
 
 auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
