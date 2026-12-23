@@ -1,4 +1,5 @@
 #include <metatron/render/spectra/blackbody.hpp>
+#include <metatron/render/spectra/interaction.hpp>
 #include <metatron/core/math/arithmetic.hpp>
 
 namespace mtt::render {
@@ -12,7 +13,7 @@ auto Blackbody_Spectrum::operator()(f32 lambda) const noexcept -> f32 {
 
     auto l = lambda * 1e-9f;
     auto L = (2.f * h * c * c) / (core::pow<5>(l) * (core::exp((h * c) / (l * kb * T)) - 1.f));
-    return core::isfinite(L) ? L : 0.f;
+    return core::isfinite(L) ? L * 1e-9f / CIE_Y_integral : 0.f;
 }
 
 }

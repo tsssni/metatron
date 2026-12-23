@@ -25,15 +25,15 @@ concept Phase_Function = requires(
 
 template<Phase_Function Phase_Function>
 struct Medium_Interaction final {
-    Phase_Function phase;
-    fv3 p;
-    f32 t;
-    fv4 transmittance;
-    fv4 sigma_a;
-    fv4 sigma_s;
-    fv4 sigma_n;
-    fv4 sigma_maj;
-    fv4 sigma_e;
+    Phase_Function phase{};
+    fv3 p{};
+    f32 t{};
+    fv4 transmittance{};
+    fv4 sigma_a{};
+    fv4 sigma_s{};
+    fv4 sigma_n{};
+    fv4 sigma_maj{};
+    fv4 sigma_e{};
 };
 
 }

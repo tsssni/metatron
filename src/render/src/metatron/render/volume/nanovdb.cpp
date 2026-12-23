@@ -34,8 +34,10 @@ auto from_nanovdb(nanovdb::CoordBBox const& bbox) {
     return core::Bounding_Box{p_min, p_max};
 }
 
-Nanovdb_Volume::Nanovdb_Volume(Descriptor const& d, core::recorder& recorder) noexcept {
-    handle = nanovdb::io::readGrid(core::filesystem::find(d.path));
+Nanovdb_Volume::Nanovdb_Volume(Descriptor const& d, core::recorder& recorder) noexcept
+: scale(d.scale) {
+    auto path = core::filesystem::find(d.path);
+    handle = d.grid == "" ? nanovdb::io::readGrid(path) : nanovdb::io::readGrid(path, std::string{d.grid});
     bbox = from_nanovdb(grid()->worldBBox());
 }
 
@@ -70,7 +72,7 @@ auto Nanovdb_Volume::bounding_box(iv3 const& ijk) const noexcept -> core::Boundi
 
 auto Nanovdb_Volume::operator()(fv3 const& pos) const noexcept -> f32 {
     using Sampler = nanovdb::math::SampleFromVoxels<nanovdb::NanoTree<f32>, 1, false>;
-    return Sampler(grid()->tree())(grid()->worldToIndexF(to_nanovdb(pos)));
+    return scale * Sampler(grid()->tree())(grid()->worldToIndexF(to_nanovdb(pos)));
 }
 
 auto Nanovdb_Volume::operator[](iv3 const& ijk) noexcept -> f32& {
@@ -79,7 +81,7 @@ auto Nanovdb_Volume::operator[](iv3 const& ijk) noexcept -> f32& {
 }
 
 auto Nanovdb_Volume::operator[](iv3 const& ijk) const noexcept -> f32 {
-    return grid()->tree().getValue(to_nanovdb(ijk));
+    return scale * grid()->tree().getValue(to_nanovdb(ijk));
 }
 
 auto Nanovdb_Volume::grid() const -> nanovdb::FloatGrid const* { return handle.grid<f32>(); }

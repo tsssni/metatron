@@ -8,11 +8,13 @@ struct Uniform_Volume final {
     struct Descriptor final {
         core::Bounding_Box bbox{};
         uzv3 dimensions{};
+        f32 scale = 1.f;
     };
 
     core::Bounding_Box bbox;
     iv3 dims;
     fv3 voxel_size;
+    f32 scale;
     ft3 storage;
 
     Uniform_Volume(Descriptor const& d) noexcept;

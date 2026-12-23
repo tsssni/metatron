@@ -3,7 +3,7 @@
 namespace mtt::render {
 
 Uniform_Volume::Uniform_Volume(Descriptor const& d) noexcept
-: bbox(d.bbox), dims(d.dimensions), voxel_size((d.bbox.p_max - d.bbox.p_min) / d.dimensions) {
+: bbox(d.bbox), dims(d.dimensions), voxel_size((d.bbox.p_max - d.bbox.p_min) / d.dimensions), scale(d.scale) {
     storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
 }
 
@@ -30,7 +30,7 @@ auto Uniform_Volume::operator()(fv3 const& pos) const noexcept -> f32 {
     return (*this)[to_index(pos)];
 }
 auto Uniform_Volume::operator[](iv3 const& ijk) const noexcept -> f32 {
-    return storage[uzv3{ijk}][0];
+    return scale * storage[uzv3{ijk}][0];
 }
 
 }
