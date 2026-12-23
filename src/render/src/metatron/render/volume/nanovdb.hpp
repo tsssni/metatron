@@ -9,11 +9,14 @@ namespace mtt::render {
 struct Nanovdb_Volume final {
     struct Descriptor final {
         std::string_view path{};
+        std::string_view grid{};
+        f32 scale = 1.f;
     };
 
     using Grid = nanovdb::GridHandle<>;
     Grid handle;
     core::Bounding_Box bbox;
+    f32 scale;
 
     Nanovdb_Volume(Descriptor const& d, core::recorder& recorder) noexcept;
 

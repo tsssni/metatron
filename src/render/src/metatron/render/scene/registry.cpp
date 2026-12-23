@@ -73,8 +73,7 @@ Scene::Scene() noexcept {
         bind<Physical_Material>();
         bind<Heterogeneous_Medium>(
             std::tuple{&Heterogeneous_Medium::Descriptor::sigma_a, "/spectra/zero"},
-            std::tuple{&Heterogeneous_Medium::Descriptor::sigma_s, "/spectra/zero"},
-            std::tuple{&Heterogeneous_Medium::Descriptor::sigma_e, "/spectra/zero"}
+            std::tuple{&Heterogeneous_Medium::Descriptor::sigma_s, "/spectra/zero"}
         );
         bind<Homogeneous_Medium>(
             std::tuple{&Homogeneous_Medium::sigma_a, "/spectra/zero"},

@@ -18,8 +18,6 @@ Rgb_Spectrum::Rgb_Spectrum(Descriptor const& d) noexcept {
         s = 1.f;
         break;
     case Spectrum_Type::unbounded:
-        s = 2.f;
-        break;
     case Spectrum_Type::illuminant:
         s = 2.f * core::max(rgb);
         break;

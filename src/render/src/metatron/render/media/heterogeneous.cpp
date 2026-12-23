@@ -18,22 +18,18 @@ struct Context final {
     auto p1 = ctx.bbox.p_min + (fv3{ivc.group} + 1.f) * voxel_size;
     auto b_min = ctx.density.to_index(p0);
     auto b_max = ctx.density.to_index(p1);
-    auto p_min = core::min(b_min, b_max);
-    auto p_max = core::max(b_min, b_max);
+    auto p_min = core::min(b_min, b_max) - 1;
+    auto p_max = core::max(b_min, b_max) + 1;
 
-    auto maj = core::low<f32>;
+    auto maj = 0.f;
     auto extent = uzv3{p_max - p_min + 1};
     auto count = core::prod(extent);
     auto lane = ivc.global[0] % size;
 
     for (auto i = usize(lane); i < count; i += size) {
-        auto idx = iv3{
-            i / (extent[1] * extent[2]),
-            (i / extent[2]) % extent[1],
-            i % extent[2],
-        };
+        auto idx = iv3{i / (extent[1] * extent[2]), (i / extent[2]) % extent[1], i % extent[2]};
         auto ijk = p_min + idx;
-        maj = core::max(maj, ctx.density[ijk]);
+        if (ctx.density.inside(ijk)) maj = core::max(maj, ctx.density[ijk]);
     }
     maj = core::subgroup::max(maj);
     if (core::subgroup::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
@@ -41,15 +37,11 @@ struct Context final {
 
 }
 
-Heterogeneous_Medium::Iterator::Iterator(
-    Heterogeneous_Medium const& m,
-    core::Ray_Context const& ctx,
-    f32 t
-) noexcept {
+Heterogeneous_Medium::Iterator::Iterator(Heterogeneous_Medium const& m, core::Ray_Context const& ctx, f32 t) noexcept {
     medium = &m;
-    sigma_a = (ctx.lambda & medium->sigma_a) * medium->density_scale;
-    sigma_s = (ctx.lambda & medium->sigma_s) * medium->density_scale;
-    sigma_e = medium->sigma_e ? (ctx.lambda & medium->sigma_e) * medium->density_scale : fv4{0.f};
+    lambda = ctx.lambda;
+    sigma_a = (ctx.lambda & medium->sigma_a);
+    sigma_s = (ctx.lambda & medium->sigma_s);
     sigma_maj = sigma_a + sigma_s;
 
     transmittance = fv4{1.f};
@@ -82,23 +74,15 @@ auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interactio
         auto thin = sigma_maj[0] < core::epsilon<f32>;
         if (t_boundary <= t_cell && (thin || t_u >= t_boundary)) {
             update_transmittance(t_boundary);
-            return {
-                medium->phase,
-                r.o,
-                t_max,
-                transmittance,
-                {},
-                {},
-                {},
-                {},
-                {},
-            };
+            return {medium->phase, r.o, t_max, transmittance};
         } else if (t_boundary > t_cell && (thin || t_u >= t_cell)) {
             update_transmittance(t_cell);
             update_majorant(t_boundary);
         } else {
             update_transmittance(t_u);
             auto density = std::as_const(medium->density)(r.o);
+            auto temperature = medium->temperature ? std::as_const(medium->temperature)(r.o) : 0.f;
+            auto sigma_e = lambda & Blackbody_Spectrum{temperature};
             return {
                 medium->phase,
                 r.o,
@@ -108,7 +92,7 @@ auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interactio
                 density * sigma_s,
                 core::max(sigma_maj - density * sigma_t, fv4{0.f}),
                 sigma_maj,
-                density * sigma_e,
+                sigma_e,
             };
         }
     }
@@ -150,7 +134,6 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
 : phase(d.phase),
   sigma_a(d.sigma_a),
   sigma_s(d.sigma_s),
-  sigma_e(d.sigma_e),
   majorant({
       d.density.visit([](auto* ptr) noexcept {
           using V = std::remove_pointer_t<decltype(ptr)>;
@@ -159,7 +142,7 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
       d.dimensions,
   }),
   density(d.density),
-  density_scale(d.density_scale) {
+  temperature(d.temperature) {
     auto storage = frw3{};
     storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
     auto ctx = Context{density, majorant.bbox, storage};
