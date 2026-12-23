@@ -3,8 +3,21 @@
 namespace mtt::render {
 
 Uniform_Volume::Uniform_Volume(Descriptor const& d) noexcept
-: bbox(d.bbox), dims(d.dimensions), voxel_size((d.bbox.p_max - d.bbox.p_min) / d.dimensions), scale(d.scale) {
-    storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
+: bbox(d.bbox),
+  dims(d.dimensions),
+  voxel_size(core::prod(d.dimensions) > 0uz ? (d.bbox.p_max - d.bbox.p_min) / d.dimensions : fv3{0.f}),
+  scale(d.scale) {
+    if (core::prod(d.dimensions) > 0uz)
+        storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
+}
+
+auto Uniform_Volume::to_linear(iv3 const& ijk) const noexcept -> usize {
+    return (usize(ijk[0]) * usize(dims[1]) + usize(ijk[1])) * usize(dims[2]) + usize(ijk[2]);
+}
+auto Uniform_Volume::to_coord(usize idx) const noexcept -> iv3 {
+    auto d1 = usize(dims[1]);
+    auto d2 = usize(dims[2]);
+    return {i32(idx / (d1 * d2)), i32((idx / d2) % d1), i32(idx % d2)};
 }
 
 auto Uniform_Volume::to_local(iv3 const& ijk) const noexcept -> fv3 { return bbox.p_min + ijk * voxel_size; }

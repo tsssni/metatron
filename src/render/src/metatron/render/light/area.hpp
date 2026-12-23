@@ -11,7 +11,7 @@ struct Area_Light final {
     Spectrum_Texture emission;
 
     auto operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction;
-    auto sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> Light_Interaction;
+    auto sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction;
 };
 
 }

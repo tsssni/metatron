@@ -10,17 +10,19 @@ struct Heterogeneous_Medium final {
         Henyey_Greenstein_Phase_Function phase{};
         Spectrum sigma_a{};
         Spectrum sigma_s{};
-        uzv3 dimensions{64};
         Volume density{};
         Volume temperature{};
+        uzv3 dimensions{64};
+        uzv3 size{16};
     };
 
     Henyey_Greenstein_Phase_Function phase;
     Spectrum sigma_a;
     Spectrum sigma_s;
-    Uniform_Volume majorant;
     Volume density;
     Volume temperature;
+    Uniform_Volume majorant;
+    Uniform_Volume power;
 
     Heterogeneous_Medium(Descriptor const& d, core::recorder& recorder) noexcept;
 
@@ -54,6 +56,7 @@ struct Heterogeneous_Medium final {
     };
 
     auto begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator;
+    auto sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
 };
 
 }

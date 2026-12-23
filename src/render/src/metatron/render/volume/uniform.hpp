@@ -19,6 +19,8 @@ struct Uniform_Volume final {
 
     Uniform_Volume(Descriptor const& d) noexcept;
 
+    auto to_linear(iv3 const& ijk) const noexcept -> usize;
+    auto to_coord(usize idx) const noexcept -> iv3;
     auto to_local(iv3 const& ijk) const noexcept -> fv3;
     auto to_index(fv3 const& pos) const noexcept -> iv3;
     auto dimensions() const noexcept -> uzv3;

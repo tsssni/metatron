@@ -31,12 +31,12 @@ struct Mesh final {
     auto operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction;
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
+    auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
     auto intersect() const noexcept -> core::intrfn { return nullptr; }
 
 private:
     template<typename T>
     auto blerp(T const* vs, fv3 const& b, usize idx) const noexcept -> T;
-    auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
 };
 
 template<typename T>

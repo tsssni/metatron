@@ -14,6 +14,7 @@ struct Shape final : core::protocol<Mesh, Sphere> {
     auto uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4>;
     auto operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction;
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
+    auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
     auto intersect() const noexcept -> core::intrfn;
 };
 
@@ -43,6 +44,10 @@ auto inline Shape::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos,
 
 auto inline Shape::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
     return visit([&, idx](auto* p) noexcept { return p->sample(ctx, u, idx); });
+}
+
+auto inline Shape::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
+    return visit([&, idx](auto* p) noexcept { return p->pdf(r, np, idx); });
 }
 
 auto inline Shape::intersect() const noexcept -> core::intrfn {
