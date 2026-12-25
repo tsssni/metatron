@@ -1,6 +1,5 @@
 #pragma once
 #include <metatron/core/stl/array.hpp>
-#include <array>
 
 namespace mtt::core {
 
@@ -29,7 +28,7 @@ struct protocol {
     explicit operator bool() const noexcept;
 
     template<typename S, typename Func>
-    auto constexpr visit(this S&& self, Func&& f) -> decltype(auto);
+    auto constexpr visit(this S&& self, Func&& f) noexcept -> decltype(auto);
 
 private:
     auto static constexpr address = (u64{1} << 60) - 1;
@@ -68,15 +67,15 @@ protocol<Ts...>::operator bool() const noexcept { return (value & address) != 0;
 
 template<typename... Ts>
 template<typename S, typename Func>
-auto constexpr protocol<Ts...>::visit(this S&& self, Func&& f) -> decltype(auto) {
+auto constexpr protocol<Ts...>::visit(this S&& self, Func&& f) noexcept -> decltype(auto) {
     using R = decltype(f(self.protocol::template data<typename ts::template type<0>>()));
-    using SS = std::remove_reference_t<S>;
-    return [&]<usize... Is>(std::index_sequence<Is...>) -> R {
-        auto constexpr table = std::to_array({+[](SS& s, Func& f) -> R {
-            return f(s.protocol::template data<typename ts::template type<Is>>());
-        }...});
-        return table[self.type()](self, f);
-    }(std::make_index_sequence<sizeof...(Ts)>{});
+    auto t = self.type();
+    auto dispatch = [&]<usize I>(this auto&& next) noexcept -> R {
+        if constexpr (I + 1 < sizeof...(Ts))
+            if (t != I) return next.template operator()<I + 1>();
+        return f(self.protocol::template data<typename ts::template type<I>>());
+    };
+    return dispatch.template operator()<0uz>();
 }
 
 }

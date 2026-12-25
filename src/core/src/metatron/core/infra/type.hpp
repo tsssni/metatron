@@ -17,6 +17,7 @@ using u64 = std::uint64_t;
 using byte = u8;
 using uptr = std::uintptr_t;
 using usize = std::size_t;
+using isize = std::ptrdiff_t;
 
 using f16 = _Float16;
 using f32 = float;

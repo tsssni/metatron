@@ -8,11 +8,11 @@ Halton_Sampler::Halton_Sampler(Descriptor const& d) noexcept
 : exponential(d.scale_exponential),
   scale({1u << d.scale_exponential[0], core::pow(3u, d.scale_exponential[1])}) {
     auto mulinv = uv2{
-        core::multiplicative_inverse(scale[0], scale[1]),
-        core::multiplicative_inverse(scale[1], scale[0])
+        core::multiplicative_inverse(scale[1], scale[0]),
+        core::multiplicative_inverse(scale[0], scale[1])
     };
     stride = scale[0] * scale[1];
-    scale_mulinv = scale * mulinv;
+    scale_mulinv = core::reverse(scale) * mulinv;
 }
 
 auto Halton_Sampler::start(Sampler_Context& ctx) const noexcept -> void {

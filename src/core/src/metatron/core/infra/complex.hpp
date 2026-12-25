@@ -124,11 +124,21 @@ auto constexpr sqrt(complex<T> const& z) noexcept -> complex<T> {
 template<floating_point T>
 auto constexpr sqr(complex<T> const& z) noexcept -> complex<T> { return z * z; }
 
+template<floating_point T>
+auto constexpr pow(complex<T> z, T e) noexcept -> complex<T> {
+    auto r2 = norm(z);
+    if (r2 == T(0)) return e == T(0) ? complex<T>{T(1), T(0)} : complex<T>{T(0), T(0)};
+    auto r = pow(r2, e * T(0.5));
+    auto theta = atan2(z.i, z.r) * e;
+    return {r * cos(theta), r * sin(theta)};
+}
+
 template<usize n, usize d = 1, bool guarded = false, floating_point T>
-auto constexpr pow(complex<T> x) noexcept -> complex<T> {
+auto constexpr pow(complex<T> x) noexcept -> complex<T> requires(d >= 1) {
     auto y = [&] {
         if constexpr (d == 1) return x;
         else if constexpr (d == 2) return sqrt(x);
+        else return pow(x, T(1) / T(d));
     }();
     if constexpr (n == 0) return {T(1), T(0)};
     else if constexpr (n == 1) return y;
@@ -137,11 +147,11 @@ auto constexpr pow(complex<T> x) noexcept -> complex<T> {
 }
 
 template<typename T>
-auto inline constexpr guarded_div(complex<T> const& x, complex<T> const& y) noexcept -> complex<T> { return x / y; }
+auto constexpr guarded_div(complex<T> const& x, complex<T> const& y) noexcept -> complex<T> { return x / y; }
 template<typename T>
-auto inline constexpr guarded_div(T x, complex<T> const& y) noexcept -> complex<T> { return x / y; }
+auto constexpr guarded_div(T x, complex<T> const& y) noexcept -> complex<T> { return x / y; }
 template<typename T>
-auto inline constexpr guarded_div(complex<T> const& x, T y) noexcept -> complex<T> { return x / y; }
+auto constexpr guarded_div(complex<T> const& x, T y) noexcept -> complex<T> { return x / y; }
 
 }
 

@@ -32,7 +32,7 @@ enum struct Accel_Mask : u8 {
 struct Accel_Interaction final {
     Divider const* divider = {};
     u32 primitive = 0;
-    fv4 pos = fv4{core::inf<f32>};
+    fv4 pos = fv4{core::high<f32>};
 };
 
 }

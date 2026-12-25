@@ -43,6 +43,7 @@ auto Uniform_Volume::operator()(fv3 const& pos) const noexcept -> f32 {
     return (*this)[to_index(pos)];
 }
 auto Uniform_Volume::operator[](iv3 const& ijk) const noexcept -> f32 {
+    if (!inside(ijk)) return 0.f;
     return scale * storage[uzv3{ijk}][0];
 }
 

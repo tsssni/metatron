@@ -1,6 +1,7 @@
 #include <metatron/core/distribution/sphere.hpp>
 #include <metatron/render/shape/sphere.hpp>
 #include <metatron/core/distribution/cone.hpp>
+#include <metatron/core/infra/quaternion.hpp>
 #include <metatron/core/math/cmath.hpp>
 
 namespace mtt::render {
@@ -13,11 +14,11 @@ namespace {
     auto c = core::dot(r.o, r.o) - 1.f;
 
     auto delta = b * b - 4.f * a * c;
-    if (delta < 0.f) return fv4{core::inf<f32>};
+    if (delta < 0.f) return fv4{core::high<f32>};
 
     auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
     auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
-    if (x1 < 0.f) return fv4{core::inf<f32>};
+    if (x1 < 0.f) return fv4{core::high<f32>};
     return x0 < 0.f ? fv4{0.f, 0.f, -1.f, x1} : fv4{0.f, 0.f, 1.f, x0};
 }
 
@@ -64,8 +65,8 @@ auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize
         0.f,
         core::sin(theta) * core::cos(phi),
     };
-    dpdu /= core::pi;
-    dpdu /= (2.f * core::pi);
+    dpdu *= core::pi;
+    dpdv *= 2.f * core::pi;
 
     auto dndu = dpdu;
     auto dndv = dpdv;
@@ -76,13 +77,14 @@ auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize
 }
 
 auto Sphere::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
-    return core::length(r.o) < 1.f ? 0.f : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / core::dot(r.o, r.o))}.pdf();
+    auto d2 = core::dot(r.o, r.o);
+    return d2 <= 1.f ? 0.f : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / d2)}.pdf();
 }
 
 auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
-    auto d = core::length(ctx.r.o);
-    if (d < 1.f) return {};
-    auto cos_theta_max = core::pow<1, 2>(1.f - 1.f / (d * d));
+    auto d2 = core::dot(ctx.r.o, ctx.r.o);
+    if (d2 <= 1.f) return {};
+    auto cos_theta_max = core::pow<1, 2>(1.f - 1.f / d2);
     auto distr = core::Cone_Distribution{cos_theta_max};
     auto dir = core::normalize(-ctx.r.o);
     auto sdir = distr.sample(u);
@@ -90,7 +92,7 @@ auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const
     sdir = core::rotate(core::expand(sdir, 0.f), rot);
     auto r = core::Ray{ctx.r.o, sdir};
     auto pos = intersect()(r, 0u, this);
-    if (core::isinf(pos[3])) return {};
+    if (!core::isvalid(pos[3])) return {};
     return (*this)(r, ctx.n, pos);
 }
 

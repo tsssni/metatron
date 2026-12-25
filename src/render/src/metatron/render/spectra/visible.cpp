@@ -22,7 +22,7 @@ Visible_Spectrum::Visible_Spectrum(Descriptor const& d) noexcept
 }
 
 auto Visible_Spectrum::operator()(f32 lambda) const noexcept -> f32 {
-    auto idx = core::clamp(usize(core::round(lambda) - visible_lambda[0]), 0uz, usize(visible_lambda[1] - visible_lambda[0]));
+    auto idx = usize(core::clamp(core::round(lambda) - visible_lambda[0], 0.f, visible_lambda[1] - visible_lambda[0]));
     return storage[idx];
 }
 

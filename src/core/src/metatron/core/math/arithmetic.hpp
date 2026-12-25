@@ -18,9 +18,14 @@ template<typename T>
 auto constexpr clamp(T x, T l, T r) noexcept -> T { return std::clamp(x, l, r); }
 
 template<floating_point T>
+auto constexpr isvalid(T x) noexcept -> bool {
+    return abs(x) < high<T>;
+}
+
+template<bool open = false, floating_point T>
 auto constexpr saturate(T x) noexcept -> T {
-    if (!isfinite(x)) return T(0);
-    return clamp(x, T(0), T(1));
+    if constexpr (open) return clamp(x, epsilon<T>, T(1) - epsilon<T>);
+    else return clamp(x, T(0), T(1));
 }
 
 template<typename T>
@@ -30,8 +35,13 @@ auto constexpr mod(T x, T y) noexcept -> T requires floating_point<T> || std::in
 }
 
 template<typename T>
-auto constexpr pmod(T x, T y) noexcept -> T {
-    return (x % y + y) % y;
+auto constexpr pmod(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T> {
+    if constexpr (std::integral<T>) return (x % y + y) % y;
+    else {
+        auto r = fmod(x, y);
+        if (r < T(0)) r += y;
+        return r >= y ? T(0) : r;
+    }
 }
 
 template<typename T>
@@ -41,7 +51,7 @@ auto constexpr guarded_div(T x, T y) noexcept -> T {
 
 template<floating_point T>
 auto constexpr guarded_div(T x, T y) noexcept -> T {
-    return abs(y) < epsilon<T> ? 0.0 : x / y;
+    return abs(y) < epsilon<T> ? T(0.0) : x / y;
 }
 
 template<typename T>
@@ -94,9 +104,10 @@ auto constexpr log2i(T x) noexcept -> usize {
     return std::bit_width(usize(x)) - 1uz;
 }
 
-template<typename T>
+template<bool nonzero = false, typename T>
 auto constexpr sign(T x) noexcept -> i32 requires floating_point<T> || std::integral<T> {
-    return (x > T(0)) - (x < T(0));
+    if constexpr (nonzero) return x < T(0) ? -1 : 1;
+    else return (x > T(0)) - (x < T(0));
 }
 
 }

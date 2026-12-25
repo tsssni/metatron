@@ -9,7 +9,7 @@
                 "CMAKE_CXX_STANDARD": "26",
                 "CMAKE_CXX_EXTENSIONS": "OFF",
                 "CMAKE_CXX_SCAN_FOR_MODULES": "OFF",
-                "CMAKE_CXX_FLAGS": "-march=native -Wno-unknown-attributes",
+                "CMAKE_CXX_FLAGS": "-march=native -ffast-math -Wno-unknown-attributes",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_OSX_DEPLOYMENT_TARGET": "26",
                 "CMAKE_INSTALL_MESSAGE": "LAZY"

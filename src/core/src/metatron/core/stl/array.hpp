@@ -19,29 +19,6 @@ struct array final {
         auto _ = ((std::same_as<T, Ts> ? false : (++idx, true)) && ...);
         return idx;
     }();
-
-    // assure aggregate layout
-    template<typename T>
-    auto constexpr static offset = [] -> usize {
-        auto size = 0uz;
-        auto offset = 0uz;
-        auto idx = 0uz;
-        auto _ = ((index<Ts> > index<T> ? false : ((offset = align(size, alignof(Ts)), size = offset + sizeof(Ts), true))) && ...);
-        return offset;
-    }();
-
-    auto constexpr static alignment = [] -> usize {
-        return max(max(alignof(Ts)...), 4uz);
-    }();
-
-    // assure aggregate layout
-    auto constexpr static size = [] -> usize {
-        using U = type<sizeof...(Ts) - 1>;
-        return offset<U> + sizeof(U);
-    }();
-
-    // union layout storage
-    auto constexpr static storage = max(sizeof(Ts)...);
 };
 
 }

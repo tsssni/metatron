@@ -30,6 +30,8 @@ struct timeline final {
     auto signal(u64 count) noexcept -> void;
 };
 
+using timelines = std::vector<std::tuple<timeline*, u64>>;
+
 struct queue final {
     struct contents;
     std::unique_ptr<contents> impl;
@@ -46,14 +48,14 @@ struct recorder final {
     struct contents;
     std::unique_ptr<contents> impl;
 
-    recorder(queue* q, std::vector<std::tuple<timeline*, u64>>&& ts) noexcept;
+    recorder(queue* q, timelines&& ts) noexcept;
     ~recorder() noexcept;
     recorder(recorder&&) noexcept;
     auto operator=(recorder&&) noexcept -> recorder&;
 
     template<typename... Ts>
     auto retain(Ts&&... resources) noexcept -> void;
-    auto submit(std::vector<std::tuple<timeline*, u64>>&& ts) noexcept -> void;
+    auto submit(timelines&& ts) noexcept -> void;
 };
 
 }

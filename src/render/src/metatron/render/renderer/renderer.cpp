@@ -2,12 +2,12 @@
 #include <metatron/render/monte-carlo/context.hpp>
 #include <metatron/render/renderer/transform.hpp>
 #include <metatron/render/scene/scene.hpp>
+#include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/chrono.hpp>
 #include <ImfChannelList.h>
 #include <ImfFrameBuffer.h>
 #include <ImfHeader.h>
 #include <ImfOutputFile.h>
-#include <deque>
 
 namespace mtt::render {
 
@@ -20,12 +20,14 @@ struct Context final {
 
 [[mtt::kernel]] auto clear(Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
+    if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
     auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
     for (auto i = 0uz; i < 4uz; ++i) ctx.image[idx + i] = 0.f;
 }
 
 [[mtt::kernel]] auto normalize(Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
+    if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
     auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
     auto w = ctx.image[idx + 3];
     for (auto i = 0uz; i < 4uz; ++i)
@@ -35,9 +37,6 @@ struct Context final {
 }
 
 auto Renderer::render(core::path const& path, core::path const& output) noexcept -> void {
-    init_atmosphere();
-    init_physical_material();
-
     auto queue = core::queue{};
     auto timeline = core::timeline{};
     auto signal = 0ull;
@@ -56,7 +55,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     };
 
     auto color_dir = core::filesystem::find("color-space");
-    for (auto const& entry : std::filesystem::directory_iterator{color_dir}) {
+    for (auto& entry : std::filesystem::directory_iterator{color_dir}) {
         if (entry.path().extension() != ".color") continue;
         auto stem = entry.path().stem().string();
         auto file = std::ifstream{entry.path()};
@@ -82,7 +81,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     }
 
     auto spectra_dir = core::filesystem::find("spectra");
-    for (auto const& entry : std::filesystem::directory_iterator{spectra_dir}) {
+    for (auto& entry : std::filesystem::directory_iterator{spectra_dir}) {
         auto ext = entry.path().extension();
         auto stem = entry.path().stem().string();
         auto rel = std::format("spectra/{}", entry.path().filename().string());
@@ -103,7 +102,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
 
     scene.load(path, defaults);
     scene.hook(scene.layer<core::Transform>(), [](Scene& s) noexcept {
-        auto const& wt = *s.host<core::Transform>("/hierarchy/camera");
+        auto& wt = *s.host<core::Transform>("/hierarchy/camera");
         auto t = wt.transform;
         auto inv_t = wt.inv_transform;
 
@@ -134,7 +133,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         auto trace = [&](this auto&& self, std::string_view entity) noexcept -> void {
             auto it = children.find(entity);
             if (it == children.end()) return;
-            auto const& parent_t = *s.host<core::Transform>(entity);
+            auto& parent_t = *s.host<core::Transform>(entity);
             for (auto child : it->second) {
                 auto& child_t = *s.host<core::Transform>(child);
                 child_t = core::Transform{parent_t, child_t};
@@ -147,13 +146,23 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         trace("/hierarchy/light");
     });
 
-    {
-        auto recorders = core::thread_list<core::recorder>{[q = &queue] { return core::recorder{q, {}}; }};
-        scene.parse({{"recorder", std::ref(recorders)}});
-        scene.synchronize(*recorders);
-        auto timelines = std::deque<core::timeline>{};
-        for (auto& r : recorders) r.submit({{&timelines.emplace_back(), 1ull}});
-        for (auto& t : timelines) t.wait(1ull);
+    auto workers = std::vector<core::timeline>(core::scheduler::size());
+    for (auto l = 0u; l < scene.layer(); ++l) {
+        auto recorders = core::thread_list<core::recorder>{[&] {
+            return core::recorder{&queue, signal > 0 ? core::timelines{{&timeline, signal}} : core::timelines{}};
+        }};
+        scene.parse(l, {{"recorder", std::ref(recorders)}});
+
+        auto step = u64(l + 1);
+        auto waits = core::timelines{};
+        waits.reserve(workers.size());
+        for (auto i = 0uz; i < workers.size(); ++i) {
+            recorders.items[i].submit({{&workers[i], step}});
+            waits.emplace_back(&workers[i], step);
+        }
+        auto sync = core::recorder{&queue, std::move(waits)};
+        scene.synchronize(l, sync);
+        sync.submit({{&timeline, ++signal}});
     }
 
     auto ctx = Monte_Carlo_Context{
@@ -167,6 +176,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         .camera = scene.device<core::Transform>("/hierarchy/camera/render"),
     };
 
+    auto integrator = scene.host<Integrator>("/integrator");
     auto* film = scene.host<Film>("/film");
     auto spp = film->spp;
     auto size = film->image_size;
@@ -183,7 +193,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     for (auto i = 0u; i < spp; ++i) {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
         ctx.sample_index = i;
-        ctx.integrator.trace(recorder, ctx);
+        integrator.trace(recorder, ctx);
         recorder.submit({{&timeline, ++signal}});
         ++progress;
     }

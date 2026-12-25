@@ -8,6 +8,7 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
     auto* hosts = divs ? divs.buffer.host() : nullptr;
 
     auto enc = core::accelenc{recorder};
+    auto blases = std::vector<core::blas>{};
     auto instances = std::vector<core::tlas::instance>{};
     auto map = std::vector<u32>{};
 
@@ -37,11 +38,13 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
             });
             if (boxes.empty()) continue;
 
-            b.update(core::span{bufv<core::Bounding_Box>{boxes.data()}, boxes.size()});
+            auto bbuf = buf<core::Bounding_Box>{std::span<core::Bounding_Box>{boxes}};
+            b.update(core::span{bufv<core::Bounding_Box>{bbuf}, boxes.size()});
+            recorder.retain(std::move(bbuf));
         }
 
         enc.build(b);
-        blas.push_back(b);
+        blases.push_back(b);
 
         auto& transform = *twinv<core::Transform>{(core::Transform*)div->local_to_render}.host();
         auto interface = div->material && div->material.is<Interface_Material>();
@@ -57,10 +60,13 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
     }
 
     if (!instances.empty()) {
-        tlas.update(core::span{bufv<core::tlas::instance>{instances.data()}, instances.size()});
+        auto ibuf = buf<core::tlas::instance>{std::span<core::tlas::instance>{instances}};
+        tlas.update(core::span{bufv<core::tlas::instance>{ibuf}, instances.size()});
         enc.build(tlas);
+        recorder.retain(std::move(ibuf));
     }
 
+    this->blas = {buf<core::blas>{std::span<core::blas>{blases}}, blases.size()};
     this->instances = std::span<u32>{map};
 }
 

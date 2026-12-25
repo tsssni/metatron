@@ -1,6 +1,7 @@
 #pragma once
 #include <metatron/render/spectra/discrete.hpp>
 #include <metatron/render/spectra/interaction.hpp>
+#include <metatron/core/infra/command.hpp>
 #include <metatron/core/stl/protocol.hpp>
 
 namespace mtt::render {
@@ -25,10 +26,10 @@ struct Color_Space final {
 
     i32 table_res;
     f32 illuminant_Y_integral;
-    buf<f32> scale;
-    buf<f32> table;
+    twin<f32> scale;
+    twin<f32> table;
 
-    Color_Space(Descriptor const& d) noexcept;
+    Color_Space(Descriptor const& d, core::recorder& recorder) noexcept;
 };
 
 }

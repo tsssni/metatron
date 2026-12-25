@@ -13,6 +13,11 @@ auto constexpr inside(fv3 const& p, Bounding_Box const& bbox) noexcept -> bool {
     return all([](f32 x, f32 y, f32 z, auto) { return x >= y && x < z; }, p, bbox.p_min, bbox.p_max);
 }
 
+auto constexpr brcp(fv3 const& d) noexcept -> fv3 {
+    auto constexpr lim = 0x1p-60f;
+    return foreach([](f32 x, auto) noexcept -> f32 { return 1.f / (abs(x) < lim ? (x < 0.f ? -lim : lim) : x); }, d);
+}
+
 auto constexpr hit(Ray const& r, fv3 const& inv_d, Bounding_Box const& bbox) noexcept -> fv2 {
     auto t1 = (bbox.p_min - r.o) * inv_d;
     auto t2 = (bbox.p_max - r.o) * inv_d;
@@ -21,15 +26,22 @@ auto constexpr hit(Ray const& r, fv3 const& inv_d, Bounding_Box const& bbox) noe
     return fv2{t_enter, t_exit};
 }
 
+auto constexpr hit(Ray const& r, Bounding_Box const& bbox) noexcept -> fv2 {
+    return hit(r, brcp(r.d), bbox);
+}
+
 auto constexpr hitvi(Ray const& r, Bounding_Box const& bbox) noexcept -> std::tuple<f32, f32, usize, usize> {
-    auto hit_min = (bbox.p_min - r.o) / r.d;
-    auto hit_max = (bbox.p_max - r.o) / r.d;
+    auto hit_min = fv3{};
+    auto hit_max = fv3{};
     for (auto i = 0uz; i < 3uz; ++i)
         if (abs(r.d[i]) < epsilon<f32>) {
-            hit_min[i] = -inf<f32>;
-            hit_max[i] = +inf<f32>;
-        } else if (hit_min[i] > hit_max[i]) {
-            std::swap(hit_min[i], hit_max[i]);
+            auto in = r.o[i] >= bbox.p_min[i] && r.o[i] <= bbox.p_max[i];
+            hit_min[i] = in ? low<f32> : high<f32>;
+            hit_max[i] = in ? high<f32> : low<f32>;
+        } else {
+            hit_min[i] = (bbox.p_min[i] - r.o[i]) / r.d[i];
+            hit_max[i] = (bbox.p_max[i] - r.o[i]) / r.d[i];
+            if (hit_min[i] > hit_max[i]) std::swap(hit_min[i], hit_max[i]);
         }
 
     auto [t_enter, i_enter] = maxvi(hit_min);
@@ -45,7 +57,7 @@ auto constexpr merge(Bounding_Box const& a, Bounding_Box const& b) noexcept -> B
 }
 
 auto constexpr area(Bounding_Box const& bbox) noexcept -> f32 {
-    if (any([](f32 x, f32 y, usize) { return x >= y; }, bbox.p_min, bbox.p_max)) return 0.f;
+    if (any([](f32 x, f32 y, usize) { return x > y; }, bbox.p_min, bbox.p_max)) return 0.f;
     auto extent = bbox.p_max - bbox.p_min;
     return 2.f * (extent[0] * extent[1] + extent[1] * extent[2] + extent[2] * extent[0]);
 }
@@ -54,7 +66,7 @@ auto constexpr area(Bounding_Box const& bbox) noexcept -> f32 {
 
 namespace mtt {
 
-auto constexpr operator|(core::Transform const& t, core::Bounding_Box const& bbox) -> core::Bounding_Box {
+auto constexpr operator|(core::Transform const& t, core::Bounding_Box const& bbox) noexcept -> core::Bounding_Box {
     auto tbox = core::Bounding_Box{};
     for (auto i = 0; i < 8; ++i) {
         auto p = fv3{};
@@ -69,7 +81,7 @@ auto constexpr operator|(core::Transform const& t, core::Bounding_Box const& bbo
     return tbox;
 }
 
-auto constexpr operator^(core::Transform const& t, core::Bounding_Box const& bbox) -> core::Bounding_Box {
+auto constexpr operator^(core::Transform const& t, core::Bounding_Box const& bbox) noexcept -> core::Bounding_Box {
     auto tbox = core::Bounding_Box{};
     for (auto i = 0; i < 8; ++i) {
         auto p = fv3{};
@@ -77,7 +89,7 @@ auto constexpr operator^(core::Transform const& t, core::Bounding_Box const& bbo
             auto k = (i >> j) & 0x1;
             p[j] = k == 0 ? bbox.p_min[j] : bbox.p_max[j];
         }
-        p = t ^ p;
+        p = t ^ core::expand(p, 1.f);
         tbox.p_min = core::min(tbox.p_min, p);
         tbox.p_max = core::max(tbox.p_max, p);
     }

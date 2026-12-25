@@ -1,4 +1,5 @@
 #include <metatron/core/distribution/piecewise.hpp>
+#include <metatron/core/infra/memory.hpp>
 
 namespace mtt::core {
 

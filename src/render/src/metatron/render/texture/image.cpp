@@ -1,5 +1,7 @@
 #include <metatron/render/texture/image.hpp>
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/core/infra/memory.hpp>
+#include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/math/cmath.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
@@ -106,11 +108,7 @@ Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::record
 
 auto Image_Spectrum_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& spec) const noexcept -> fv4 {
     auto rgba = image_tex(uv, duvdxy);
-    auto rgb_spec = Rgb_Spectrum{{
-        rgba,
-        type,
-        color_space,
-    }};
+    auto rgb_spec = Rgb_Spectrum{rgba, type, color_space};
     return spec & rgb_spec;
 }
 

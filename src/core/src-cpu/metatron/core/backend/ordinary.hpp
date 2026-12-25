@@ -18,6 +18,12 @@ auto inline srgb_lut(u8 x) noexcept -> f32 {
     return lut[x];
 }
 
+auto inline srgb_encode(f32 x) noexcept -> u8 {
+    auto c = clamp(x, 0.f, 1.f);
+    auto s = c <= 0.0031308f ? c * 12.92f : 1.055f * pow(c, 1.f / 2.4f) - 0.055f;
+    return u8(round(clamp(s, 0.f, 1.f) * 255.f));
+}
+
 auto inline unpack_uf(u32 bits, u32 m) noexcept -> f32 {
     auto exp = bits >> m;
     auto man = bits & ((1u << m) - 1u);
@@ -137,10 +143,11 @@ auto store(auto& d, uzv4 xyzw, void const* in) noexcept -> void {
                 auto* p = ptr + c * step;
                 if constexpr (E == encoding::sf && bits == 32) *(f32*)p = v[c];
                 else if constexpr (E == encoding::sf && bits == 16) *(f16*)p = f16(v[c]);
-                else if constexpr (E == encoding::un && bits == 8) *(u8*)p = u8(v[c] * 255.f + 0.5f);
-                else if constexpr (E == encoding::un && bits == 16) *(u16*)p = u16(v[c] * 65535.f + 0.5f);
-                else if constexpr (E == encoding::sn && bits == 8) *(i8*)p = i8(v[c] * 127.f);
-                else if constexpr (E == encoding::sn && bits == 16) *(i16*)p = i16(v[c] * 32767.f);
+                else if constexpr (E == encoding::un && bits == 8) *(u8*)p = u8(clamp(v[c], 0.f, 1.f) * 255.f + 0.5f);
+                else if constexpr (E == encoding::un && bits == 16) *(u16*)p = u16(clamp(v[c], 0.f, 1.f) * 65535.f + 0.5f);
+                else if constexpr (E == encoding::sn && bits == 8) *(i8*)p = i8(round(clamp(v[c], -1.f, 1.f) * 127.f));
+                else if constexpr (E == encoding::sn && bits == 16) *(i16*)p = i16(round(clamp(v[c], -1.f, 1.f) * 32767.f));
+                else if constexpr (E == encoding::srgb && bits == 8) *(u8*)p = c < 3 ? srgb_encode(v[c]) : u8(clamp(v[c], 0.f, 1.f) * 255.f + 0.5f);
             }
         } else if constexpr (std::same_as<R, iv4>) {
             auto v = *(iv4 const*)in;

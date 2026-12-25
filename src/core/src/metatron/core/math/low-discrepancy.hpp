@@ -18,7 +18,7 @@ auto constexpr radical_inverse(u32 x, i32 b) noexcept -> f32 {
         x = next;
     }
 
-    return min(reversed / f32(inv_b), 1.f - epsilon<f32>);
+    return saturate<true>(reversed / f32(inv_b));
 }
 
 auto constexpr inverse_radical(u32 reversed, i32 b, i32 n) noexcept -> u32 {
@@ -45,7 +45,7 @@ auto constexpr owen_scrambled_radical_inverse(u32 x, i32 b, u32 hash) noexcept -
         x = next;
     }
 
-    return min(reversed / f32(inv_b), 1.f - epsilon<f32>);
+    return saturate<true>(reversed / f32(inv_b));
 }
 
 auto constexpr fast_binary_owen_scramble(u32 x, u32 hash) noexcept -> u32 {

@@ -26,7 +26,7 @@ auto filesystem::push(path const& path) noexcept -> void {
 }
 
 auto filesystem::find(path const& path) noexcept -> core::path {
-    for (auto const& base : instance().data | std::views::reverse) {
+    for (auto& base : instance().data | std::views::reverse) {
         auto full = base / path;
         if (std::filesystem::exists(full)) return full;
     }

@@ -13,7 +13,7 @@ auto Thin_Lens::sample(fv2 const& o, fv2 const& u) const noexcept -> Lens_Intera
     auto center = fv3{0.f};
     auto focused = core::expand(-o, focal_distance) * focus_distance / focal_distance;
 
-    auto radius = focal_distance / aperture / 2.f;
+    auto radius = focal_length / aperture / 2.f;
     auto distr = core::Unifrom_Disk_Distribution{};
     auto lens_p = fv3{distr.sample(u) * radius, 0};
     auto direction = core::normalize(focused - lens_p);

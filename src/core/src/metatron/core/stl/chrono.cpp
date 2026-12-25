@@ -7,7 +7,8 @@ progress::progress(usize total) noexcept
 : total(total) {}
 
 auto progress::operator+(usize size) noexcept -> void {
-    auto count = atomic_count.fetch_add(size) + 1;
+    if (total == 0) return;
+    auto count = atomic_count.fetch_add(size) + size;
     auto percent = usize(100.f * count / total);
 
     auto last = atomic_percent.load();

@@ -17,7 +17,7 @@ struct memonc final {
     auto copy(tiled auto const& src, contiguous auto dst, u32 mip = 0) noexcept -> void;
     auto copy(tiled auto const& src, tiled auto const& dst, u32 mip = 0) noexcept -> void;
 
-    auto generate_mipmap(tiled auto const& img) noexcept -> void;
+    auto generate_mipmap(filterable auto const& img) noexcept -> void;
     auto synchronize(dual auto target) noexcept -> void;
 };
 

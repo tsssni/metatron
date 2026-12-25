@@ -175,6 +175,11 @@ concept tiled = requires(I const* p) {
     []<typename R, usize dims, usize usage, bool unique>(image<R, dims, usage, unique> const*) {}(p);
 };
 
+template<typename I>
+concept filterable = requires(I const* p) {
+    []<usize dims, usize usage, bool unique>(image<fv4, dims, usage, unique> const*) {}(p);
+};
+
 }
 
 namespace mtt {

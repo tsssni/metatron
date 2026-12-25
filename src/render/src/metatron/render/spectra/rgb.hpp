@@ -17,6 +17,7 @@ struct Rgb_Spectrum final {
     Discrete_Spectrum* illuminant;
 
     Rgb_Spectrum(Descriptor const& d) noexcept;
+    Rgb_Spectrum(fv3 const& rgb, Color_Space::Spectrum_Type type, Color_Space const* cs) noexcept;
     auto operator()(f32 lambda) const noexcept -> f32;
 };
 

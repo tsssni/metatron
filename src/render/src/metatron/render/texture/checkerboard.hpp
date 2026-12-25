@@ -4,20 +4,9 @@
 namespace mtt::render {
 
 struct Checkerboard_Texture final {
-    struct Descriptor final {
-        Spectrum x{};
-        Spectrum y{};
-        Spectrum CIE_Y{};
-        uv2 uv_scale{1};
-    };
-
-    Spectrum x;
-    Spectrum y;
-    uv2 uv_scale;
-    f32 w_x;
-    f32 w_y;
-
-    Checkerboard_Texture(Descriptor const& d) noexcept;
+    Spectrum x{};
+    Spectrum y{};
+    uv2 uv_scale{1};
 
     auto operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& lambda) const noexcept -> fv4;
     auto sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2;

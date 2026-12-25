@@ -12,6 +12,7 @@ enum struct Bsdf_Flags {
     specular = 1 << 0,
     interface = 1 << 1,
     degraded = 1 << 2,
+    transmissive = 1 << 3,
 };
 
 struct Bsdf_Interaction final {
@@ -37,9 +38,10 @@ struct Material_Interaction final {
     Bsdf bsdf;
     fv4 emission;
     fv3 normal = {0.f};
+    Bsdf_Flags flags{};
 };
 
 auto emit(Spectrum_Texture emission, core::Ray_Context const& ctx, fv2 const& uv) noexcept -> fv4;
-auto perturb(Vector_Texture bump, Vector_Texture normal, Shape_Interaction const& intr, fv4 const& duvdxy) noexcept -> fv3;
+auto perturb(Vector_Texture bump, Vector_Texture normal, core::Ray_Context const& ctx, Shape_Interaction const& intr, fv4 const& duvdxy) noexcept -> fv3;
 
 }

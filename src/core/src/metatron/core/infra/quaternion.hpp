@@ -7,9 +7,9 @@ namespace mtt::core {
 
 template<floating_point T>
 struct quaternion final {
-    quaternion() = default;
-    quaternion(T x, T y, T z, T w);
-    explicit quaternion(vector<T, 4> const& v);
+    constexpr quaternion() noexcept = default;
+    constexpr quaternion(T x, T y, T z, T w) noexcept;
+    explicit constexpr quaternion(vector<T, 4> const& v) noexcept;
 
     auto constexpr static from_axis_angle(vector<T, 3> const& axis, T const& angle) noexcept -> quaternion<T>;
     auto constexpr static from_rotation_between(vector<T, 3> const& from, vector<T, 3> const& to) noexcept -> quaternion<T>;
@@ -21,10 +21,10 @@ struct quaternion final {
     auto constexpr operator*(T const& scalar) const noexcept -> quaternion<T>;
     auto constexpr operator+(quaternion const& rhs) const noexcept -> quaternion<T>;
     auto constexpr operator-() const noexcept -> quaternion<T>;
-    auto constexpr operator<=>(quaternion<T> const&) const = default;
+    auto constexpr operator==(quaternion<T> const&) const noexcept -> bool = default;
 
-    explicit constexpr operator vector<T, 4>() const;
-    explicit constexpr operator matrix<T, 4, 4>() const;
+    explicit constexpr operator vector<T, 4>() const noexcept;
+    explicit constexpr operator matrix<T, 4, 4>() const noexcept;
 
 private:
     vector<T, 4> data;
@@ -32,10 +32,10 @@ private:
 };
 
 template<floating_point T>
-quaternion<T>::quaternion(T x, T y, T z, T w)
+constexpr quaternion<T>::quaternion(T x, T y, T z, T w) noexcept
 : data{x, y, z, w} {}
 template<floating_point T>
-quaternion<T>::quaternion(vector<T, 4> const& v)
+constexpr quaternion<T>::quaternion(vector<T, 4> const& v) noexcept
 : data{v} {}
 
 template<floating_point T>
@@ -54,8 +54,8 @@ auto constexpr quaternion<T>::from_axis_angle(vector<T, 3> const& axis, T const&
 template<floating_point T>
 auto constexpr quaternion<T>::from_rotation_between(vector<T, 3> const& from, vector<T, 3> const& to) noexcept -> quaternion<T> {
     auto axis = cross(from, to);
-    if (length(axis) < epsilon<f32>) {
-        auto perp = abs(dot(from, vector<T, 3>{0, 1, 0})) >= 1 - 1e-6f ? vector<T, 3>{1, 0, 0} : vector<T, 3>{0, 1, 0};
+    if (length(axis) < epsilon<T>) {
+        auto perp = abs(dot(from, vector<T, 3>{0, 1, 0})) >= 1 - epsilon<T> ? vector<T, 3>{1, 0, 0} : vector<T, 3>{0, 1, 0};
         axis = cross(from, perp);
     }
     auto rad = angle(from, to);
@@ -89,9 +89,9 @@ template<floating_point T>
 auto constexpr quaternion<T>::operator-() const noexcept -> quaternion<T> { return quaternion{-data}; }
 
 template<floating_point T>
-constexpr quaternion<T>::operator vector<T, 4>() const { return data; }
+constexpr quaternion<T>::operator vector<T, 4>() const noexcept { return data; }
 template<floating_point T>
-constexpr quaternion<T>::operator matrix<T, 4, 4>() const {
+constexpr quaternion<T>::operator matrix<T, 4, 4>() const noexcept {
     auto [x, y, z, w] = data;
     return matrix<T, 4, 4>{
         {T(1.0) - T(2.0) * (y * y + z * z), T(2.0) * (x * y - z * w), T(2.0) * (x * z + y * w), T(0.0)},

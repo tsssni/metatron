@@ -1,5 +1,5 @@
 #pragma once
-#include <metatron/core/infra/prelude.hpp>
+#include <metatron/core/infra/vector.hpp>
 #include <metatron/core/math/bounding-box.hpp>
 #include <metatron/core/math/cone.hpp>
 #include <metatron/core/math/ray.hpp>
@@ -23,6 +23,15 @@ struct Shape_Interaction final {
     fv3 dpdv;
     fv3 dndu;
     fv3 dndv;
+
+    auto constexpr operator~() noexcept -> void {
+        n *= -1;
+        gn *= -1;
+        dndu *= -1;
+        dndv *= -1;
+        tn *= -1;
+        bn *= -1;
+    }
 };
 
 }

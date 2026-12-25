@@ -78,12 +78,12 @@ buffer<T, h, alignment, unique>::buffer(T* p) noexcept requires(!unique)
 
 template<typename T, heap h, usize alignment, bool unique>
 auto buffer<T, h, alignment, unique>::operator+(i64 offset) const noexcept -> buffer<T, h, alignment, false> {
-    return buffer<T, h, alignment, false>{(T*)(i64(ptr) + offset * i64(sizeof(T)))};
+    return buffer<T, h, alignment, false>{(T*)(uptr(ptr) + uptr(offset) * sizeof(T))};
 }
 
 template<typename T, heap h, usize alignment, bool unique>
 auto buffer<T, h, alignment, unique>::operator-(i64 offset) const noexcept -> buffer<T, h, alignment, false> {
-    return *this + (-offset);
+    return buffer<T, h, alignment, false>{(T*)(uptr(ptr) - uptr(offset) * sizeof(T))};
 }
 
 template<typename T, heap h, usize alignment, bool unique>
@@ -98,8 +98,8 @@ struct span final {
 
     auto operator[](usize idx) const noexcept -> decltype(auto) { return buffer[idx]; }
     auto operator[](usize idx) noexcept -> decltype(auto) { return buffer[idx]; }
-    auto operator+(i64 offset) const noexcept { return span<decltype(buffer + offset)>{buffer + offset, usize(i64(size) - offset)}; }
-    auto operator-(i64 offset) const noexcept { return *this + (-offset); }
+    auto operator+(i64 offset) const noexcept { return span<decltype(buffer + offset)>{buffer + offset, size - usize(offset)}; }
+    auto operator-(i64 offset) const noexcept { return span<decltype(buffer - offset)>{buffer - offset, size + usize(offset)}; }
 
     explicit operator u64() const noexcept { return u64(buffer); }
     explicit operator bool() const noexcept { return bool(buffer) && size > 0; }

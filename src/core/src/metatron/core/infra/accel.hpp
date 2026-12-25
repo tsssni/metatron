@@ -38,7 +38,7 @@ struct tlas final {
     struct hit final {
         u32 instance = maxv<u32>;
         u32 primitive = maxv<u32>;
-        fv4 pos = fv4{inf<f32>};
+        fv4 pos = fv4{high<f32>};
         explicit operator bool() const noexcept;
     };
 

@@ -46,17 +46,15 @@ auto build(
         prims[i] = {.bbox = boxes[i], .idx = i, .mask = masks.empty() ? u8(0xffu) : masks[i]};
 
     auto render_bbox = Bounding_Box{};
-    for (auto& p : prims)
-        render_bbox = merge(render_bbox, p.bbox);
+    for (auto& p : prims) render_bbox = merge(render_bbox, p.bbox);
+    if (any([](f32 a, f32 b, usize) { return a > b; }, render_bbox.p_min, render_bbox.p_max)) return {};
+    auto extent = max(render_bbox.p_max - render_bbox.p_min, fv3{epsilon<f32>});
     for (auto& p : prims) {
-        auto extent = max(render_bbox.p_max - render_bbox.p_min, fv3{epsilon<f32>});
         auto pos = lerp(p.bbox.p_min, p.bbox.p_max, 0.5f) - render_bbox.p_min;
-        auto voxel = uv3{min(pos / extent * 1024.f, fv3{1023.f})};
+        auto voxel = uv3{clamp(pos / extent * 1024.f, fv3{0.f}, fv3{1023.f})};
         p.morton_code = morton_encode(voxel);
     }
-    std::ranges::sort(prims, [](auto& a, auto& b) {
-        return a.morton_code < b.morton_code;
-    });
+    std::ranges::sort(prims, [](auto& a, auto& b) { return a.morton_code < b.morton_code; });
 
     auto intervals = std::vector<uv2>{};
     for (auto start = 0u, end = 0u; end <= prims.size(); ++end) {
@@ -72,7 +70,7 @@ auto build(
     auto morton_split = [&](this auto self, uv2 interval, i32 bit) -> std::unique_ptr<node_t> {
         auto [start, end] = interval;
         auto n = end - start;
-        if (bit < 0 || n <= num_guide_leaf_prims) {
+        if (n <= num_guide_leaf_prims) {
             auto node = std::make_unique<node_t>();
             node->div_idx = start;
             node->num_prims = n;
@@ -83,24 +81,30 @@ auto build(
                 node->mask |= prims[i].mask;
             }
             return node;
-        } else {
-            auto mask = 1u << bit;
-            auto start_split_bit = prims[start].morton_code & mask;
-            auto split = start + 1;
-            for (; split < end; ++split) {
-                auto split_bit = prims[split].morton_code & mask;
-                if (split_bit != start_split_bit) break;
-            }
-            if (split == end) return self(interval, bit - 1);
-
-            auto node = std::make_unique<node_t>();
-            node->left = self({start, split}, bit - 1);
-            node->right = self({split, end}, bit - 1);
-            node->bbox = merge(node->left->bbox, node->right->bbox);
-            node->split_axis = bit % 3;
-            node->mask = u8(node->left->mask | node->right->mask);
-            return node;
         }
+
+        auto split = 0u;
+        if (bit >= 0) {
+            auto mask = 1u << bit;
+            auto first = prims[start].morton_code & mask;
+            if (first == (prims[end - 1].morton_code & mask))
+                return self(interval, bit - 1);
+            auto it = std::ranges::partition_point(
+                prims.begin() + isize(start),
+                prims.begin() + isize(end),
+                [mask, first](auto const& p) { return (p.morton_code & mask) == first; }
+            );
+            split = u32(it - prims.begin());
+        } else split = start + n / 2;
+
+        auto next_bit = bit >= 0 ? bit - 1 : -1;
+        auto node = std::make_unique<node_t>();
+        node->left = self({start, split}, next_bit);
+        node->right = self({split, end}, next_bit);
+        node->bbox = merge(node->left->bbox, node->right->bbox);
+        node->split_axis = bit >= 0 ? u32(bit % 3) : maxi(abs(node->bbox.p_max - node->bbox.p_min));
+        node->mask = u8(node->left->mask | node->right->mask);
+        return node;
     };
     auto lbvh_nodes = std::vector<std::unique_ptr<node_t>>(intervals.size());
     scheduler::sync_parallel(
@@ -127,15 +131,29 @@ auto build(
         }
         root->split_axis = maxi(abs(cbox.p_max - cbox.p_min));
 
+        auto partition = [&](auto split) {
+            auto move_range = [](auto begin, auto end) {
+                return std::ranges::subrange(begin, end)
+                    | std::views::transform([](auto& n) { return std::move(n); })
+                    | std::ranges::to<std::vector<std::unique_ptr<node_t>>>();
+            };
+            root->left = self(move_range(nodes.begin(), split));
+            root->right = self(move_range(split, nodes.end()));
+            root->mask = u8(root->left->mask | root->right->mask);
+            return std::move(root);
+        };
+
+        auto root_area = area(root->bbox);
+        auto extent = cbox.p_max[root->split_axis] - cbox.p_min[root->split_axis];
+        auto mid = nodes.begin() + isize(nodes.size() / 2);
+        if (root_area <= epsilon<f32> || extent <= epsilon<f32>) return partition(mid);
+
         auto constexpr num_buckets = 12;
         auto buckets = std::vector<std::tuple<Bounding_Box, i32>>(num_buckets);
         for (auto& node : nodes) {
             auto c = lerp(node->bbox.p_min, node->bbox.p_max, 0.5f);
-            auto d = guarded_div(
-                c[root->split_axis] - cbox.p_min[root->split_axis],
-                cbox.p_max[root->split_axis] - cbox.p_min[root->split_axis]
-            );
-            auto b = min(num_buckets - 1, i32(num_buckets * d));
+            auto d = (c[root->split_axis] - cbox.p_min[root->split_axis]) / extent;
+            auto b = clamp(i32(num_buckets * d), 0, num_buckets - 1);
             auto& [bbox, count] = buckets[b];
             bbox = merge(bbox, node->bbox);
             ++count;
@@ -156,37 +174,20 @@ auto build(
                 c[1] += count;
             }
             auto s = foreach([](auto& bbox, auto) { return area(bbox); }, b);
-            sah[i] = 0.125f + sum(mul(s, c)) / area(root->bbox);
+            sah[i] = 0.125f + sum(mul(s, c)) / root_area;
         }
 
         auto split_idx = std::ranges::distance(sah.begin(), std::ranges::min_element(sah)) + 1;
-        auto splitted_iter = std::ranges::partition(nodes, [&](auto& node) {
+        auto splitted = std::ranges::partition(nodes, [&](auto& node) {
             auto c = lerp(node->bbox.p_min, node->bbox.p_max, 0.5f);
-            auto d = guarded_div(
-                c[root->split_axis] - cbox.p_min[root->split_axis],
-                cbox.p_max[root->split_axis] - cbox.p_min[root->split_axis]
-            );
-            auto b = min(num_buckets - 1, i32(num_buckets * d));
+            auto d = (c[root->split_axis] - cbox.p_min[root->split_axis]) / extent;
+            auto b = clamp(i32(num_buckets * d), 0, num_buckets - 1);
             return b < split_idx;
         });
+        auto split = splitted.begin();
 
-        if (false
-            || std::ranges::begin(splitted_iter) == std::ranges::begin(nodes)
-            || std::ranges::begin(splitted_iter) == std::ranges::end(nodes)) {
-            splitted_iter = std::ranges::subrange(std::ranges::begin(nodes) + 1, std::ranges::end(nodes));
-        }
-
-        auto range_split = [](auto&& begin, auto&& end) {
-            return std::ranges::subrange(begin, end)
-                | std::views::transform([](auto& n) { return std::move(n); })
-                | std::ranges::to<std::vector<std::unique_ptr<node_t>>>();
-        };
-        auto left = range_split(std::ranges::begin(nodes), std::ranges::begin(splitted_iter));
-        auto right = range_split(std::ranges::begin(splitted_iter), std::ranges::end(nodes));
-        root->left = self(std::move(left));
-        root->right = self(std::move(right));
-        root->mask = u8(root->left->mask | root->right->mask);
-        return root;
+        if (split == nodes.begin() || split == nodes.end()) split = mid;
+        return partition(split);
     };
     auto root = area_split(std::move(lbvh_nodes));
 
@@ -272,12 +273,12 @@ auto blas::data::operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4 {
 
     if (false
         || abs(det) < epsilon<f32>
-        || signbit(e[0]) != signbit(e[1])
-        || signbit(e[1]) != signbit(e[2])) return fv4{inf<f32>};
+        || ((e[0] < 0.f || e[1] < 0.f || e[2] < 0.f) && (e[0] > 0.f || e[1] > 0.f || e[2] > 0.f)))
+        return fv4{high<f32>};
 
     auto bary = e / det;
     auto t = blerp(v, bary)[2];
-    if (!(t >= epsilon<f32>)) return fv4{inf<f32>};
+    if (!(t >= epsilon<f32>)) return fv4{high<f32>};
 
     auto ng = cross(vertices[i1] - vertices[i0], vertices[i2] - vertices[i0]);
     auto face = dot(ng, r.d) < 0.f ? 1.f : -1.f;
@@ -285,52 +286,29 @@ auto blas::data::operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4 {
 }
 
 auto blas::destroy() noexcept -> void {
-    if (idx == maxv<u32>) return;
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx < context::instance().impl->blas_pool.size())
-        context::instance().impl->blas_pool[idx].reset();
-    idx = maxv<u32>;
+    context::instance().impl->blas_pool.destroy(idx);
 }
 
 auto blas::update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices) noexcept -> void {
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx == maxv<u32>) {
-        idx = u32(context::instance().impl->blas_pool.size());
-        context::instance().impl->blas_pool.emplace_back(std::make_unique<blas::data>());
-    }
-    auto* data = context::instance().impl->blas_pool[idx].get();
+    auto* data = context::instance().impl->blas_pool.ensure(idx);
     data->vertices.assign(vertices.buffer.ptr, vertices.buffer.ptr + vertices.size);
     data->indices.assign(indices.buffer.ptr, indices.buffer.ptr + indices.size);
     data->boxes.clear();
 }
 
 auto blas::update(span<bufv<Bounding_Box>> boxes) noexcept -> void {
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx == maxv<u32>) {
-        idx = u32(context::instance().impl->blas_pool.size());
-        context::instance().impl->blas_pool.emplace_back(std::make_unique<blas::data>());
-    }
-    auto* data = context::instance().impl->blas_pool[idx].get();
+    auto* data = context::instance().impl->blas_pool.ensure(idx);
     data->vertices.clear();
     data->indices.clear();
     data->boxes.assign(boxes.buffer.ptr, boxes.buffer.ptr + boxes.size);
 }
 
 auto tlas::destroy() noexcept -> void {
-    if (idx == maxv<u32>) return;
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx < context::instance().impl->tlas_pool.size())
-        context::instance().impl->tlas_pool[idx].reset();
-    idx = maxv<u32>;
+    context::instance().impl->tlas_pool.destroy(idx);
 }
 
 auto tlas::update(span<bufv<instance>> instances) noexcept -> void {
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx == maxv<u32>) {
-        idx = u32(context::instance().impl->tlas_pool.size());
-        context::instance().impl->tlas_pool.emplace_back(std::make_unique<tlas::data>());
-    }
-    auto* data = context::instance().impl->tlas_pool[idx].get();
+    auto* data = context::instance().impl->tlas_pool.ensure(idx);
     data->instances.assign(instances.buffer.ptr, instances.buffer.ptr + instances.size);
     data->inv_transforms.resize(data->instances.size());
     for (auto i = 0uz; i < data->instances.size(); ++i)
@@ -338,14 +316,13 @@ auto tlas::update(span<bufv<instance>> instances) noexcept -> void {
 }
 
 auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) const noexcept -> hit {
-    if (idx == maxv<u32>) return {};
-    auto* td = context::instance().impl->tlas_pool[idx].get();
+    auto* td = context::instance().impl->tlas_pool[idx];
     if (!td || td->nodes.empty() || (td->nodes[0].mask & mask) == 0) return {};
 
     auto best = hit{};
     best.pos[3] = range[1];
 
-    auto inv_d = 1.f / r.d;
+    auto inv_d = brcp(r.d);
     auto stack = std::array<u32, 64>{};
     auto top = 0uz;
     stack[top++] = 0u;
@@ -373,7 +350,7 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
             auto& inst = td->instances[inst_idx];
             if ((inst.mask & mask) == 0 || inst.geometry.idx == maxv<u32>) continue;
 
-            auto* bd = context::instance().impl->blas_pool[inst.geometry.idx].get();
+            auto* bd = context::instance().impl->blas_pool[inst.geometry.idx];
             if (!bd || bd->nodes.empty()) continue;
 
             auto& inv_m = td->inv_transforms[inst_idx];
@@ -382,7 +359,7 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
             auto lo = fv3{lo4[0], lo4[1], lo4[2]};
             auto ld = fv3{ld4[0], ld4[1], ld4[2]};
             auto lray = Ray{lo, ld};
-            auto linv_d = 1.f / ld;
+            auto linv_d = brcp(ld);
 
             auto bstack = std::array<u32, 64>{};
             auto btop = 0uz;
@@ -457,7 +434,7 @@ auto tlas::data::build() noexcept -> void {
     for (auto i = 0uz; i < instances.size(); ++i) {
         auto& inst = instances[i];
         if (inst.geometry.idx == maxv<u32>) continue;
-        auto* bd = context::instance().impl->blas_pool[inst.geometry.idx].get();
+        auto* bd = context::instance().impl->blas_pool[inst.geometry.idx];
         if (!bd || bd->nodes.empty()) continue;
         boxes[i] = align(inst.transform, bd->nodes[0].bbox);
         masks[i] = inst.mask;
@@ -469,16 +446,14 @@ auto tlas::data::build() noexcept -> void {
 
 auto accelenc::build(blas target) noexcept -> void {
     impl->r->impl->commands.emplace_back([target]() noexcept {
-        if (target.idx == maxv<u32>) return;
-        auto* bd = context::instance().impl->blas_pool[target.idx].get();
+        auto* bd = context::instance().impl->blas_pool[target.idx];
         if (bd) bd->build();
     });
 }
 
 auto accelenc::build(tlas target) noexcept -> void {
     impl->r->impl->commands.emplace_back([target]() noexcept {
-        if (target.idx == maxv<u32>) return;
-        auto* td = context::instance().impl->tlas_pool[target.idx].get();
+        auto* td = context::instance().impl->tlas_pool[target.idx];
         if (td) td->build();
     });
 }

@@ -20,15 +20,16 @@ Z_Sobol_Sampler::Z_Sobol_Sampler() noexcept {
 }
 
 auto Z_Sobol_Sampler::start(Sampler_Context& ctx) const noexcept -> void {
-    auto log2_spp = u32(core::log2i(ctx.spp));
+    auto log2_spp = u32(core::log2i(std::bit_ceil(core::max(1u, ctx.spp))));
     auto res = std::bit_ceil(u32(core::max(ctx.size)));
     auto log4_spp = (log2_spp + 1) / 2;
     auto base4_digits = core::log2i(res) + log4_spp;
-    auto morton_idx = (core::morton_encode(ctx.pixel) << log2_spp) | ctx.idx;
+    auto morton_idx = (u64(core::morton_encode(ctx.pixel)) << log2_spp) | u64(ctx.idx);
 
     ctx.data[0] = log2_spp;
     ctx.data[1] = base4_digits;
-    ctx.data[2] = morton_idx;
+    ctx.data[2] = u32(morton_idx);
+    ctx.data[3] = u32(morton_idx >> 32);
 }
 
 auto Z_Sobol_Sampler::generate_1d(Sampler_Context& ctx) const noexcept -> f32 {
@@ -87,23 +88,23 @@ auto Z_Sobol_Sampler::permute_idx(Sampler_Context const& ctx) const noexcept -> 
 
     auto log2_spp = ctx.data[0];
     auto base4_digits = ctx.data[1];
-    auto morton_idx = ctx.data[2];
+    auto morton_idx = u64(ctx.data[2]) | (u64(ctx.data[3]) << 32);
 
     // apply random permutations to full base-4 digits
     auto idx = 0ull;
     auto last_digit = i32(log2_spp & 1);
     for (auto i = i32(base4_digits) - 1; i >= last_digit; --i) {
         auto shift = 2 * i - last_digit;
-        auto digit = (morton_idx >> shift) & 3;
+        auto digit = (morton_idx >> shift) & 3ull;
         auto higher_digits = morton_idx >> (shift + 2);
-        auto p = core::mix_bits(higher_digits ^ (0x55555555u * ctx.dim)) >> 24;
+        auto p = core::mix_bits(higher_digits ^ (0x5555555555555555ull * u64(ctx.dim))) >> 56;
         idx |= u64(permutations[p][digit]) << shift;
     }
 
     // handle power-of-2 (but not 4) spp
     if (last_digit == 1) {
-        auto digit = morton_idx & 1;
-        idx |= digit ^ (core::mix_bits((morton_idx >> 1) ^ (0x55555555u * ctx.dim)) & 1);
+        auto digit = morton_idx & 1ull;
+        idx |= digit ^ (core::mix_bits((morton_idx >> 1) ^ (0x5555555555555555ull * u64(ctx.dim))) & 1ull);
     }
     return idx;
 }
@@ -117,7 +118,7 @@ auto Z_Sobol_Sampler::sobol(u64 idx, i32 dim, u32 hash) const noexcept -> f32 {
     }
 
     x = core::fast_binary_owen_scramble(x, hash);
-    return core::min(x * 0x1p-32f, 1.f - core::epsilon<f32>);
+    return core::saturate<true>(x * 0x1p-32f);
 }
 
 }
