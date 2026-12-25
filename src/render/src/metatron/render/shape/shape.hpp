@@ -1,6 +1,8 @@
 #pragma once
 #include <metatron/render/shape/mesh.hpp>
 #include <metatron/render/shape/sphere.hpp>
+#include <metatron/core/infra/accel.hpp>
+#include <metatron/core/stl/protocol.hpp>
 
 namespace mtt::render {
 

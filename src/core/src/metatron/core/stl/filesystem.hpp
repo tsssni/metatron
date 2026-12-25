@@ -43,7 +43,6 @@ template<typename T>
 auto filesystem::store(
     path const& path, T buffer, std::ios::openmode mode
 ) noexcept -> void requires(false || std::convertible_to<T, std::span<byte const>> || std::convertible_to<T, std::string_view>) {
-    std::filesystem::create_directory(path.parent_path());
     auto stream = std::ofstream{path, mode};
     stream.write((char const*)buffer.data(), buffer.size());
 }

@@ -1,6 +1,6 @@
 #pragma once
 #include <metatron/render/spectra/interaction.hpp>
-#include <metatron/core/infra/prelude.hpp>
+#include <metatron/core/infra/buffer.hpp>
 #include <string>
 
 namespace mtt::render {

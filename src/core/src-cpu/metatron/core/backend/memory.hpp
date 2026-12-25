@@ -10,11 +10,12 @@ struct memonc::contents final {
 
 auto memonc::copy(contiguous auto src, contiguous auto dst) noexcept -> void {
     using T = std::remove_pointer_t<decltype(src.buffer.ptr)>;
+    using U = std::remove_pointer_t<decltype(dst.buffer.ptr)>;
     auto* s = (void const*)src.buffer.ptr;
     auto* d = (void*)dst.buffer.ptr;
-    auto bytes = min(src.size, dst.size) * sizeof(T);
+    auto bytes = min(src.size * sizeof(T), dst.size * sizeof(U));
     impl->r->impl->commands.emplace_back([s, d, bytes]() noexcept {
-        std::memcpy(d, s, bytes);
+        if (bytes > 0) std::memcpy(d, s, bytes);
     });
 }
 
@@ -35,7 +36,7 @@ auto memonc::copy(tiled auto const& src, contiguous auto dst, u32 mip) noexcept 
     impl->r->impl->commands.emplace_back([idx, out, cap, mip]() noexcept {
         auto* d = img::at(idx);
         auto bytes = min(cap, d->mips[mip].size());
-        std::memcpy(out, (void const*)d->mips[mip].data(), bytes);
+        if (bytes > 0) std::memcpy(out, (void const*)d->mips[mip].data(), bytes);
     });
 }
 
@@ -46,14 +47,15 @@ auto memonc::copy(tiled auto const& src, tiled auto const& dst, u32 mip) noexcep
         auto* s = img::at(sidx);
         auto* d = img::at(didx);
         auto bytes = min(s->mips[mip].size(), d->mips[mip].size());
-        std::memcpy((void*)d->mips[mip].data(), (void const*)s->mips[mip].data(), bytes);
+        if (bytes > 0) std::memcpy((void*)d->mips[mip].data(), (void const*)s->mips[mip].data(), bytes);
     });
 }
 
-auto memonc::generate_mipmap(tiled auto const& img) noexcept -> void {
+auto memonc::generate_mipmap(filterable auto const& img) noexcept -> void {
     auto idx = img.idx;
     impl->r->impl->commands.emplace_back([idx]() noexcept {
         auto* d = img::at(idx);
+        if (!d || !d->store) return;
         for (auto m = 1uz; m < d->mips.size(); ++m) {
             auto pw = max(1uz, d->extent[0] >> (m - 1));
             auto ph = max(1uz, d->extent[1] >> (m - 1));

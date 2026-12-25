@@ -10,7 +10,7 @@
 namespace mtt::core {
 
 template<std::ranges::random_access_range R, typename Key, typename Deps>
-auto topological_sort(R const& nodes, Key key, Deps deps) -> std::vector<std::vector<usize>> {
+auto topological_sort(R const& nodes, Key key, Deps deps) noexcept -> std::vector<std::vector<usize>> {
     auto n = std::ranges::size(nodes);
     using K = std::remove_cvref_t<std::invoke_result_t<Key, std::ranges::range_reference_t<R const>>>;
 
@@ -25,12 +25,12 @@ auto topological_sort(R const& nodes, Key key, Deps deps) -> std::vector<std::ve
     for (auto i = 0uz; i < n; ++i) {
         auto self = std::invoke(key, nodes[i]);
         seen.clear();
-        for (auto const& d : std::invoke(deps, nodes[i])) {
+        for (auto&& d : std::invoke(deps, nodes[i])) {
             if (d == self) continue;
             auto it = owners.find(d);
             if (it == owners.end()) continue;
-            for (auto u : it->second) {
-                if (seen.insert(u).second) {
+            for (auto& [_, list] = *it; auto u : list) {
+                if (auto [_, ok] = seen.insert(u); ok) {
                     adj[u].push_back(i);
                     ++indeg[i];
                 }
@@ -61,7 +61,7 @@ auto topological_sort(R const& nodes, Key key, Deps deps) -> std::vector<std::ve
 }
 
 template<typename Deps>
-auto topological_sort(usize count, Deps deps) -> std::vector<std::vector<usize>> {
+auto topological_sort(usize count, Deps deps) noexcept -> std::vector<std::vector<usize>> {
     return topological_sort(std::views::iota(0uz, count), std::identity{}, std::move(deps));
 }
 

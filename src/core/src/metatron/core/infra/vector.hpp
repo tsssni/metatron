@@ -39,18 +39,8 @@ auto constexpr constant(vector<T, size> const& x) noexcept -> bool {
 }
 
 template<floating_point T, usize size>
-auto constexpr isnan(vector<T, size> const& x) noexcept -> bool {
-    return any([](T x, auto) { return isnan(x); }, x);
-}
-
-template<floating_point T, usize size>
-auto constexpr isinf(vector<T, size> const& x) noexcept -> bool {
-    return any([](T x, auto) { return isinf(x); }, x);
-}
-
-template<floating_point T, usize size>
-auto constexpr isfinite(vector<T, size> const& x) noexcept -> bool {
-    return all([](T x, auto) { return isfinite(x); }, x);
+auto constexpr isvalid(vector<T, size> const& x) noexcept -> bool {
+    return all([](T x, auto) { return isvalid(x); }, x);
 }
 
 template<typename T, usize size>
@@ -72,7 +62,12 @@ auto constexpr cross(vector<T, 3> const& x, vector<T, 3> const& y) noexcept -> v
 
 template<typename T, typename U, typename V = decltype(T{} * U{}), usize size>
 auto constexpr mul(vector<T, size> const& x, vector<U, size> const& y) noexcept -> vector<V, size> {
-    return foreach([&](T const& v1, U const& v2, usize) noexcept -> V { return v1 * v2; }, x, y);
+    return foreach([](T const& v1, U const& v2, usize) noexcept -> V { return v1 * v2; }, x, y);
+}
+
+template<floating_point T, usize size>
+auto constexpr guarded_div(vector<T, size> const& x, vector<T, size> const& y) noexcept -> vector<T, size> {
+    return foreach([](T const& a, T const& b, usize) noexcept -> T { return guarded_div(a, b); }, x, y);
 }
 
 template<floating_point T, usize size>
@@ -81,13 +76,16 @@ auto constexpr length(vector<T, size> const& x) noexcept -> T { return sqrt(dot(
 template<floating_point T, usize size>
 auto constexpr angle(vector<T, size> const& x, vector<T, size> const& y) noexcept -> T {
     // compute theta / 2 to avoid round-off error
-    if (dot(x, y) < 0.f) return pi - 2.f * asin(length(-y - x) / 2);
-    else return 2.f * asin(length(y - x) / 2);
+    if (dot(x, y) < T(0.0)) return piv<T> - T(2.0) * asin(length(-y - x) / T(2));
+    else return T(2.0) * asin(length(y - x) / T(2));
 }
 
-template<floating_point T, usize size>
+template<bool guarded = false, floating_point T, usize size>
 auto constexpr normalize(vector<T, size> const& x) noexcept -> vector<T, size> {
-    return x / length(x);
+    if constexpr (guarded) {
+        auto l = length(x);
+        return l <= minv<T> ? vector<T, size>{T(0.0)} : x / l;
+    } else return x / length(x);
 }
 
 template<floating_point T>
@@ -99,7 +97,7 @@ template<floating_point T>
 auto constexpr refract(vector<T, 3> const& in, vector<T, 3> const& n, T const& eta) noexcept -> vector<T, 3> {
     auto cos_theta_i = dot(-in, n);
     auto cos_2_theta_t = T(1.0) - (T(1.0) - sqr(cos_theta_i)) / sqr(eta);
-    if (cos_2_theta_t < 0.0) return vector<T, 3>{T(0.0)};
+    if (cos_2_theta_t < T(0.0)) return vector<T, 3>{T(0.0)};
     return in / eta + (cos_theta_i / eta - sqrt(cos_2_theta_t)) * n;
 }
 
@@ -120,28 +118,22 @@ auto constexpr shrink(vector<T, n> const& x) noexcept -> vector<T, n - tail> req
 
 template<typename T, usize n, usize head = 1uz>
 auto constexpr cut(vector<T, n> const& x) noexcept -> vector<T, n - head> requires(n > head) {
-    return *(vector<T, n - head> const*)(x.data() + head);
+    return [&x]<usize... i>(std::index_sequence<i...>) noexcept -> vector<T, n - head> { return {x[head + i]...}; }(std::make_index_sequence<n - head>{});
 }
 
 template<typename T, usize n>
 auto constexpr reverse(vector<T, n> const& x) noexcept -> vector<T, n> {
-    return foreach([&](T const& v, usize i) noexcept -> T { return x[n - 1 - i]; }, x);
+    return foreach([&x](T const& v, usize i) noexcept -> T { return x[n - 1 - i]; }, x);
 }
 
 template<std::totally_ordered T, usize size>
 auto constexpr min(vector<T, size> const& x) noexcept -> T {
-    return [&x]<usize... idxs>(std::index_sequence<idxs...>) -> T { return min(x[idxs]...); }(std::make_index_sequence<size>{});
+    return [&x]<usize... i>(std::index_sequence<i...>) -> T { return min(x[i]...); }(std::make_index_sequence<size>{});
 }
 
 template<typename... Ts, usize size>
-auto constexpr min(vector<Ts, size> const&... xs) requires(sizeof...(xs) > 1) {
+auto constexpr min(vector<Ts, size> const&... xs) noexcept requires(sizeof...(xs) > 1) {
     return foreach([](Ts const&... xs, usize i) { return min(xs...); }, xs...);
-}
-
-template<typename T, usize size>
-auto constexpr mini(vector<T, size> const& x) noexcept -> usize {
-    auto const& x_arr = std::array<T, size>(x);
-    return std::ranges::distance(x_arr.begin(), std::ranges::min_element(x_arr));
 }
 
 template<typename T, usize size>
@@ -156,20 +148,20 @@ auto constexpr minvi(vector<T, size> const& x) noexcept -> std::tuple<T, usize> 
     return std::make_tuple(y, z);
 }
 
+template<typename T, usize size>
+auto constexpr mini(vector<T, size> const& x) noexcept -> usize {
+    auto [v, i] = minvi(x);
+    return i;
+}
+
 template<std::totally_ordered T, usize size>
 auto constexpr max(vector<T, size> const& x) noexcept -> T {
-    return [&x]<usize... idxs>(std::index_sequence<idxs...>) -> T { return max(x[idxs]...); }(std::make_index_sequence<size>{});
+    return [&x]<usize... i>(std::index_sequence<i...>) -> T { return max(x[i]...); }(std::make_index_sequence<size>{});
 }
 
 template<typename... Ts, usize size>
-auto constexpr max(vector<Ts, size> const&... xs) requires(sizeof...(xs) > 1) {
+auto constexpr max(vector<Ts, size> const&... xs) noexcept requires(sizeof...(xs) > 1) {
     return foreach([](Ts const&... xs, usize i) { return max(xs...); }, xs...);
-}
-
-template<typename T, usize size>
-auto constexpr maxi(vector<T, size> const& x) noexcept -> usize {
-    auto y = std::span<T const, size>(x);
-    return std::ranges::distance(y.begin(), std::ranges::max_element(y));
 }
 
 template<typename T, usize size>
@@ -182,6 +174,12 @@ auto constexpr maxvi(vector<T, size> const& x) noexcept -> std::tuple<T, usize> 
             z = i;
         }
     return std::make_tuple(y, z);
+}
+
+template<typename T, usize size>
+auto constexpr maxi(vector<T, size> const& x) noexcept -> usize {
+    auto [v, i] = maxvi(x);
+    return i;
 }
 
 template<typename T, usize size>
@@ -238,22 +236,32 @@ auto constexpr exp(vector<T, size> const& x) noexcept -> vector<T, size> {
 
 template<typename T, usize size>
 auto constexpr mod(vector<T, size> const& x, T const& m) noexcept -> vector<T, size> requires floating_point<T> || std::integral<T> {
-    return foreach([&](T const& v, usize i) noexcept -> T { return mod(v, m); }, x);
+    return foreach([&m](T const& v, usize i) noexcept -> T { return mod(v, m); }, x);
 }
 
 template<typename T, usize size>
 auto constexpr mod(vector<T, size> const& x, vector<T, size> const& m) noexcept -> vector<T, size> requires floating_point<T> || std::integral<T> {
-    return foreach([&](T const& v, usize i) noexcept -> T { return mod(v, m[i]); }, x);
+    return foreach([&m](T const& v, usize i) noexcept -> T { return mod(v, m[i]); }, x);
+}
+
+template<typename T, usize size>
+auto constexpr pmod(vector<T, size> const& x, T const& m) noexcept -> vector<T, size> requires floating_point<T> || std::integral<T> {
+    return foreach([&m](T const& v, usize i) noexcept -> T { return pmod(v, m); }, x);
+}
+
+template<typename T, usize size>
+auto constexpr pmod(vector<T, size> const& x, vector<T, size> const& m) noexcept -> vector<T, size> requires floating_point<T> || std::integral<T> {
+    return foreach([&m](T const& v, usize i) noexcept -> T { return pmod(v, m[i]); }, x);
 }
 
 template<std::totally_ordered T, usize size>
 auto constexpr clamp(vector<T, size> const& x, vector<T, size> const& l, vector<T, size> const& r) noexcept -> vector<T, size> {
-    return foreach([&](T const& v, usize i) noexcept -> T { return clamp(v, l[i], r[i]); }, x);
+    return foreach([&l, &r](T const& v, usize i) noexcept -> T { return clamp(v, l[i], r[i]); }, x);
 }
 
-template<std::totally_ordered T, usize size>
+template<bool open = false, std::totally_ordered T, usize size>
 auto constexpr saturate(vector<T, size> const& x) noexcept -> vector<T, size> {
-    return foreach([&](T const& v, usize i) noexcept -> T { return saturate(v); }, x);
+    return foreach([](T const& v, usize i) noexcept -> T { return saturate<open>(v); }, x);
 }
 
 template<floating_point T, usize size>
@@ -276,8 +284,8 @@ auto constexpr gram_schmidt(vector<T, size> const& y, vector<T, size> const& x) 
     return y - x * dot(x, y);
 }
 
-template<floating_point T, usize size>
-auto constexpr orthogonalize(vector<T, size> const& n) noexcept -> matrix<T, 2, size> {
+template<floating_point T>
+auto constexpr orthogonalize(vector<T, 3> const& n) noexcept -> matrix<T, 2, 3> {
     auto t = abs(n[1]) > T(1) - epsilon<T>
         ? vector<T, 3>{T(1), T(0), T(0)}
         : vector<T, 3>{T(0), T(1), T(0)};
@@ -286,9 +294,9 @@ auto constexpr orthogonalize(vector<T, size> const& n) noexcept -> matrix<T, 2, 
     return {tn, bn};
 }
 
-template<typename T, usize size>
+template<bool nonzero = false, typename T, usize size>
 auto constexpr sign(vector<T, size> const& x) noexcept -> vector<i32, size> requires floating_point<T> || std::integral<T> {
-    return foreach([](T x, auto) { return sign(x); }, x);
+    return foreach([](T x, auto) { return sign<nonzero>(x); }, x);
 }
 
 }

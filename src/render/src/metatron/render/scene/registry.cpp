@@ -106,7 +106,7 @@ Scene::Scene() noexcept {
         bind<Discrete_Spectrum>();
         bind<Rgb_Spectrum>(std::tuple{&Rgb_Spectrum::Descriptor::color_space, "/color-space/sRGB"});
         bind<Visible_Spectrum>();
-        bind<Checkerboard_Texture>(std::tuple{&Checkerboard_Texture::Descriptor::CIE_Y, "/spectra/CIE-Y"});
+        bind<Checkerboard_Texture>();
         bind<Constant_Spectrum_Texture>();
         bind<Constant_Vector_Texture>();
         bind<Image_Vector_Texture>();

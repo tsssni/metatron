@@ -257,8 +257,8 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
         C = guarded_div(C, F);
 
         auto det = -B * B + 4.f * A * C;
-        auto u_tan = 2.f * guarded_div(pow<1, 2>(det * C), det);
-        auto v_tan = 2.f * guarded_div(pow<1, 2>(det * A), det);
+        auto u_tan = 2.f * guarded_div(pow<1, 2, true>(det * C), det);
+        auto v_tan = 2.f * guarded_div(pow<1, 2, true>(det * A), det);
         auto u_range = iv2{i32(ceil(st[0] - u_tan)), i32(floor(st[0] + u_tan))};
         auto v_range = iv2{i32(ceil(st[1] - v_tan)), i32(floor(st[1] + v_tan))};
 
@@ -271,7 +271,7 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
                 auto r2 = A * sd * sd + B * sd * td + C * td * td;
                 if (r2 >= 1.f) continue;
 
-                auto lut_idx = min<usize>(usize(r2 * f32(ewa_lut.size())), ewa_lut.size() - 1);
+                auto lut_idx = min<usize>(usize(max(0.f, r2) * f32(ewa_lut.size())), ewa_lut.size() - 1);
                 auto weight = ewa_lut[lut_idx];
                 auto wi = usize(pmod(i, i32(w)));
                 auto wj = usize(pmod(j, i32(h)));
@@ -313,26 +313,15 @@ auto data::sample(fv3 uvw, usize d) const noexcept -> fv4 {
 }
 
 auto at(u32 idx) noexcept -> data* {
-    if (idx == maxv<u32>) return nullptr;
-    return context::instance().impl->image_pool[idx].get();
+    return context::instance().impl->image_pool[idx];
 }
 
 auto destroy(u32& idx) noexcept -> void {
-    if (idx == maxv<u32>) return;
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx < context::instance().impl->image_pool.size())
-        context::instance().impl->image_pool[idx].reset();
-    idx = maxv<u32>;
+    context::instance().impl->image_pool.destroy(idx);
 }
 
 auto update(u32& idx, std::unique_ptr<data> next) noexcept -> void {
-    auto lock = std::lock_guard{context::instance().impl->mutex};
-    if (idx == maxv<u32>) {
-        idx = u32(context::instance().impl->image_pool.size());
-        context::instance().impl->image_pool.emplace_back(std::move(next));
-    } else {
-        context::instance().impl->image_pool[idx] = std::move(next);
-    }
+    context::instance().impl->image_pool.update(idx, std::move(next));
 }
 
 }

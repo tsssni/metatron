@@ -92,14 +92,18 @@ struct matrix<T, dim0, rest...> final {
     auto constexpr operator/(T const& rhs) const noexcept -> matrix;
     auto constexpr operator/=(T const& rhs) noexcept -> matrix&;
 
-    auto constexpr operator<=>(matrix const& rhs) const = default;
+    auto constexpr operator==(matrix const& rhs) const noexcept -> bool = default;
+    auto constexpr operator<(matrix const& rhs) const noexcept -> bool;
+    auto constexpr operator<=(matrix const& rhs) const noexcept -> bool;
+    auto constexpr operator>(matrix const& rhs) const noexcept -> bool;
+    auto constexpr operator>=(matrix const& rhs) const noexcept -> bool;
 
-    operator std::span<Element, dim0>();
-    operator std::span<Element const, dim0>() const;
+    operator std::span<Element, dim0>() noexcept;
+    operator std::span<Element const, dim0>() const noexcept;
 
-    auto constexpr data() -> T*;
-    auto constexpr data() const -> T const*;
-    auto constexpr size() const -> usize;
+    auto constexpr data() noexcept -> T*;
+    auto constexpr data() const noexcept -> T const*;
+    auto constexpr size() const noexcept -> usize;
     template<usize idx>
     auto constexpr get() const noexcept -> Element const& requires(idx < dim0);
     template<usize idx>
@@ -125,7 +129,7 @@ template<typename T, usize dim0, usize... rest>
 constexpr matrix<T, dim0, rest...>::matrix(std::initializer_list<Element const> initializer_list) noexcept {
     if (initializer_list.size() > 1)
         std::copy_n(initializer_list.begin(), min(dim0, initializer_list.size()), storage.begin());
-    else
+    else if (initializer_list.size() == 1)
         for (auto& line : storage) line = *initializer_list.begin();
 }
 
@@ -134,7 +138,7 @@ template<typename E>
 constexpr matrix<T, dim0, rest...>::matrix(std::initializer_list<E const> initializer_list) noexcept requires(dimensions.size() == 1uz && std::convertible_to<E, Element>) {
     if (initializer_list.size() > 1)
         std::copy_n(initializer_list.begin(), min(dim0, initializer_list.size()), storage.begin());
-    else
+    else if (initializer_list.size() == 1)
         for (auto& line : storage) line = *initializer_list.begin();
 }
 
@@ -143,7 +147,7 @@ template<typename E>
 constexpr matrix<T, dim0, rest...>::matrix(std::span<E const> initializer_list) noexcept requires std::convertible_to<E, Element> {
     if (initializer_list.size() > 1)
         std::copy_n(initializer_list.begin(), min(dim0, initializer_list.size()), storage.begin());
-    else
+    else if (initializer_list.size() == 1)
         for (auto& line : storage) line = *initializer_list.begin();
 }
 
@@ -166,8 +170,8 @@ constexpr matrix<T, dim0, rest...>::matrix(Args&&... args) noexcept requires(dim
     if constexpr (dimensions.size() > 2)
         for (auto& line : storage) line = {args...};
     else
-        [this, args...]<usize... idxs>(std::index_sequence<idxs...>) {
-            ((storage[idxs][idxs] = args), ...);
+        [this, args...]<usize... i>(std::index_sequence<i...>) {
+            ((storage[i][i] = args), ...);
         }(std::make_index_sequence<sizeof...(Args)>{});
 }
 
@@ -176,8 +180,8 @@ template<std::convertible_to<T> U, typename... Args, usize rhs_dim0>
 constexpr matrix<T, dim0, rest...>::matrix(matrix<U, rhs_dim0, rest...> const& rhs, Args&&... args) noexcept requires(std::convertible_to<Args, Element> && ...) {
     *this = rhs;
     if constexpr (dim0 > rhs_dim0)
-        [this, &args...]<usize... idxs>(std::index_sequence<idxs...>) {
-            ((storage[rhs_dim0 + idxs] = std::forward<Args>(args)), ...);
+        [this, &args...]<usize... i>(std::index_sequence<i...>) {
+            ((storage[rhs_dim0 + i] = std::forward<Args>(args)), ...);
         }(std::make_index_sequence<min(sizeof...(args), dim0 - rhs_dim0)>{});
 }
 
@@ -186,8 +190,8 @@ template<std::convertible_to<T> U, typename... Args, usize rhs_dim0>
 constexpr matrix<T, dim0, rest...>::matrix(matrix<U, rhs_dim0, rest...>&& rhs, Args&&... args) noexcept requires(std::convertible_to<Args, Element> && ...) {
     *this = std::move(rhs);
     if constexpr (dim0 > rhs_dim0)
-        [this, &args...]<usize... idxs>(std::index_sequence<idxs...>) {
-            ((storage[rhs_dim0 + idxs] = std::forward<Args>(args)), ...);
+        [this, &args...]<usize... i>(std::index_sequence<i...>) {
+            ((storage[rhs_dim0 + i] = std::forward<Args>(args)), ...);
         }(std::make_index_sequence<min(sizeof...(args), dim0 - rhs_dim0)>{});
 }
 
@@ -250,7 +254,7 @@ auto constexpr matrix<T, dim0, rest...>::operator|(matrix<T, rhs_dims...> const&
         for (auto i = 0; i < dim0; ++i)
             product[i] = storage[i] | rhs[i];
     } else {
-        using U = matrix<T, pds.front()>;
+        using U = matrix<T, rds.front()>;
         auto constexpr reduce = [](U const& x, U const& y) -> T {
             auto z = x * y;
             T sum = T(0);
@@ -265,11 +269,12 @@ auto constexpr matrix<T, dim0, rest...>::operator|(matrix<T, rhs_dims...> const&
         } else if constexpr (l_n == 1) {
             auto rt = transpose(rhs);
             for (auto i = 0; i < pds[0]; ++i)
-                product[i] = reduce(*this, transpose(rhs)[i]);
+                product[i] = reduce(*this, rt[i]);
         } else {
+            auto rt = transpose(rhs);
             for (auto i = 0; i < pds[0]; ++i)
                 for (auto j = 0; j < pds[1]; ++j)
-                    product[i][j] = reduce((*this)[i], transpose(rhs)[j]);
+                    product[i][j] = reduce((*this)[i], rt[j]);
         }
     }
 
@@ -353,16 +358,41 @@ template<typename T, usize dim0, usize... rest>
 auto constexpr matrix<T, dim0, rest...>::operator/=(T const& rhs) noexcept -> matrix& { return *this = *this / rhs; }
 
 template<typename T, usize dim0, usize... rest>
-matrix<T, dim0, rest...>::operator std::span<Element, dim0>() { return storage; }
+auto constexpr matrix<T, dim0, rest...>::operator<(matrix const& rhs) const noexcept -> bool {
+    for (auto i = 0uz; i < dim0; ++i)
+        if (!(storage[i] < rhs[i])) return false;
+    return true;
+}
 template<typename T, usize dim0, usize... rest>
-matrix<T, dim0, rest...>::operator std::span<Element const, dim0>() const { return storage; }
+auto constexpr matrix<T, dim0, rest...>::operator<=(matrix const& rhs) const noexcept -> bool {
+    for (auto i = 0uz; i < dim0; ++i)
+        if (!(storage[i] <= rhs[i])) return false;
+    return true;
+}
+template<typename T, usize dim0, usize... rest>
+auto constexpr matrix<T, dim0, rest...>::operator>(matrix const& rhs) const noexcept -> bool {
+    for (auto i = 0uz; i < dim0; ++i)
+        if (!(storage[i] > rhs[i])) return false;
+    return true;
+}
+template<typename T, usize dim0, usize... rest>
+auto constexpr matrix<T, dim0, rest...>::operator>=(matrix const& rhs) const noexcept -> bool {
+    for (auto i = 0uz; i < dim0; ++i)
+        if (!(storage[i] >= rhs[i])) return false;
+    return true;
+}
 
 template<typename T, usize dim0, usize... rest>
-auto constexpr matrix<T, dim0, rest...>::data() -> T* { return (T*)&storage; }
+matrix<T, dim0, rest...>::operator std::span<Element, dim0>() noexcept { return storage; }
 template<typename T, usize dim0, usize... rest>
-auto constexpr matrix<T, dim0, rest...>::data() const -> T const* { return (T const*)&storage; }
+matrix<T, dim0, rest...>::operator std::span<Element const, dim0>() const noexcept { return storage; }
+
 template<typename T, usize dim0, usize... rest>
-auto constexpr matrix<T, dim0, rest...>::size() const -> usize {
+auto constexpr matrix<T, dim0, rest...>::data() noexcept -> T* { return (T*)&storage; }
+template<typename T, usize dim0, usize... rest>
+auto constexpr matrix<T, dim0, rest...>::data() const noexcept -> T const* { return (T const*)&storage; }
+template<typename T, usize dim0, usize... rest>
+auto constexpr matrix<T, dim0, rest...>::size() const noexcept -> usize {
     auto s = 1uz;
     for (auto d : dimensions) s *= d;
     return s;

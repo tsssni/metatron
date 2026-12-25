@@ -8,7 +8,7 @@ auto inline fence(std::memory_order o) noexcept -> void {
 
 template<typename T>
 auto load(T const& dst, std::memory_order o) noexcept -> T {
-    return std::atomic_ref<T>{*(T*)&dst}.load(o);
+    return std::atomic_ref<T const>{dst}.load(o);
 }
 
 template<typename T>
@@ -38,18 +38,18 @@ auto sub(T& dst, T value, std::memory_order o) noexcept -> T {
 }
 
 template<typename T>
-auto min(T& dst, T value, std::memory_order o) noexcept -> T {
+auto min(T& dst, T value) noexcept -> T {
     auto ref = std::atomic_ref<T>{dst};
     auto cur = ref.load(std::memory_order::relaxed);
-    while (value < cur && !ref.compare_exchange_weak(cur, value, o)) {}
+    while (value < cur && !ref.compare_exchange_weak(cur, value, std::memory_order::relaxed)) {}
     return cur;
 }
 
 template<typename T>
-auto max(T& dst, T value, std::memory_order o) noexcept -> T {
+auto max(T& dst, T value) noexcept -> T {
     auto ref = std::atomic_ref<T>{dst};
     auto cur = ref.load(std::memory_order::relaxed);
-    while (value > cur && !ref.compare_exchange_weak(cur, value, o)) {}
+    while (value > cur && !ref.compare_exchange_weak(cur, value, std::memory_order::relaxed)) {}
     return cur;
 }
 

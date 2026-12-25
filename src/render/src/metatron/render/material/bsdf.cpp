@@ -1,5 +1,6 @@
 #include <metatron/render/material/bsdf.hpp>
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/core/infra/complex.hpp>
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/concept.hpp>
 
@@ -50,12 +51,10 @@ auto fresnel(f32 cos_theta_i, fv4 const& eta, fv4 const& k) noexcept -> fv4 {
 }
 
 auto lambda(fv3 const& wo, f32 alpha_u, f32 alpha_v) noexcept -> f32 {
-    auto tan2_theta = core::unit_to_tan2_theta(wo);
-    if (core::isinf(tan2_theta)) return 0.f;
-    auto cos_wo = core::unit_to_cos_theta(wo);
-    auto sin_wo = core::unit_to_sin_theta(wo);
-    auto alpha2 = core::pow<2>(cos_wo * alpha_u) + core::pow<2>(sin_wo * alpha_v);
-    return (core::pow<1, 2>(1.f + alpha2 * tan2_theta) - 1.f) / 2.f;
+    auto cos2_theta = core::unit_to_cos2_theta(wo);
+    if (cos2_theta < core::epsilon<f32>) return 0x1p60f;
+    auto a2 = (core::pow<2>(wo[0] * alpha_u) + core::pow<2>(wo[2] * alpha_v)) / cos2_theta;
+    return (core::pow<1, 2>(1.f + a2) - 1.f) / 2.f;
 }
 
 auto smith_mask(fv3 const& wo, f32 alpha_u, f32 alpha_v) noexcept -> f32 {
@@ -67,12 +66,10 @@ auto smith_shadow(fv3 const& wo, fv3 const& wi, f32 alpha_u, f32 alpha_v) noexce
 }
 
 auto trowbridge_reitz(fv3 const& wm, f32 alpha_u, f32 alpha_v) noexcept -> f32 {
-    auto tan2_theta = core::unit_to_tan2_theta(wm);
-    if (core::isinf(tan2_theta)) return 0.f;
-
     auto cos2_theta = core::unit_to_cos2_theta(wm);
     auto cos4_theta = core::pow<2>(cos2_theta);
     if (cos4_theta < core::epsilon<f32>) return 0.f;
+    auto tan2_theta = core::unit_to_sin2_theta(wm) / cos2_theta;
 
     auto cos_phi = core::unit_to_cos_phi(wm);
     auto sin_phi = core::unit_to_sin_phi(wm);
@@ -102,6 +99,8 @@ auto torrance_sparrow(
     auto cos_theta_om = core::dot(-wo, wm);
     auto cos_theta_im = core::dot(wi, wm);
 
+    if (core::abs(cos_theta_om) <= core::minv<f32>) return {};
+
     auto f = F;
     auto pdf = 1.f;
     auto denom = 0.f;
@@ -110,7 +109,8 @@ auto torrance_sparrow(
         pdf = visible_trowbridge_reitz(wo, wm, alpha[0], alpha[1]) / (4.f * core::abs(cos_theta_om)) * pr / (pr + pt);
     } else {
         denom = core::pow<2>(cos_theta_im + cos_theta_om / eta[0]);
-        f = (1.f - F) * D * G * core::abs(cos_theta_om * cos_theta_im / (denom * cos_theta_i * cos_theta_o)) / core::pow<2>(eta[0]);
+        if (denom <= core::minv<f32>) return {};
+        f = (1.f - F) * D * G * core::abs(cos_theta_om * cos_theta_im) / (denom * core::abs(cos_theta_i * cos_theta_o) * core::pow<2>(eta[0]));
         pdf = visible_trowbridge_reitz(wo, wm, alpha[0], alpha[1]) * core::abs(cos_theta_im) / denom * pt / (pr + pt);
     }
 

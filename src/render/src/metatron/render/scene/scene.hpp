@@ -35,16 +35,18 @@ struct Scene final {
     Scene() noexcept;
 
     template<typename T>
-    auto static extract(External const& ext, std::string_view name) -> T&;
+    auto static extract(External const& ext, std::string_view name) noexcept -> T&;
     template<typename T, typename Target = T, typename... Deps>
     auto static bind(auto... defaults) noexcept -> bool;
 
+    auto layer() const noexcept -> u32;
     template<typename... Ts>
+    requires(sizeof...(Ts) > 0)
     auto layer() const noexcept -> u32;
     auto hook(u32 layer, Hook cb) noexcept -> void;
     auto load(core::path const& path, std::span<Record const> extra = {}) noexcept -> void;
-    auto parse(External const& ext = {}) noexcept -> void;
-    auto synchronize(core::recorder& recorder) noexcept -> void;
+    auto parse(u32 layer, External const& ext = {}) noexcept -> void;
+    auto synchronize(u32 layer, core::recorder& recorder) noexcept -> void;
 
     template<typename T, typename... Args>
     auto emplace(std::string_view entity, Args&&... args) noexcept -> void;
@@ -70,7 +72,7 @@ struct Scene final {
     auto device(std::string_view entity) const noexcept -> P;
 
     template<typename T>
-    auto view() const -> std::vector<std::string_view>;
+    auto view() const noexcept -> std::vector<std::string_view>;
     template<typename T>
     auto contains(std::string_view entity) const noexcept -> bool;
 
@@ -81,14 +83,14 @@ private:
         std::vector<std::type_index> deps;
         std::vector<std::string> externals;
         Defaults defaults;
-        auto (*reserve)(Scene&, std::span<std::string_view const>) -> void;
+        auto (*reserve)(Scene&, std::span<std::string_view const>) -> core::span<twinv<byte>>;
         Parser parser;
     };
 
     template<typename T>
     struct Pool final {
         twin<T> storage{};
-        twinv<T> mapped{};
+        T* host = nullptr;
         std::vector<u8> alive;
         core::table<usize> indices;
 
@@ -100,7 +102,7 @@ private:
             if (this == &rhs) return *this;
             clear();
             storage = std::move(rhs.storage);
-            mapped = std::exchange(rhs.mapped, {});
+            host = std::exchange(rhs.host, nullptr);
             alive = std::move(rhs.alive);
             indices = std::move(rhs.indices);
             rhs.alive.clear();
@@ -108,10 +110,10 @@ private:
         }
 
         auto clear() noexcept -> void {
-            if (!mapped.ptr) return;
+            if (!host) return;
             for (auto i = 0uz; i < alive.size(); ++i)
-                if (alive[i]) std::destroy_at(mapped.ptr + i);
-            mapped = {};
+                if (alive[i]) std::destroy_at(host + i);
+            host = nullptr;
             alive.clear();
         }
     };
@@ -119,24 +121,24 @@ private:
     auto static entries() noexcept -> std::vector<Entry>&;
 
     template<typename T>
-    auto pool() -> Pool<T>&;
+    auto pool() noexcept -> Pool<T>&;
 
     template<typename T>
     auto pool() const noexcept -> Pool<T> const*;
 
     template<typename T>
-    auto reserve(std::span<std::string_view const> entities) noexcept -> void;
+    auto reserve(std::span<std::string_view const> entities) noexcept -> core::span<twinv<byte>>;
 
     std::vector<std::vector<Entry const*>> layers;
+    std::vector<std::vector<core::span<twinv<byte>>>> syncs;
     core::table<std::vector<Record>> bins;
     std::unordered_map<u32, std::vector<Hook>> hooks;
     std::unordered_map<std::type_index, core::erasure> pools;
-    std::vector<core::span<twinv<byte>>> syncs;
 };
 
 template<typename T>
-auto Scene::extract(External const& ext, std::string_view name) -> T& {
-    auto const& a = ext.at(std::string{name});
+auto Scene::extract(External const& ext, std::string_view name) noexcept -> T& {
+    auto& a = ext.at(std::string{name});
     if (auto* p = std::any_cast<std::reference_wrapper<T>>(&a))
         return p->get();
     using L = std::conditional_t<
@@ -236,6 +238,7 @@ auto Scene::bind(auto... args) noexcept -> bool {
         else {
             auto desc = D{};
             auto strings = std::vector<std::string>{};
+            strings.reserve(glz::reflect<D>::size);
             auto fields = std::unordered_map<std::string_view, glz::raw_json>{};
             if (!json.empty() && json != "{}") core::json::load(json, fields);
 
@@ -257,14 +260,14 @@ auto Scene::bind(auto... args) noexcept -> bool {
                 if (it == fields.end()) {
                     if constexpr (std::is_pointer_v<F> || core::polymorphic<F>) {
                         if (auto dit = defs.find(I); dit != defs.end()) {
-                            auto const& [_, path] = *dit;
+                            auto& [_, path] = *dit;
                             resolve(member, path);
                         }
                     }
                     return;
                 }
-                auto const& [_, val] = *it;
-                auto const& raw = val.str;
+                auto& [_, val] = *it;
+                auto& raw = val.str;
                 if constexpr (std::is_pointer_v<F> || core::polymorphic<F>) {
                     auto s = std::string{};
                     core::json::load(raw, s);
@@ -293,19 +296,20 @@ auto Scene::bind(auto... args) noexcept -> bool {
         .deps = std::move(deps),
         .externals = std::move(externals),
         .defaults = std::move(defs),
-        .reserve = +[](Scene& s, std::span<std::string_view const> entities) { s.reserve<Target>(entities); },
+        .reserve = +[](Scene& s, std::span<std::string_view const> entities) { return s.reserve<Target>(entities); },
         .parser = parser,
     });
     return true;
 }
 
 template<typename... Ts>
+requires(sizeof...(Ts) > 0)
 auto Scene::layer() const noexcept -> u32 {
     auto max_layer = 0u;
     ([&] {
         auto id = std::type_index{typeid(Ts)};
         for (auto l = 0u; l < layers.size(); ++l)
-            for (auto const* e : layers[l])
+            for (auto* e : layers[l])
                 if (e->id == id && l > max_layer) max_layer = l;
     }(),
      ...);
@@ -313,11 +317,13 @@ auto Scene::layer() const noexcept -> u32 {
 }
 
 template<typename T>
-auto Scene::pool() -> Pool<T>& {
+auto Scene::pool() noexcept -> Pool<T>& {
     auto key = std::type_index{typeid(T)};
     auto it = pools.find(key);
-    if (it == pools.end())
-        it = pools.emplace(key, core::make_erasure<Pool<T>>()).first;
+    if (it == pools.end()) {
+        auto [pos, _] = pools.emplace(key, core::make_erasure<Pool<T>>());
+        it = pos;
+    }
     auto& [_, erased] = *it;
     return *(Pool<T>*)erased.get();
 }
@@ -326,22 +332,22 @@ template<typename T>
 auto Scene::pool() const noexcept -> Pool<T> const* {
     auto it = pools.find(std::type_index{typeid(T)});
     if (it == pools.end()) return nullptr;
-    auto const& [_, erased] = *it;
+    auto& [_, erased] = *it;
     return (Pool<T> const*)erased.get();
 }
 
 template<typename T>
-auto Scene::reserve(std::span<std::string_view const> entities) noexcept -> void {
+auto Scene::reserve(std::span<std::string_view const> entities) noexcept -> core::span<twinv<byte>> {
     auto& p = pool<T>();
     p.clear();
     p.storage = twin<T>{entities.size()};
-    p.mapped = twinv<T>{p.storage.ptr}.map();
+    p.host = p.storage.host();
     p.alive.assign(entities.size(), 0);
     p.indices.clear();
     p.indices.reserve(entities.size());
     for (auto i = 0uz; i < entities.size(); ++i)
         p.indices[std::string{entities[i]}] = i;
-    syncs.push_back({twinv<byte>{(byte*)p.storage.ptr}, entities.size() * sizeof(T)});
+    return {twinv<byte>{(byte*)p.storage.ptr}, entities.size() * sizeof(T)};
 }
 
 template<typename T, typename... Args>
@@ -352,7 +358,7 @@ auto Scene::emplace(std::string_view entity, Args&&... args) noexcept -> void {
     if (it == p->indices.end())
         core::abort("scene: entity {} not reserved", entity);
     auto [_, idx] = *it;
-    std::construct_at(p->mapped.ptr + idx, std::forward<Args>(args)...);
+    std::construct_at(p->host + idx, std::forward<Args>(args)...);
     p->alive[idx] = 1;
 }
 
@@ -369,7 +375,7 @@ requires(!core::polymorphic<T>)
 auto Scene::host() const noexcept -> std::span<T> {
     auto* p = pool<T>();
     if (!p) return {};
-    return {p->mapped.ptr, p->alive.size()};
+    return {p->host, p->alive.size()};
 }
 
 template<typename T>
@@ -380,7 +386,7 @@ auto Scene::host(std::string_view entity) const noexcept -> T* {
     auto it = p->indices.find(entity);
     if (it == p->indices.end()) return nullptr;
     auto [_, idx] = *it;
-    return p->mapped.ptr + idx;
+    return p->host + idx;
 }
 
 template<core::polymorphic P>
@@ -429,13 +435,13 @@ auto Scene::device(std::string_view entity) const noexcept -> P {
 }
 
 template<typename T>
-auto Scene::view() const -> std::vector<std::string_view> {
+auto Scene::view() const noexcept -> std::vector<std::string_view> {
     auto result = std::vector<std::string_view>{};
     if constexpr (core::polymorphic<T>) {
         [&]<typename... Ts>(core::array<Ts...>) {
             ([&] {
                 if (auto* p = pool<Ts>()) {
-                    for (auto const& [entity, _] : p->indices)
+                    for (auto& [entity, _] : p->indices)
                         result.push_back(entity);
                 }
             }(),
@@ -444,7 +450,7 @@ auto Scene::view() const -> std::vector<std::string_view> {
     } else {
         if (auto* p = pool<T>()) {
             result.reserve(p->indices.size());
-            for (auto const& [entity, _] : p->indices)
+            for (auto& [entity, _] : p->indices)
                 result.push_back(entity);
         }
     }

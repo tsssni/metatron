@@ -1,4 +1,7 @@
 #include <metatron/render/media/heterogeneous.hpp>
+#include <metatron/core/infra/memory.hpp>
+#include <metatron/core/infra/pipeline.hpp>
+#include <metatron/core/infra/subgroup.hpp>
 
 namespace mtt::render {
 
@@ -81,7 +84,7 @@ Heterogeneous_Medium::Iterator::Iterator(Heterogeneous_Medium const& m, core::Ra
     lambda = ctx.lambda;
     sigma_a = (ctx.lambda & medium->sigma_a);
     sigma_s = (ctx.lambda & medium->sigma_s);
-    sigma_maj = sigma_a + sigma_s;
+    sigma_maj = fv4{0.f};
 
     transmittance = fv4{1.f};
     r = ctx.r;
@@ -94,9 +97,12 @@ Heterogeneous_Medium::Iterator::Iterator(Heterogeneous_Medium const& m, core::Ra
     t_transmitted = 0.f;
 
     if (!medium->majorant.inside(cell)) {
-        auto [t_enter, t_exit] = core::hit(r, 1.f / r.d, medium->majorant.bounding_box());
-        if (t_exit < -core::epsilon<f32> || t_enter > t_exit + core::epsilon<f32>) t_enter = 0.f;
+        auto [t_enter, t_exit] = core::hit(r, medium->majorant.bounding_box());
+        if (t_exit < -core::epsilon<f32> || t_enter > t_exit + core::epsilon<f32> || t_enter >= t_max) return;
+        t_enter = core::max(0.f, t_enter);
         r.o = r.o + t_enter * r.d;
+        t_boundary -= t_enter;
+        t_cell = t_boundary;
         cell = core::clamp<i32, 3>(medium->majorant.to_index(r.o), iv3{0}, medium->majorant.dimensions() - 1);
     }
     update_majorant(t_max);
@@ -110,11 +116,10 @@ auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interactio
     while (true) {
         auto sigma_t = sigma_a + sigma_s;
         auto t_u = core::Exponential_Distribution{sigma_maj[0]}.sample(u);
-        auto thin = sigma_maj[0] < core::epsilon<f32>;
-        if (t_boundary <= t_cell && (thin || t_u >= t_boundary)) {
+        if (t_boundary <= t_cell && t_u >= t_boundary) {
             update_transmittance(t_boundary);
             return {medium->phase, r.o, t_max, transmittance};
-        } else if (t_boundary > t_cell && (thin || t_u >= t_cell)) {
+        } else if (t_boundary > t_cell && t_u >= t_cell) {
             update_transmittance(t_cell);
             update_majorant(t_boundary);
         } else {
@@ -143,6 +148,7 @@ auto Heterogeneous_Medium::Iterator::update_majorant(f32 t) noexcept -> void {
     auto next_inside = medium->majorant.inside(cell + offset);
     if (inside && !next_inside) {
         t_cell = t_boundary;
+        sigma_maj = fv4{0.f};
         return;
     }
 
@@ -153,7 +159,7 @@ auto Heterogeneous_Medium::Iterator::update_majorant(f32 t) noexcept -> void {
         i_next = 0uz;
     }
 
-    t_cell = t_next;
+    t_cell = core::max(0.f, t_next);
     cell += offset;
     offset = sign * iv3{i_next == 0, i_next == 1, i_next == 2};
     sigma_maj = medium->majorant[cell] * (sigma_a + sigma_s);
@@ -165,7 +171,7 @@ auto Heterogeneous_Medium::Iterator::update_transmittance(f32 t) noexcept -> voi
     t_cell -= t;
     r.o += t * r.d;
     auto exp = core::exp(-sigma_maj * t);
-    u = 1.f - (1.f - u) / exp[0];
+    u = core::saturate<true>(1.f - (1.f - u) / exp[0]);
     transmittance *= exp;
 }
 

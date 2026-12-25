@@ -32,8 +32,6 @@ struct Physical_Bsdf final {
     auto degrade() noexcept -> bool;
 };
 
-auto init_physical_material() noexcept -> void;
-
 struct Physical_Material final {
     Spectrum_Texture reflectance;
     Spectrum_Texture eta;
@@ -43,7 +41,6 @@ struct Physical_Material final {
     Vector_Texture alpha;
     Vector_Texture normal;
     Vector_Texture bump;
-    buf<f32> static fresnel_reflectance_table;
 
     auto sample(
         core::Ray_Context const& ctx,

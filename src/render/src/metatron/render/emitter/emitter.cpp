@@ -1,6 +1,7 @@
 #include <metatron/render/emitter/emitter.hpp>
 #include <metatron/core/infra/atomic.hpp>
 #include <metatron/core/infra/pipeline.hpp>
+#include <metatron/core/infra/subgroup.hpp>
 #include <metatron/core/math/cmath.hpp>
 #include <metatron/core/math/encode.hpp>
 #include <array>
@@ -66,31 +67,16 @@ auto importance(Light_Bounds const& b, fv3 const& p, fv3 const& n) noexcept -> f
     return imp * core::max(0.f, cos_ip);
 }
 
-struct Context final {
+struct Init_Context final {
     bufv<Radiator> lights;
     bufv<Light_Bounds> bounds;
     bufv<core::Bounding_Box> scene;
-    bufv<u64> trails;
-
     bufv<u32> active;
     bufv<u32> alive;
-
-    bufv<u64> keys;
-    bufv<u64> kezs;
-    bufv<u32> hist;
-
-    bufv<Light_Node> nodes;
-    bufv<u32> parents;
-    bufv<u32> clusters;
-    bufv<u32> states;
-    bufv<u32> counter;
-
     u32 count;
-    u32 tiles;
-    u32 shift;
 };
 
-[[mtt::kernel]] auto init(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mtt::kernel]] auto init(Init_Context& ctx, core::invocation ivc) noexcept -> void {
     auto area_bounds = [](Area_Light const& area, core::Transform const& t) noexcept -> Light_Bounds {
         auto bbox = area.shape.bounding_box(t, area.primitive);
         auto cone = area.shape.normal_cone(t, area.primitive);
@@ -151,7 +137,17 @@ struct Context final {
     }
 }
 
-[[mtt::kernel]] auto morton(Context& ctx, core::invocation ivc) noexcept -> void {
+struct Morton_Context final {
+    bufv<Light_Bounds> bounds;
+    bufv<core::Bounding_Box> scene;
+    bufv<u32> active;
+    bufv<u32> alive;
+    bufv<u64> keys;
+    bufv<Light_Node> nodes;
+    bufv<u32> counter;
+};
+
+[[mtt::kernel]] auto morton(Morton_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (i == 0u) {
@@ -167,7 +163,16 @@ struct Context final {
     ctx.keys[i] = (u64(core::morton_encode(voxel)) << 32) | u64(idx);
 }
 
-[[mtt::kernel]] auto histogram(Context& ctx, core::invocation ivc) noexcept -> void {
+struct Radix_Context final {
+    bufv<u32> alive;
+    bufv<u64> keys;
+    bufv<u64> kezs;
+    bufv<u32> hist;
+    u32 tiles;
+    u32 shift;
+};
+
+[[mtt::kernel]] auto histogram(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     auto tile = i / core::subgroup::size();
@@ -178,9 +183,10 @@ struct Context final {
     }
 }
 
-[[mtt::kernel]] auto scan(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mtt::kernel]] auto scan(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
     auto lane = ivc.global[0];
     auto w = core::subgroup::size();
+    if (lane >= w) return;
     auto offset = 0u;
     for (auto b = 0u; b < 16u; ++b) {
         for (auto base = 0u; base < ctx.tiles; base += w) {
@@ -193,7 +199,7 @@ struct Context final {
     }
 }
 
-[[mtt::kernel]] auto scatter(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mtt::kernel]] auto scatter(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     auto tile = i / core::subgroup::size();
@@ -209,7 +215,18 @@ struct Context final {
     }
 }
 
-[[mtt::kernel]] auto leaf(Context& ctx, core::invocation ivc) noexcept -> void {
+struct Build_Context final {
+    bufv<Light_Bounds> bounds;
+    bufv<u32> alive;
+    bufv<u64> keys;
+    bufv<Light_Node> nodes;
+    bufv<u32> parents;
+    bufv<u32> clusters;
+    bufv<u32> states;
+    bufv<u32> counter;
+};
+
+[[mtt::kernel]] auto leaf(Build_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (i >= n) return;
@@ -260,7 +277,7 @@ auto select_bit(u64 mask, u32 k) noexcept -> u32 {
     return pos;
 }
 
-auto ascend(Context& ctx, u32& l, u32& r, u32& split) noexcept -> bool {
+auto ascend(Build_Context& ctx, u32& l, u32& r, u32& split) noexcept -> bool {
     auto n = ctx.alive[0];
     auto dl = l > 0u ? std::countl_zero(ctx.keys[l - 1u] ^ ctx.keys[l]) : -1;
     auto dr = r + 1u < n ? std::countl_zero(ctx.keys[r] ^ ctx.keys[r + 1u]) : -1;
@@ -279,7 +296,7 @@ auto ascend(Context& ctx, u32& l, u32& r, u32& split) noexcept -> bool {
     return true;
 }
 
-auto fuse(Context& ctx, u32 lane, u32& num, u32& ci, Light_Bounds& b) noexcept -> void {
+auto fuse(Build_Context& ctx, u32 lane, u32& num, u32& ci, Light_Bounds& b) noexcept -> void {
     auto shuffle = [&](u32 src) noexcept -> Light_Bounds {
         return {
             .bbox = {core::subgroup::shuffle(b.bbox.p_min, src), core::subgroup::shuffle(b.bbox.p_max, src)},
@@ -332,7 +349,7 @@ auto fuse(Context& ctx, u32 lane, u32& num, u32& ci, Light_Bounds& b) noexcept -
     num = new_num;
 }
 
-auto ploc(Context& ctx, u32 lane, u32 l, u32 r, u32 split, bool root) noexcept -> void {
+auto ploc(Build_Context& ctx, u32 lane, u32 l, u32 r, u32 split, bool root) noexcept -> void {
     auto half = core::subgroup::size() / 2u;
     auto left_cap = core::min(split - l, half);
     auto right_cap = core::min(r - split + 1u, half);
@@ -349,7 +366,7 @@ auto ploc(Context& ctx, u32 lane, u32 l, u32 r, u32 split, bool root) noexcept -
     if (lane < threshold) ctx.clusters[l + lane] = lane < num ? ci : core::maxv<u32>;
 }
 
-[[mtt::kernel]] auto build(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mtt::kernel]] auto build(Build_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     if (n <= 1u) return;
 
@@ -387,7 +404,7 @@ auto ploc(Context& ctx, u32 lane, u32 l, u32 r, u32 split, bool root) noexcept -
     }
 }
 
-auto fuse(Context& ctx, u32& num, std::array<u32, 32>& ci, std::array<Light_Bounds, 32>& lb) noexcept -> void {
+auto fuse(Build_Context& ctx, u32& num, std::array<u32, 32>& ci, std::array<Light_Bounds, 32>& lb) noexcept -> void {
     auto constexpr radius = 8u;
     auto best = std::array<u64, 32>{};
     for (auto i = 0u; i < num; ++i) best[i] = core::maxv<u64>;
@@ -432,7 +449,7 @@ auto fuse(Context& ctx, u32& num, std::array<u32, 32>& ci, std::array<Light_Boun
     num = write;
 }
 
-auto ploc(Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> void {
+auto ploc(Build_Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> void {
     auto constexpr half = 16u;
     auto ci = std::array<u32, 32>{};
     auto lb = std::array<Light_Bounds, 32>{};
@@ -462,7 +479,7 @@ auto ploc(Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> void {
         ctx.clusters[l + k] = k < num ? ci[k] : core::maxv<u32>;
 }
 
-[[mtt::kernel]] auto scalar(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mtt::kernel]] auto scalar(Build_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (n <= 1u || i >= n) return;
@@ -480,7 +497,14 @@ auto ploc(Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> void {
     }
 }
 
-[[mtt::kernel]] auto trail(Context& ctx, core::invocation ivc) noexcept -> void {
+struct Trail_Context final {
+    bufv<u32> alive;
+    bufv<Light_Node> nodes;
+    bufv<u32> parents;
+    bufv<u64> trails;
+};
+
+[[mtt::kernel]] auto trail(Trail_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (i >= n) return;
@@ -493,6 +517,17 @@ auto ploc(Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> void {
         curr = parent;
     }
     ctx.trails[idx] = bits;
+}
+
+struct Patch_Context final {
+    twinv<Divider> dividers;
+    bufv<u32> indices;
+    u32 count;
+};
+
+[[mtt::kernel]] auto patch(Patch_Context& ctx, core::invocation ivc) noexcept -> void {
+    auto i = ivc.global[0];
+    if (i < ctx.count) ctx.dividers[i].emitter_idx = ctx.indices[i];
 }
 
 }
@@ -515,12 +550,12 @@ Emitter::Emitter(
             return twinv<S>{ptr}.host()->size();
         });
     };
-    auto vol_of = [](Divider& div) noexcept -> usize {
+    auto vol_of = [](Divider const& div) noexcept -> usize {
         using IM = Interface_Material;
         using HM = Heterogeneous_Medium;
         if (!div.material.is<IM>() || !div.int_medium.is<HM>())
             return 0uz;
-        return core::prod(twinv<HM>{div.int_medium.data<HM>()}.host()->power.dimensions());
+        return core::prod(twinv<HM const>{div.int_medium.data<HM>()}.host()->power.dimensions());
     };
 
     auto* hosts = dividers ? dividers.buffer.host() : nullptr;
@@ -539,10 +574,11 @@ Emitter::Emitter(
     volumes = {buf<Volume_Light>{num_volumes}, num_volumes};
     if (num_areas > 0uz) areas.buffer.map();
     if (num_volumes > 0uz) volumes.buffer.map();
+    auto div_indices = std::vector<u32>(dividers.size, ~0u);
     auto area_idx = 0uz;
     auto vol_idx = 0uz;
-    auto push_area = [&](Divider& div, Spectrum_Texture emission) {
-        div.emitter_idx = u32(all.size());
+    auto push_area = [&](usize i, Divider const& div, Spectrum_Texture emission) {
+        div_indices[i] = u32(all.size());
         auto count = size_of(div);
         for (auto p = 0uz; p < count; ++p) {
             areas[area_idx] = Area_Light{div.shape, u32(p), emission};
@@ -550,8 +586,8 @@ Emitter::Emitter(
             ++area_idx;
         }
     };
-    auto push_volume = [&](Divider& div, usize count) {
-        div.emitter_idx = u32(all.size());
+    auto push_volume = [&](usize i, Divider const& div, usize count) {
+        div_indices[i] = u32(all.size());
         auto* med = div.int_medium.data<Heterogeneous_Medium>();
         for (auto p = 0uz; p < count; ++p) {
             volumes[vol_idx] = Volume_Light{med, u32(p)};
@@ -561,9 +597,8 @@ Emitter::Emitter(
     };
     for (auto i = 0uz; i < dividers.size; ++i) {
         auto& div = hosts[i];
-        if (auto emission = emit_of(div)) push_area(div, emission);
-        else if (auto count = vol_of(div)) push_volume(div, count);
-        else div.emitter_idx = ~0u;
+        if (auto emission = emit_of(div)) push_area(i, div, emission);
+        else if (auto count = vol_of(div)) push_volume(i, div, count);
     }
     if (num_areas > 0uz) areas.buffer.unmap();
     if (num_volumes > 0uz) volumes.buffer.unmap();
@@ -574,6 +609,13 @@ Emitter::Emitter(
 
     lights = {buf<Radiator>{std::span<Radiator>{all}}, all.size()};
     if (num_finite == 0uz) return;
+
+    if (dividers.size > 0uz) {
+        auto indices = buf<u32>{std::span<u32>{div_indices}};
+        auto patch_ctx = Patch_Context{dividers.buffer, indices, u32(dividers.size)};
+        core::pipenc{recorder, patch, patch_ctx}.dispatch({u32(dividers.size), 1u, 1u});
+        recorder.retain(std::move(indices));
+    }
 
     auto n = u32(num_finite);
     auto num_nodes = usize(2u * n - 1u);
@@ -596,41 +638,28 @@ Emitter::Emitter(
     auto states = buf<u32>{usize(n), core::maxv<u32>};
     auto counter = buf<u32>{1uz, 0u};
 
-    auto ctx = Context{
-        lights.buffer,
-        bounds,
-        scene,
-        trails.buffer,
-        active,
-        alive,
-        keys,
-        kezs,
-        hist,
-        nodes.buffer,
-        parents,
-        clusters,
-        states,
-        counter,
-        n,
-        tiles,
-        0u,
-    };
+    auto init_ctx = Init_Context{lights.buffer, bounds, scene, active, alive, n};
+    core::pipenc{recorder, init, init_ctx}.dispatch({aligned, 1u, 1u});
 
-    core::pipenc{recorder, init, ctx}.dispatch({aligned, 1u, 1u});
-    core::pipenc{recorder, morton, ctx}.dispatch({n, 1u, 1u});
+    auto morton_ctx = Morton_Context{bounds, scene, active, alive, keys, nodes.buffer, counter};
+    core::pipenc{recorder, morton, morton_ctx}.dispatch({n, 1u, 1u});
 
+    auto radix_ctx = Radix_Context{alive, keys, kezs, hist, tiles, 0u};
     for (auto pass = 0u; pass < 8u; ++pass) {
-        ctx.shift = 32u + pass * 4u;
-        core::pipenc{recorder, histogram, ctx}.dispatch({aligned, 1u, 1u});
-        core::pipenc{recorder, scan, ctx}.dispatch({w, 1u, 1u});
-        core::pipenc{recorder, scatter, ctx}.dispatch({aligned, 1u, 1u});
-        std::swap(ctx.keys, ctx.kezs);
+        radix_ctx.shift = 32u + pass * 4u;
+        core::pipenc{recorder, histogram, radix_ctx}.dispatch({aligned, 1u, 1u});
+        core::pipenc{recorder, scan, radix_ctx}.dispatch({w, 1u, 1u});
+        core::pipenc{recorder, scatter, radix_ctx}.dispatch({aligned, 1u, 1u});
+        std::swap(radix_ctx.keys, radix_ctx.kezs);
     }
 
-    core::pipenc{recorder, leaf, ctx}.dispatch({n, 1u, 1u});
-    if (w > 1u) core::pipenc{recorder, build, ctx}.dispatch({aligned, 1u, 1u});
-    else core::pipenc{recorder, scalar, ctx}.dispatch({n, 1u, 1u});
-    core::pipenc{recorder, trail, ctx}.dispatch({n, 1u, 1u});
+    auto build_ctx = Build_Context{bounds, alive, radix_ctx.keys, nodes.buffer, parents, clusters, states, counter};
+    core::pipenc{recorder, leaf, build_ctx}.dispatch({n, 1u, 1u});
+    if (w > 1u) core::pipenc{recorder, build, build_ctx}.dispatch({aligned, 1u, 1u});
+    else core::pipenc{recorder, scalar, build_ctx}.dispatch({n, 1u, 1u});
+
+    auto trail_ctx = Trail_Context{alive, nodes.buffer, parents, trails.buffer};
+    core::pipenc{recorder, trail, trail_ctx}.dispatch({n, 1u, 1u});
 
     recorder.retain(
         std::move(bounds), std::move(scene), std::move(active), std::move(alive),
@@ -666,11 +695,11 @@ auto Emitter::sample(core::Ray_Context const& ctx, f32 u) const noexcept -> Emit
         if (sum == 0.f) return {};
         auto p_left = ci / sum;
         if (u_bvh < p_left) {
-            u_bvh /= p_left;
+            u_bvh = core::saturate<true>(u_bvh / p_left);
             pdf *= p_left;
             node_idx = node.left;
         } else {
-            u_bvh = (u_bvh - p_left) / (1.f - p_left);
+            u_bvh = core::saturate<true>(core::guarded_div(u_bvh - p_left, 1.f - p_left));
             pdf *= 1.f - p_left;
             node_idx = node.right;
         }

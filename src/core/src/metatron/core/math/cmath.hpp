@@ -18,9 +18,6 @@ using std::exp;
 using std::floor;
 using std::fma;
 using std::fmod;
-using std::isfinite;
-using std::isinf;
-using std::isnan;
 using std::log;
 using std::log2;
 using std::pow;
@@ -30,10 +27,7 @@ using std::sin;
 using std::sqrt;
 
 auto inline abs(f16 x) noexcept -> f16 { return __builtin_fabsf16(x); }
-auto inline constexpr isnan(f16 x) noexcept -> bool { return __builtin_isnan(x); }
-auto inline constexpr isinf(f16 x) noexcept -> bool { return __builtin_isinf(x); }
-auto inline constexpr isfinite(f16 x) noexcept -> bool { return __builtin_isfinite(x); }
-auto inline constexpr signbit(f16 x) noexcept -> bool { return __builtin_signbit(x); }
+auto constexpr signbit(f16 x) noexcept -> bool { return __builtin_signbit(x); }
 
 auto inline fmod(f16 x, f16 y) noexcept -> f16 { return __builtin_elementwise_fmod(x, y); }
 auto inline sqrt(f16 x) noexcept -> f16 { return __builtin_elementwise_sqrt(x); }

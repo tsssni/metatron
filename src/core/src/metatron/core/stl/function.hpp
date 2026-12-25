@@ -69,7 +69,7 @@ private:
 
     template<typename F>
     static constexpr dispatch vtable{std::type_identity<F>{}};
-    storage buffer;
+    mutable storage buffer;
     dispatch const* table = nullptr;
 };
 

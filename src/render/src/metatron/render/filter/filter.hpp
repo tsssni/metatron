@@ -2,6 +2,7 @@
 #include <metatron/render/filter/box.hpp>
 #include <metatron/render/filter/gaussian.hpp>
 #include <metatron/render/filter/lanczos.hpp>
+#include <metatron/core/stl/protocol.hpp>
 
 namespace mtt::render {
 

@@ -1,5 +1,6 @@
 #include <metatron/core/math/gaussian.hpp>
 #include <metatron/render/filter/gaussian.hpp>
+#include <metatron/core/infra/pipeline.hpp>
 
 namespace mtt::render {
 
@@ -32,8 +33,8 @@ Gaussian_Filter::Gaussian_Filter(Descriptor const& d, core::recorder& recorder) 
 }
 
 auto Gaussian_Filter::operator()(fv2 const& p) const noexcept -> f32 {
-    auto vx = core::gaussian(p[0], 0.f, sigma) - core::gaussian(radius[0], 0.f, sigma);
-    auto vy = core::gaussian(p[1], 0.f, sigma) - core::gaussian(radius[1], 0.f, sigma);
+    auto vx = core::max(0.f, core::gaussian(p[0], 0.f, sigma) - core::gaussian(radius[0], 0.f, sigma));
+    auto vy = core::max(0.f, core::gaussian(p[1], 0.f, sigma) - core::gaussian(radius[1], 0.f, sigma));
     return vx * vy;
 }
 

@@ -4,17 +4,29 @@
 namespace mtt::render {
 
 auto Independent_Sampler::start(Sampler_Context& ctx) const noexcept -> void {
-    auto seed = u32(core::murmur_hash(ctx.pixel, ctx.idx, ctx.seed));
-    auto rng = std::minstd_rand{seed};
-    auto distr = std::uniform_real_distribution<f32>{1e-4f, 1.f - 1e-4f};
-    std::memcpy(&ctx.data[0], &rng, sizeof(rng));
-    std::memcpy(&ctx.data[2], &distr, sizeof(distr));
+    auto seed = core::murmur_hash(ctx.pixel, ctx.idx, ctx.seed);
+    auto inc = (core::murmur_hash(ctx.seed, ctx.pixel) << 1) | 1ull;
+    auto state = 0ull;
+    state = state * 6364136223846793005ull + inc;
+    state += seed;
+    state = state * 6364136223846793005ull + inc;
+    ctx.data[0] = u32(state);
+    ctx.data[1] = u32(state >> 32);
+    ctx.data[2] = u32(inc);
+    ctx.data[3] = u32(inc >> 32);
 }
 
 auto Independent_Sampler::generate_1d(Sampler_Context& ctx) const noexcept -> f32 {
-    auto& rng = *(std::minstd_rand*)&ctx.data[0];
-    auto& distr = *(std::uniform_real_distribution<f32>*)&ctx.data[2];
-    return distr(rng);
+    auto state = u64(ctx.data[0]) | (u64(ctx.data[1]) << 32);
+    auto inc = u64(ctx.data[2]) | (u64(ctx.data[3]) << 32);
+    auto old = state;
+    state = old * 6364136223846793005ull + inc;
+    ctx.data[0] = u32(state);
+    ctx.data[1] = u32(state >> 32);
+    auto xorshifted = u32(((old >> 18u) ^ old) >> 27u);
+    auto rot = u32(old >> 59u);
+    auto x = (xorshifted >> rot) | (xorshifted << ((-rot) & 31u));
+    return core::saturate<true>(x * 0x1p-32f);
 }
 
 auto Independent_Sampler::generate_2d(Sampler_Context& ctx) const noexcept -> fv2 {

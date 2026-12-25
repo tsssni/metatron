@@ -10,10 +10,7 @@ auto Homogeneous_Medium::Iterator::march(f32 u) noexcept -> Medium_Interaction<H
     auto sigma_maj = sigma_t;
     auto sigma_n = fv4{0.f};
 
-    auto distr = core::Exponential_Distribution{sigma_t[0]};
-    auto t_u = distr.sample(u);
-    auto t = core::min(t_u, t_max);
-    auto pdf = t < t_max ? distr.pdf(t) : distr.pdf(t) / sigma_t[0];
+    auto t = core::min(t_max, core::Exponential_Distribution{sigma_t[0]}.sample(u));
     auto sigma_e = (lambda & medium->sigma_e);
     auto transmittance = core::exp(-sigma_maj * t);
 

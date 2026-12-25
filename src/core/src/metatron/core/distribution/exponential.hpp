@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/math/arithmetic.hpp>
 #include <metatron/core/math/cmath.hpp>
 
 namespace mtt::core {
@@ -10,7 +11,8 @@ struct Exponential_Distribution final {
 };
 
 auto constexpr Exponential_Distribution::sample(f32 u) const noexcept -> f32 {
-    return -log(1.f - u) / a;
+    if (a < epsilon<f32>) return high<f32>;
+    return -log(1.f - saturate<true>(u)) / a;
 }
 
 auto constexpr Exponential_Distribution::pdf(f32 x) const noexcept -> f32 {

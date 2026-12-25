@@ -20,9 +20,9 @@ auto add(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noex
 template<typename T>
 auto sub(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
 template<typename T>
-auto min(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
+auto min(T& dst, T value) noexcept -> T;
 template<typename T>
-auto max(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
+auto max(T& dst, T value) noexcept -> T;
 
 }
 

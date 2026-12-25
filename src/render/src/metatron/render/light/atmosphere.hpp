@@ -3,10 +3,9 @@
 #include <metatron/core/distribution/cone.hpp>
 #include <metatron/core/distribution/discrete.hpp>
 #include <metatron/core/distribution/gaussian.hpp>
+#include <metatron/core/infra/command.hpp>
 
 namespace mtt::render {
-
-auto init_atmosphere() noexcept -> void;
 
 auto constexpr atmo_num_lambda = 11;
 auto constexpr atmo_num_turbility = 10;
@@ -43,12 +42,6 @@ struct Atmosphere_Light final {
         Spectrum CIE_Y{};
     };
 
-    buf<f32> static sky_params_table;
-    buf<f32> static sky_radiance_table;
-    buf<f32> static sun_radiance_table;
-    buf<f32> static sun_limb_table;
-    buf<f32> static tgmm_table;
-
     fv3 d;
     fm44 t;
     f32 turbidity;
@@ -56,14 +49,14 @@ struct Atmosphere_Light final {
     f32 cos_sun;
     f32 phi_sun;
     f32 area;
-    f32 w_sky;
+    buf<f32> w_sky;
     buf<f32> sky_params;
     buf<f32> sky_radiance;
     buf<f32> sun_radiance;
     buf<f32> sun_limb;
     buf<core::Truncated_Gaussian_Distribution> tgmm_phi_distr;
     buf<core::Truncated_Gaussian_Distribution> tgmm_theta_distr;
-    core::Array_Distribution tgmm_distr;
+    buf<core::Discrete_Distribution<tgmm_num_gaussian>> tgmm_distr;
     core::Cone_Distribution sun_distr;
 
     Atmosphere_Light(Descriptor const& d, core::recorder& recorder) noexcept;
@@ -73,25 +66,6 @@ struct Atmosphere_Light final {
     auto operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction;
     // TGMM sky sampling: https://diglib.eg.org/items/b3f1efca-1d13-44d0-ad60-741c4abe3d21
     auto sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction;
-
-    struct State {
-        f32 cos_theta;
-        f32 cos_gamma;
-        f32 gamma;
-        f32 sqrt_cos_theta;
-        i32 segment;
-        f32 x;
-        f32 cos_psi;
-        State(f32 cos_theta, f32 cos_gamma, f32 cos_sun) noexcept;
-    };
-
-    auto hosek_sky(i32 idx, State const& s) const noexcept -> f32;
-    auto hosek_sun(i32 idx, State const& s) const noexcept -> f32;
-    auto hosek_limb(i32 idx, State const& s) const noexcept -> f32;
-
-private:
-    auto hosek(f32 lambda, State const& s) const noexcept -> f32;
-    auto split(f32 lambda) const noexcept -> std::tuple<i32, i32, f32>;
 };
 
 }

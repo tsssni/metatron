@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/render/shape/interaction.hpp>
+#include <metatron/core/infra/accel.hpp>
 #include <string_view>
 
 namespace mtt::render {

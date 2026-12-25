@@ -1,5 +1,5 @@
 #pragma once
-#include <metatron/core/infra/prelude.hpp>
+#include <metatron/core/infra/image.hpp>
 #include <metatron/core/math/bounding-box.hpp>
 
 namespace mtt::render {

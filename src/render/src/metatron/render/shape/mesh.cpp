@@ -91,9 +91,9 @@ auto Mesh::normal_cone(core::Transform const& t, usize idx) const noexcept -> co
     auto v0 = fv3{t | core::expand(vertices[prim[0]], 1.f)};
     auto v1 = fv3{t | core::expand(vertices[prim[1]], 1.f)};
     auto v2 = fv3{t | core::expand(vertices[prim[2]], 1.f)};
-    auto gn = core::cross(v1 - v0, v2 - v0);
-    if (core::dot(gn, gn) < core::epsilon<f32>) return {};
-    return {core::normalize(gn), 1.f};
+    auto gn = core::normalize<true>(core::cross(v1 - v0, v2 - v0));
+    if (gn == fv3{0.f}) return {{0.f, 1.f, 0.f}, -1.f};
+    return {gn, 1.f};
 }
 
 auto Mesh::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
@@ -114,9 +114,11 @@ auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize i
     auto pdf = this->pdf(r, np, idx);
     auto prim = indices[idx];
     auto p = blerp(vertices.buffer.ptr, bary, idx);
-    auto n = blerp(normals.ptr, bary, idx);
-    auto gn = core::normalize(core::cross(vertices[prim[1]] - vertices[prim[0]], vertices[prim[2]] - vertices[prim[0]]));
-    auto tn = core::gram_schmidt(dpdu[idx], n);
+    auto n = core::normalize<true>(blerp(normals.ptr, bary, idx));
+    auto gn = core::normalize<true>(core::cross(vertices[prim[1]] - vertices[prim[0]], vertices[prim[2]] - vertices[prim[0]]));
+    if (n == fv3{0.f}) n = gn;
+    auto tn = core::normalize<true>(core::gram_schmidt(dpdu[idx], n));
+    if (tn == fv3{0.f}) tn = core::orthogonalize(n)[0];
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
 
@@ -129,21 +131,15 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
         return core::dot(v, v) < core::epsilon<f32>;
     };
 
-    auto a = core::normalize(vertices[prim[0]] - ctx.r.o);
-    auto b = core::normalize(vertices[prim[1]] - ctx.r.o);
-    auto c = core::normalize(vertices[prim[2]] - ctx.r.o);
-    if (false
-        || validate_vector(a)
-        || validate_vector(b)
-        || validate_vector(c)) return {};
+    auto a = core::normalize<true>(vertices[prim[0]] - ctx.r.o);
+    auto b = core::normalize<true>(vertices[prim[1]] - ctx.r.o);
+    auto c = core::normalize<true>(vertices[prim[2]] - ctx.r.o);
+    if (validate_vector(a) || validate_vector(b) || validate_vector(c)) return {};
 
-    auto n_ab = core::normalize(core::cross(b, a));
-    auto n_bc = core::normalize(core::cross(c, b));
-    auto n_ca = core::normalize(core::cross(a, c));
-    if (false
-        || validate_vector(n_ab)
-        || validate_vector(n_bc)
-        || validate_vector(n_ca)) return {};
+    auto n_ab = core::normalize<true>(core::cross(b, a));
+    auto n_bc = core::normalize<true>(core::cross(c, b));
+    auto n_ca = core::normalize<true>(core::cross(a, c));
+    if (validate_vector(n_ab) || validate_vector(n_bc) || validate_vector(n_ca)) return {};
 
     auto alpha = core::angle(n_ab, -n_ca);
     auto beta = core::angle(n_bc, -n_ab);
@@ -169,37 +165,37 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
     auto k_1 = cos_p + cos_a;
     auto k_2 = sin_p - sin_a * dot(a, b);
     auto cos_ac1 = core::guarded_div(k_2 + (k_2 * cos_p - k_1 * sin_p) * cos_a, (k_2 * sin_p + k_1 * cos_p) * sin_a);
-    auto sin_ac1 = core::pow<1, 2>(1.f - cos_ac1 * cos_ac1);
-    auto c_1 = cos_ac1 * a + sin_ac1 * core::normalize(core::gram_schmidt(c, a));
+    auto sin_ac1 = core::pow<1, 2, true>(1.f - cos_ac1 * cos_ac1);
+    auto c_1 = cos_ac1 * a + sin_ac1 * core::normalize<true>(core::gram_schmidt(c, a));
 
     auto cos_bc1 = core::dot(b, c_1);
     auto cos_bc2 = 1.f - u_w[1] * (1.f - cos_bc1);
-    auto sin_bc2 = core::pow<1, 2>(1.f - cos_bc2 * cos_bc2);
-    auto d = cos_bc2 * b + sin_bc2 * core::normalize(core::gram_schmidt(c_1, b));
+    auto sin_bc2 = core::pow<1, 2, true>(1.f - cos_bc2 * cos_bc2);
+    auto d = cos_bc2 * b + sin_bc2 * core::normalize<true>(core::gram_schmidt(c_1, b));
 
     auto v = core::vector<fv3, 3>{
         vertices[prim[0]],
         vertices[prim[1]],
         vertices[prim[2]],
     };
-    auto [t, b_1, b_2] = core::cramer(
-        core::transpose(fm33{-d, v[1] - v[0], v[2] - v[0]}),
-        ctx.r.o - v[0]
-    );
+    auto gn = core::normalize<true>(core::cross(v[1] - v[0], v[2] - v[0]));
+    if (gn == fv3{0.f} || core::dot(d, gn) >= -core::epsilon<f32>) return {};
+    auto [t, b_1, b_2] = core::cramer(core::transpose(fm33{-d, v[1] - v[0], v[2] - v[0]}), ctx.r.o - v[0]);
     b_1 = core::clamp(b_1, 0.f, 1.f);
     b_2 = core::clamp(b_2, 0.f, 1.f);
     if (b_1 + b_2 > 1.f) {
-        b_1 /= (b_1 + b_2);
-        b_2 /= (b_1 + b_2);
+        auto s = b_1 + b_2;
+        b_1 /= s;
+        b_2 /= s;
     }
     auto bary = fv3{1.f - b_1 - b_2, b_1, b_2};
 
-    auto n = blerp(normals.ptr, bary, idx);
-    auto gn = core::normalize(core::cross(v[1] - v[0], v[2] - v[0]));
-    if (core::dot(d, gn) >= 0.f) return {};
+    auto n = core::normalize<true>(blerp(normals.ptr, bary, idx));
+    if (n == fv3{0.f}) n = gn;
     auto pdf = this->pdf({ctx.r.o, d}, ctx.n, idx);
     auto p = ctx.r.o + t * d;
-    auto tn = core::gram_schmidt(dpdu[idx], n);
+    auto tn = core::normalize<true>(core::gram_schmidt(dpdu[idx], n));
+    if (tn == fv3{0.f}) tn = core::orthogonalize(n)[0];
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
     return {p, n, gn, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};

@@ -7,7 +7,7 @@ namespace mtt::core {
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/hash.h
 
 template<typename... Args>
-auto murmur_hash(Args... args) -> u64 {
+auto murmur_hash(Args... args) noexcept -> u64 {
     auto constexpr n = (sizeof(Args) + ... + 0);
     auto key = std::array<byte, n>{};
     auto offset = 0ull;
@@ -64,7 +64,7 @@ auto murmur_hash(Args... args) -> u64 {
     return h;
 }
 
-auto inline constexpr mix_bits(u32 x) noexcept -> u32 {
+auto constexpr mix_bits(u32 x) noexcept -> u32 {
     x ^= (x >> 16);
     x *= 0x7feb352du;
     x ^= (x >> 15);
@@ -73,7 +73,7 @@ auto inline constexpr mix_bits(u32 x) noexcept -> u32 {
     return x;
 }
 
-auto inline constexpr mix_bits(u64 x) noexcept -> u64 {
+auto constexpr mix_bits(u64 x) noexcept -> u64 {
     x ^= (x >> 31);
     x *= 0x7fb5d329728ea185ull;
     x ^= (x >> 27);
@@ -82,7 +82,7 @@ auto inline constexpr mix_bits(u64 x) noexcept -> u64 {
     return x;
 }
 
-auto inline constexpr biject_permute(u32 i, u32 n, u32 seed) noexcept -> u32 {
+auto constexpr biject_permute(u32 i, u32 n, u32 seed) noexcept -> u32 {
     // set 1 for bits below highest 1
     auto w = n - 1;
     w |= w >> 1;

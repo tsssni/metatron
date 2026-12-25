@@ -7,12 +7,12 @@ namespace mtt::core {
 
 struct Cone final {
     fv3 w = {0.f};
-    f32 cos_theta = inf<f32>;
+    f32 cos_theta = -2.f;
 };
 
 auto constexpr merge(Cone const& a, Cone const& b) noexcept -> Cone {
-    if (a.cos_theta == inf<f32>) return b;
-    if (b.cos_theta == inf<f32>) return a;
+    if (a.cos_theta < -1.f) return b;
+    if (b.cos_theta < -1.f) return a;
 
     auto theta_a = acos(a.cos_theta);
     auto theta_b = acos(b.cos_theta);
@@ -32,7 +32,7 @@ auto constexpr merge(Cone const& a, Cone const& b) noexcept -> Cone {
 }
 
 auto constexpr dotmax(Cone const& c, fv3 const& v) noexcept -> f32 {
-    if (c.cos_theta == inf<f32>) return -1.f;
+    if (c.cos_theta < -1.f) return -1.f;
     auto cos_t = clamp(dot(c.w, v), -1.f, 1.f);
     if (cos_t >= c.cos_theta) return 1.f;
 
@@ -42,7 +42,7 @@ auto constexpr dotmax(Cone const& c, fv3 const& v) noexcept -> f32 {
 }
 
 auto constexpr dotmax(Cone const& a, Cone const& b) noexcept -> f32 {
-    if (a.cos_theta == inf<f32> || b.cos_theta == inf<f32>) return -1.f;
+    if (a.cos_theta < -1.f || b.cos_theta < -1.f) return -1.f;
     auto cos_t = clamp(dot(a.w, b.w), -1.f, 1.f);
     if (cos_t >= a.cos_theta) return 1.f;
 

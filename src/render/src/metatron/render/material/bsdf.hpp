@@ -1,6 +1,6 @@
 #pragma once
 #include <metatron/render/material/interaction.hpp>
-#include <metatron/core/infra/prelude.hpp>
+#include <metatron/core/infra/vector.hpp>
 
 namespace mtt::render {
 

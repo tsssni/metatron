@@ -1,6 +1,6 @@
 #pragma once
 #include <metatron/render/sampler/context.hpp>
-#include <metatron/core/infra/prelude.hpp>
+#include <metatron/core/infra/buffer.hpp>
 
 namespace mtt::render {
 

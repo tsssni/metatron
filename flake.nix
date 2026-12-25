@@ -42,21 +42,11 @@
                 cmake-language-server
                 lldb
                 nushell
-                ruff
-                ty
               ]
               ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [
                 hotspot
                 perf
               ];
-            shellHook =
-              ""
-              + lib.optionalString pkgs.stdenv.hostPlatform.isLinux ''
-                export VK_LAYER_PATH=${pkgs.vulkan-validation-layers}/share/vulkan/explicit_layer.d
-              ''
-              + lib.optionalString pkgs.stdenv.hostPlatform.isDarwin ''
-                export MTL_DEBUG_LAYER=1
-              '';
           };
         };
     };

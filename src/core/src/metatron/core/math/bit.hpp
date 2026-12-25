@@ -5,7 +5,7 @@
 namespace mtt::core {
 
 template<std::unsigned_integral T>
-auto constexpr bit_reverse(T x) -> T {
+auto constexpr bit_reverse(T x) noexcept -> T {
     if constexpr (std::same_as<T, u32>) {
         x = (x << 16) | (x >> 16);
         x = ((x & 0x00ff00ff) << 8) | ((x & 0xff00ff00) >> 8);

@@ -1,4 +1,5 @@
 #include <metatron/render/photo/film.hpp>
+#include <metatron/core/infra/atomic.hpp>
 
 namespace mtt::render {
 
@@ -39,7 +40,7 @@ auto Film::operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -
     auto pxpos = fv2{pixel} + 0.5f + intr.p;
     auto uv = pxpos / fv2{image_size};
     auto fpos = (uv - 0.5f) * fv2{-1.f, 1.f} * film_size;
-    auto dxdy = core::sign(fpos + this->dxdy - film_size / 2.f) * this->dxdy;
+    auto dxdy = fv2{core::sign<true>(film_size / 2.f - (fpos + this->dxdy))} * this->dxdy;
 
     return {
         this,

@@ -56,14 +56,14 @@ auto queue::operator=(queue&&) noexcept -> queue& = default;
 
 auto queue::reset() noexcept -> void {}
 
-recorder::recorder(queue* q, std::vector<std::tuple<timeline*, u64>>&& ts) noexcept
+recorder::recorder(queue* q, timelines&& ts) noexcept
 : impl(std::make_unique<contents>(q, std::move(ts))) {}
 
 recorder::~recorder() noexcept = default;
 recorder::recorder(recorder&&) noexcept = default;
 auto recorder::operator=(recorder&&) noexcept -> recorder& = default;
 
-auto recorder::submit(std::vector<std::tuple<timeline*, u64>>&& ts) noexcept -> void {
+auto recorder::submit(timelines&& ts) noexcept -> void {
     auto c = std::move(*impl);
     for (auto [t, count] : c.waits) t->wait(count);
     for (auto& cmd : c.commands) cmd();

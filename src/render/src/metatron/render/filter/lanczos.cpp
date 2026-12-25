@@ -1,4 +1,5 @@
 #include <metatron/render/filter/lanczos.hpp>
+#include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/math/trigonometric.hpp>
 
 namespace mtt::render {

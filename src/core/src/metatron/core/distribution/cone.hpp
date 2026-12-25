@@ -16,7 +16,7 @@ auto constexpr Cone_Distribution::sample(fv2 const& u) const noexcept -> fv3 {
 }
 
 auto constexpr Cone_Distribution::pdf() const noexcept -> f32 {
-    return 1.f / (2.f * pi * (1.f - cos_theta_max));
+    return guarded_div(1.f, 2.f * pi * (1.f - cos_theta_max));
 }
 
 }

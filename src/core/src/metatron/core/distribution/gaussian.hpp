@@ -31,8 +31,7 @@ auto constexpr Truncated_Gaussian_Distribution::update(f32 mu, f32 sigma, f32 a,
 }
 
 auto constexpr Truncated_Gaussian_Distribution::sample(f32 u) const noexcept -> f32 {
-    auto s = lerp(cdf_a, cdf_b, u);
-    s = clamp(s, epsilon<f32>, 1.f - epsilon<f32>);
+    auto s = saturate<true>(lerp(cdf_a, cdf_b, u));
     return pow<1, 2>(2.f) * erfinv(2.f * s - 1.f) * sigma + mu;
 }
 

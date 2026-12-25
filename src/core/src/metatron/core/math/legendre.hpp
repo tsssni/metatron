@@ -5,7 +5,7 @@
 namespace mtt::core {
 
 template<floating_point T>
-auto constexpr legendre(i32 l, T x) -> T {
+auto constexpr legendre(i32 l, T x) noexcept -> T {
     if (l <= 1) return l == 0 ? 1 : x;
     auto l0 = T(0), l1 = x, l2 = T(1);
     auto k0 = T(3), k1 = T(2), k2 = T(1);
@@ -21,7 +21,7 @@ auto constexpr legendre(i32 l, T x) -> T {
 }
 
 template<floating_point T>
-auto constexpr legendre(i32 l, i32 m, T x) -> T {
+auto constexpr legendre(i32 l, i32 m, T x) noexcept -> T {
     auto mm = T(1);
     if (m > 0) {
         auto s = pow<1, 2>((T(1) - x) * (T(1) + x));
@@ -39,7 +39,7 @@ auto constexpr legendre(i32 l, i32 m, T x) -> T {
     auto lm2m = mm;
     auto lm1m = mmp1;
     for (auto i = m + 2; i <= l; ++i) {
-        auto im = (T(0) + (T(2) * i - T(1)) * x * lm1m - (i + m - T(1)) * lm2m) / (l - m);
+        auto im = (T(0) + (T(2) * i - T(1)) * x * lm1m - (i + m - T(1)) * lm2m) / (i - m);
         lm2m = lm1m;
         lm1m = im;
     }
@@ -49,7 +49,7 @@ auto constexpr legendre(i32 l, i32 m, T x) -> T {
 }
 
 template<floating_point T>
-auto constexpr legendre_derivative(i32 l, T x) -> std::tuple<T, T> {
+auto constexpr legendre_derivative(i32 l, T x) noexcept -> std::tuple<T, T> {
     if (l == 0) return {T(1), T(0)};
     else if (l == 1) return {T(x), T(1)};
     auto l0 = T(0), l1 = x, l2 = T(1);

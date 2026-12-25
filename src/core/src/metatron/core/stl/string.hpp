@@ -10,14 +10,14 @@ template<>
 struct hash<std::string> final {
     using hasher = std::hash<std::string_view>;
     using is_transparent = void;
-    auto operator()(char const* str) const;
-    auto operator()(std::string const& str) const;
-    auto operator()(std::string_view str) const;
+    auto operator()(char const* str) const noexcept;
+    auto operator()(std::string const& str) const noexcept;
+    auto operator()(std::string_view str) const noexcept;
 };
 
-auto inline hash<std::string>::operator()(char const* str) const { return hasher{}(str); }
-auto inline hash<std::string>::operator()(std::string const& str) const { return hasher{}(str); }
-auto inline hash<std::string>::operator()(std::string_view str) const { return hasher{}(str); }
+auto inline hash<std::string>::operator()(char const* str) const noexcept { return hasher{}(str); }
+auto inline hash<std::string>::operator()(std::string const& str) const noexcept { return hasher{}(str); }
+auto inline hash<std::string>::operator()(std::string_view str) const noexcept { return hasher{}(str); }
 
 template<typename T>
 using table =
