@@ -1,4 +1,6 @@
 #pragma once
+#include <metatron/core/infra/command.hpp>
+#include <metatron/core/infra/vector.hpp>
 #include <metatron/core/stl/protocol.hpp>
 #include <memory>
 

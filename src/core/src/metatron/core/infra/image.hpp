@@ -107,9 +107,16 @@ concept imagable = array<fv4, iv4, uv4>::contains<R> && (dims == 2 || dims == 3)
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 struct image final {
-    struct pixel;
     auto static constexpr sampled = 1uz << 0;
     auto static constexpr storage = 1uz << 1;
+
+    struct pixel final {
+        u32 idx;
+        uzv4 xyzw;
+
+        operator R() const noexcept;
+        auto operator=(R const& v) noexcept -> pixel& requires((usage & storage) != 0);
+    };
 
     u32 idx = maxv<u32>;
     image() noexcept = default;
@@ -152,15 +159,22 @@ image<R, dims, usage, unique>::image(image&& rhs) noexcept requires(unique)
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::operator=(image&& rhs) noexcept -> image& requires(unique) {
-    auto next = std::exchange(rhs.idx, maxv<u32>);
+    if (this == &rhs) return *this;
     destroy();
-    idx = next;
+    idx = std::exchange(rhs.idx, maxv<u32>);
     return *this;
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::~image() noexcept requires(unique) { destroy(); }
+
+template<typename R, usize dims, usize usage, bool unique>
+requires imagable<R, dims, usage>
+auto image<R, dims, usage, unique>::operator[](uzv3 xyz) noexcept -> pixel requires((usage & storage) != 0) {
+    auto xyzw = dims == 2 ? uzv4{xyz[0], xyz[1], 0, xyz[2]} : uzv4{xyz[0], xyz[1], xyz[2], 0};
+    return {idx, xyzw};
+}
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
@@ -220,3 +234,4 @@ using urw3v = urw<3, false>;
 }
 
 #include <metatron/core/backend/image.hpp>
+#include <metatron/core/native/image.hpp>

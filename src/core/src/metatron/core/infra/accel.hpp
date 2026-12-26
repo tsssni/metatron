@@ -61,3 +61,5 @@ struct accelenc final {
 };
 
 }
+
+#include <metatron/core/native/accel.hpp>

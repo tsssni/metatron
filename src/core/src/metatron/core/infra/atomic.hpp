@@ -26,4 +26,4 @@ auto max(T& dst, T value) noexcept -> T;
 
 }
 
-#include <metatron/core/backend/atomic.hpp>
+#include <metatron/core/native/atomic.hpp>

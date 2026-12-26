@@ -1,8 +1,8 @@
 #include <metatron/core/distribution/sphere.hpp>
 #include <metatron/render/shape/sphere.hpp>
 #include <metatron/core/distribution/cone.hpp>
-#include <metatron/core/infra/quaternion.hpp>
 #include <metatron/core/infra/cmath.hpp>
+#include <metatron/core/infra/quaternion.hpp>
 
 namespace mtt::render {
 
