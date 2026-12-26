@@ -2,7 +2,7 @@
 #include <metatron/render/spectra/spectrum.hpp>
 #include <metatron/core/infra/memory.hpp>
 #include <metatron/core/infra/pipeline.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <ktx.h>

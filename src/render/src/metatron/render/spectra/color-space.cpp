@@ -23,8 +23,8 @@ Color_Space::Color_Space(Descriptor const& d, core::recorder& recorder) noexcept
         xyY_to_XYZ({rgbw[2], 1.f}),
     });
     auto inv_rgb = core::inverse(prims);
-    auto c = inv_rgb | w;
-    this->to_XYZ = prims | fm33{c[0], c[1], c[2]};
+    auto c = w | inv_rgb;
+    this->to_XYZ = fm33{c[0], c[1], c[2]} | prims;
     from_XYZ = core::inverse(this->to_XYZ);
 
     auto coeff = core::filesystem::find(path);

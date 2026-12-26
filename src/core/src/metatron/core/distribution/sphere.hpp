@@ -1,6 +1,6 @@
 #pragma once
 #include <metatron/core/distribution/disk.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/sphere.hpp>
 
 namespace mtt::core {

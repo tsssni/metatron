@@ -1,6 +1,6 @@
 #include <metatron/render/light/environment.hpp>
 #include <metatron/core/distribution/sphere.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 
 namespace mtt::render {
 

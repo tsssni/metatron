@@ -16,65 +16,58 @@
             }
         },
         {
-            "name": "dev",
-            "hidden": true,
+            "name": "dev-cpu",
             "inherits": "default",
             "cacheVariables": {
+                "MTT_CORE_HOST": "ON",
+                "MTT_CORE_CPU": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
         {
-            "name": "rel",
-            "hidden": true,
+            "name": "dev-vulkan",
             "inherits": "default",
             "cacheVariables": {
+                "MTT_CORE_HOST": "ON",
+                "MTT_CORE_VULKAN": "ON",
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "dev-metal",
+            "inherits": "default",
+            "cacheVariables": {
+                "MTT_CORE_HOST": "ON",
+                "MTT_CORE_METAL": "ON",
+                "CMAKE_BUILD_TYPE": "RelWithDebInfo"
+            }
+        },
+        {
+            "name": "rel-cpu",
+            "inherits": "default",
+            "cacheVariables": {
+                "MTT_CORE_HOST": "ON",
+                "MTT_CORE_CPU": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         },
         {
-            "name": "cpu",
-            "hidden": true,
-            "cacheVariables": {
-                "MTT_CORE_CPU": "ON"
-            }
-        },
-        {
-            "name": "vulkan",
-            "hidden": true,
-            "cacheVariables": {
-                "MTT_CORE_VULKAN": "ON"
-            }
-        },
-        {
-            "name": "metal",
-            "hidden": true,
-            "cacheVariables": {
-                "MTT_CORE_METAL": "ON"
-            }
-        },
-        {
-            "name": "dev-cpu",
-            "inherits": ["dev", "cpu"]
-        },
-        {
-            "name": "dev-vulkan",
-            "inherits": ["dev", "vulkan"]
-        },
-        {
-            "name": "dev-metal",
-            "inherits": ["dev", "metal"]
-        },
-        {
-            "name": "rel-cpu",
-            "inherits": ["rel", "cpu"]
-        },
-        {
             "name": "rel-vulkan",
-            "inherits": ["rel", "vulkan"]
+            "inherits": "default",
+            "cacheVariables": {
+                "MTT_CORE_HOST": "ON",
+                "MTT_CORE_VULKAN": "ON",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
         },
         {
             "name": "rel-metal",
-            "inherits": ["rel", "metal"]
+            "inherits": "default",
+            "cacheVariables": {
+                "MTT_CORE_HOST": "ON",
+                "MTT_CORE_METAL": "ON",
+                "CMAKE_BUILD_TYPE": "Release"
+            }
         }
     ],
     "version": 8

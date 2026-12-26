@@ -2,7 +2,7 @@
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/quaternion.hpp>
 #include <metatron/core/infra/subgroup.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/integral.hpp>
 #include <metatron/core/math/trigonometric.hpp>
 #include <metatron/core/stl/concept.hpp>
@@ -327,7 +327,7 @@ struct Integral_Context final {
         auto cos_gamma = 0.5f * ((1.f - ctx.cos_sun) * row[0] + (1.f + ctx.cos_sun));
         auto sin_gamma = core::pow<1, 2>(1.f - core::pow<2>(cos_gamma));
         auto wi_sun = fv3{sin_gamma * cos_phi, cos_gamma, sin_gamma * sin_phi};
-        wi_sun = core::normalize(fv3{ctx.t | core::expand(wi_sun, 0.f)});
+        wi_sun = core::normalize(fv3{core::expand(wi_sun, 0.f) | ctx.t});
         auto sun_state = State{core::unit_to_cos_theta(wi_sun), cos_gamma, ctx.cos_sun};
 
         auto luminance = fv2{0.f};
@@ -515,7 +515,7 @@ auto Atmosphere_Light::sample(core::Ray_Context const& ctx, fv3 const& u) const 
         wi = core::unit_spherical_to_cartesian({theta, phi});
     } else {
         auto u_sun = fv2{(u[0] - w) / (1.f - w), u[1]};
-        wi = core::normalize(fv3{t | core::expand(sun_distr.sample(u_sun), 0.f)});
+        wi = core::normalize(fv3{core::expand(sun_distr.sample(u_sun), 0.f) | t});
     }
     return (*this)({ctx.r.o, wi}, ctx.lambda);
 }

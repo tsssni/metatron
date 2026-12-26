@@ -21,11 +21,12 @@ struct Transform final {
     constexpr explicit Transform(fm44 const& m) noexcept;
 
     constexpr explicit operator fm44() const noexcept;
-    template<Transformable T, typename Type = std::remove_cvref_t<T>>
-    auto constexpr operator|(T&& rhs) const noexcept;
-    template<Transformable T, typename Type = std::remove_cvref_t<T>>
-    auto constexpr operator^(T&& rhs) const noexcept;
 };
+
+template<Transformable T, typename Type = std::remove_cvref_t<T>>
+auto constexpr operator|(T&& lhs, Transform const& rhs) noexcept;
+template<Transformable T, typename Type = std::remove_cvref_t<T>>
+auto constexpr operator^(T&& lhs, Transform const& rhs) noexcept;
 
 constexpr Transform::Transform(std::initializer_list<Transform> list) noexcept {
     for (auto& t : list)
@@ -40,41 +41,41 @@ constexpr Transform::Transform(fm44 const& m) noexcept
 constexpr Transform::operator fm44() const noexcept { return transform; }
 
 template<Transformable T, typename Type>
-auto constexpr Transform::operator|(T && rhs) const noexcept {
+auto constexpr operator|(T&& lhs, Transform const& rhs) noexcept {
     if constexpr (std::same_as<Type, fv4>) {
-        return transform | rhs;
+        return lhs | rhs.transform;
     } else if constexpr (std::same_as<Type, fv3>) {
-        return normalize<true>(shrink(expand(rhs, 0.f) | inv_transform));
+        return normalize<true>(shrink(rhs.inv_transform | expand(lhs, 0.f)));
     } else if constexpr (std::same_as<Type, Ray>) {
-        auto r = rhs;
-        r.o = *this | expand(r.o, 1.f);
-        r.d = *this | expand(r.d, 0.f);
+        auto r = lhs;
+        r.o = expand(r.o, 1.f) | rhs;
+        r.d = expand(r.d, 0.f) | rhs;
         return r;
     } else if constexpr (std::same_as<Type, Ray_Differential>) {
-        auto ray = rhs;
-        ray.r = *this | rhs.r;
-        ray.rx = *this | rhs.rx;
-        ray.ry = *this | rhs.ry;
+        auto ray = lhs;
+        ray.r = lhs.r | rhs;
+        ray.rx = lhs.rx | rhs;
+        ray.ry = lhs.ry | rhs;
         return ray;
     }
 }
 
 template<Transformable T, typename Type>
-auto constexpr Transform::operator^(T && rhs) const noexcept {
+auto constexpr operator^(T&& lhs, Transform const& rhs) noexcept {
     if constexpr (std::same_as<Type, fv4>) {
-        return inv_transform | rhs;
+        return lhs | rhs.inv_transform;
     } else if constexpr (std::same_as<Type, fv3>) {
-        return normalize<true>(shrink(expand(rhs, 0.f) | transform));
+        return normalize<true>(shrink(rhs.transform | expand(lhs, 0.f)));
     } else if constexpr (std::same_as<Type, Ray>) {
-        auto r = rhs;
-        r.o = *this ^ expand(r.o, 1.f);
-        r.d = *this ^ expand(r.d, 0.f);
+        auto r = lhs;
+        r.o = expand(r.o, 1.f) ^ rhs;
+        r.d = expand(r.d, 0.f) ^ rhs;
         return r;
     } else if constexpr (std::same_as<Type, Ray_Differential>) {
-        auto ray = rhs;
-        ray.r = *this ^ rhs.r;
-        ray.rx = *this ^ rhs.rx;
-        ray.ry = *this ^ rhs.ry;
+        auto ray = lhs;
+        ray.r = lhs.r ^ rhs;
+        ray.rx = lhs.rx ^ rhs;
+        ray.ry = lhs.ry ^ rhs;
         return ray;
     }
 }
@@ -90,17 +91,17 @@ auto constexpr inverse(Transform const& t) noexcept -> Transform {
 
 namespace mtt {
 
-auto constexpr operator|(core::Transform const& t, core::Ray_Context const& ctx) noexcept -> core::Ray_Context {
+auto constexpr operator|(core::Ray_Context const& ctx, core::Transform const& t) noexcept -> core::Ray_Context {
     auto result = ctx;
-    result.r = t | result.r;
-    result.n = t | result.n;
+    result.r = result.r | t;
+    result.n = result.n | t;
     return result;
 }
 
-auto constexpr operator^(core::Transform const& t, core::Ray_Context const& ctx) noexcept -> core::Ray_Context {
+auto constexpr operator^(core::Ray_Context const& ctx, core::Transform const& t) noexcept -> core::Ray_Context {
     auto result = ctx;
-    result.r = t ^ result.r;
-    result.n = t ^ result.n;
+    result.r = result.r ^ t;
+    result.n = result.n ^ t;
     return result;
 }
 

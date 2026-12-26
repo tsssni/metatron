@@ -1,6 +1,6 @@
 #include <metatron/core/infra/image.hpp>
 #include <metatron/core/backend/context.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <array>
 
 namespace mtt::core {
