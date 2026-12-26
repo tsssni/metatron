@@ -1,8 +1,8 @@
 #include <metatron/render/emitter/emitter.hpp>
 #include <metatron/core/infra/atomic.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/subgroup.hpp>
-#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/encode.hpp>
 #include <array>
 #include <bit>

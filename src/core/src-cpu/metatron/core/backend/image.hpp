@@ -32,23 +32,20 @@ auto update(u32& idx, std::unique_ptr<data> next) noexcept -> void;
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-struct image<R, dims, usage, unique>::pixel final {
-    u32 idx;
-    uzv4 xyzw;
+image<R, dims, usage, unique>::pixel::operator R() const noexcept {
+    auto v = R{};
+    auto* d = img::at(idx);
+    d->load(*d, xyzw, (void*)&v);
+    return v;
+}
 
-    operator R() const noexcept {
-        auto v = R{};
-        auto* d = img::at(idx);
-        d->load(*d, xyzw, (void*)&v);
-        return v;
-    }
-
-    auto operator=(R const& v) noexcept -> pixel& requires((usage & storage) != 0) {
-        auto* d = img::at(idx);
-        d->store(*d, xyzw, (void const*)&v);
-        return *this;
-    }
-};
+template<typename R, usize dims, usize usage, bool unique>
+requires imagable<R, dims, usage>
+auto image<R, dims, usage, unique>::pixel::operator=(R const& v) noexcept -> pixel& requires((usage & storage) != 0) {
+    auto* d = img::at(idx);
+    d->store(*d, xyzw, (void const*)&v);
+    return *this;
+}
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
@@ -129,13 +126,6 @@ template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::operator[](fv3 uvw) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0) {
     return img::at(idx)->sample(uvw, dims);
-}
-
-template<typename R, usize dims, usize usage, bool unique>
-requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::operator[](uzv3 xyz) noexcept -> pixel requires((usage & storage) != 0) {
-    auto xyzw = dims == 2 ? uzv4{xyz[0], xyz[1], 0, xyz[2]} : uzv4{xyz[0], xyz[1], xyz[2], 0};
-    return {idx, xyzw};
 }
 
 template<typename R, usize dims, usize usage, bool unique>

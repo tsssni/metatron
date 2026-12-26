@@ -1,6 +1,6 @@
 #pragma once
-#include <metatron/core/infra/matrix.hpp>
 #include <metatron/core/infra/cmath.hpp>
+#include <metatron/core/infra/matrix.hpp>
 #include <metatron/core/stl/concept.hpp>
 
 namespace mtt::core {

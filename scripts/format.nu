@@ -1,6 +1,6 @@
 #!/usr/bin/env nu
 
-for tool in [clang-format ruff] {
+for tool in [clang-format] {
     if (which $tool | is-empty) {
         error make { msg: $"($tool) not found" }
     }

@@ -2,6 +2,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <algorithm>
 #include <span>
+#include <utility>
 
 namespace mtt::core {
 
@@ -48,6 +49,7 @@ struct buffer final {
     auto map() noexcept -> buffer& requires(h != heap::device && h != heap::host);
     auto unmap() noexcept -> buffer& requires(h != heap::device && h != heap::host);
     auto host() const noexcept -> T* requires(h == heap::twin);
+    auto destroy() noexcept -> void requires(unique);
 };
 
 template<typename T, heap h, usize alignment, bool unique>
@@ -75,6 +77,27 @@ buffer<T, h, alignment, unique>::buffer(buffer<T, h, alignment, rhs_unique> cons
 template<typename T, heap h, usize alignment, bool unique>
 buffer<T, h, alignment, unique>::buffer(T* p) noexcept requires(!unique)
 : ptr(p) {}
+
+template<typename T, heap h, usize alignment, bool unique>
+buffer<T, h, alignment, unique>::~buffer() noexcept requires(unique) { destroy(); }
+
+template<typename T, heap h, usize alignment, bool unique>
+buffer<T, h, alignment, unique>::buffer(buffer&& rhs) noexcept requires(unique)
+: ptr(std::exchange(rhs.ptr, nullptr)) {}
+
+template<typename T, heap h, usize alignment, bool unique>
+auto buffer<T, h, alignment, unique>::operator=(buffer&& rhs) noexcept -> buffer& requires(unique) {
+    if (this == &rhs) return *this;
+    destroy();
+    ptr = std::exchange(rhs.ptr, nullptr);
+    return *this;
+}
+
+template<typename T, heap h, usize alignment, bool unique>
+auto buffer<T, h, alignment, unique>::operator[](usize idx) const noexcept -> T const& { return ptr[idx]; }
+
+template<typename T, heap h, usize alignment, bool unique>
+auto buffer<T, h, alignment, unique>::operator[](usize idx) noexcept -> T& { return ptr[idx]; }
 
 template<typename T, heap h, usize alignment, bool unique>
 auto buffer<T, h, alignment, unique>::operator+(i64 offset) const noexcept -> buffer<T, h, alignment, false> {
