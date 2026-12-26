@@ -36,7 +36,7 @@ struct Payload final {
     pay.scattered = false;
     auto e_intr = pay.emitter->sample_infinite(pay.ctx, pay.sampler.generate_1d());
     if (e_intr.pdf > 0.f) {
-        auto l_ctx = *e_intr.local_to_render ^ pay.ctx;
+        auto l_ctx = pay.ctx ^ *e_intr.local_to_render;
         auto l_intr = e_intr.light(l_ctx.r, l_ctx.lambda);
         auto p_e = pay.emitter->pdf(pay.stx, e_intr.idx).pdf;
         pay.mis_e *= p_e * l_intr.pdf;
@@ -55,10 +55,10 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(*lt ^ pay.ctx.r, *lt ^ pay.ctx.n, pay.acc.pos, pay.acc.primitive);
-    intr.p = *lt | core::expand(intr.p, 1.f);
-    intr.n = core::normalize(*lt | intr.n);
-    intr.gn = core::normalize(*lt | intr.gn);
+    auto intr = shape(pay.ctx.r ^ *lt, pay.ctx.n ^ *lt, pay.acc.pos, pay.acc.primitive);
+    intr.p = core::expand(intr.p, 1.f) | *lt;
+    intr.n = core::normalize(intr.n | *lt);
+    intr.gn = core::normalize(intr.gn | *lt);
     pay.ctx.inside = pay.acc.pos[2] < 0.f;
 
     auto nee = [&](core::Ray_Context const& l_ctx, fv3 const& sn, fv3 const& gn, auto&& eval) {
@@ -68,14 +68,14 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         auto et = e_intr.local_to_render;
         auto lu = sp.generate_2d();
         auto lv = sp.generate_1d();
-        auto l_intr = e_intr.light.sample(*et ^ l_ctx, {lu[0], lu[1], lv});
+        auto l_intr = e_intr.light.sample(l_ctx ^ *et, {lu[0], lu[1], lv});
         if (l_intr.pdf == 0.f || l_intr.L == fv4{0.f}) return;
         auto jacobian = e_intr.light.is<Volume_Light>() ? flight_jacobian(*et, l_intr.wi) : solid_angle_jacobian(*et, l_intr.wi);
         auto p_e = e_intr.pdf * l_intr.pdf * jacobian;
         if (core::abs(p_e) < core::epsilon<f32>) return;
 
-        l_intr.p = *et | core::expand(l_intr.p, 1.f);
-        l_intr.wi = core::normalize(*et | core::expand(l_intr.wi, 0.f));
+        l_intr.p = core::expand(l_intr.p, 1.f) | *et;
+        l_intr.wi = core::normalize(core::expand(l_intr.wi, 0.f) | *et);
         l_intr.pdf = p_e;
 
         if (gn != fv3{0.f} && (core::dot(l_intr.wi, gn) > 0.f) != (core::dot(l_intr.wi, sn) > 0.f)) return;
@@ -95,7 +95,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
     auto& medium = *(pay.ctx.inside ? div->int_medium : div->ext_medium).template data<Medium>();
     auto medium_to_render = pay.ctx.inside ? div->int_to_render : div->ext_to_render;
-    auto iter = medium.begin(*medium_to_render ^ pay.ctx, intr.t);
+    auto iter = medium.begin(pay.ctx ^ *medium_to_render, intr.t);
     auto surface = false;
 
     auto vpdf = [&](auto const& med, fv3 const& p) noexcept -> f32 {
@@ -106,7 +106,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         if (!med.power.inside(ijk)) return 0.f;
         auto prim = u32(med.power.to_linear(ijk));
         auto p_e = pay.emitter->pdf(pay.stx, div->emitter_idx + prim).pdf;
-        auto dp = fv3{*medium_to_render | core::expand(p, 1.f)} - pay.stx.r.o;
+        auto dp = fv3{core::expand(p, 1.f) | *medium_to_render} - pay.stx.r.o;
         auto det = core::abs(core::determinant(medium_to_render->transform));
         auto vol = core::prod(med.power.voxel_size) * det;
         return p_e * core::guarded_div(core::dot(dp, dp), vol);
@@ -125,7 +125,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
     auto scatter = [&](auto const& m_intr, f32 p_s) -> bool {
         pay.beta *= m_intr.sigma_s / p_s;
         pay.mis_s *= core::guarded_div(m_intr.sigma_s, m_intr.sigma_maj) / p_s;
-        auto point = fv3{*medium_to_render | core::expand(m_intr.p, 1.f)};
+        auto point = fv3{core::expand(m_intr.p, 1.f) | *medium_to_render};
         auto l_ctx = pay.ctx;
         l_ctx.r.o = point;
         l_ctx.n = {};
@@ -137,8 +137,8 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         auto pt = core::Transform{};
         pt.transform = fm44{fq::from_rotation_between(-pay.ctx.r.d, {0.f, 1.f, 0.f})};
         pt.inv_transform = core::transpose(pt.transform);
-        auto p_intr = m_intr.phase.sample(pt | pay.ctx, sp.generate_2d());
-        p_intr.wi = core::normalize(pt ^ core::expand(p_intr.wi, 0.f));
+        auto p_intr = m_intr.phase.sample(pay.ctx | pt, sp.generate_2d());
+        p_intr.wi = core::normalize(core::expand(p_intr.wi, 0.f) ^ pt);
         if (p_intr.pdf == 0.f) {
             pay.beta = fv4{0.f};
             return true;
@@ -148,7 +148,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
         auto translate = [](fv3 const& t) { auto m = fm44{1.f}; for (auto i = 0; i < 3; i++) m[i][3] = t[i]; return m; };
         auto rot = fm44{fq::from_rotation_between(core::normalize(pay.diff.r.d), p_intr.wi)};
-        pay.diff = core::Transform{translate(point) | rot | translate(-pay.diff.r.o)} | pay.diff;
+        pay.diff = pay.diff | core::Transform{translate(-pay.diff.r.o) | rot | translate(point)};
         pay.ctx.r = {point, p_intr.wi};
         pay.ctx.n = {};
         pay.stx = pay.ctx;
@@ -204,25 +204,25 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
             if (march()) return;
 
     if (pay.ctx.inside) ~intr;
-    auto ldiff = *lt ^ pay.diff;
+    auto ldiff = pay.diff ^ *lt;
     auto l_intr = intr;
-    l_intr.p = core::shrink(*lt ^ core::expand(l_intr.p, 1.f));
-    l_intr.n = core::normalize(*lt ^ l_intr.n);
+    l_intr.p = core::shrink(core::expand(l_intr.p, 1.f) ^ *lt);
+    l_intr.n = core::normalize(l_intr.n ^ *lt);
     auto duvdxy = grad(ldiff, l_intr);
     auto& material = *div->material.template data<Material>();
     auto mat_intr = material.sample(pay.ctx, l_intr, duvdxy);
 
     if (!pay.ctx.inside && core::max(mat_intr.emission) > core::epsilon<f32>) {
         auto p_e = div->emitter_idx != ~0u ? pay.emitter->pdf(pay.stx, div->emitter_idx + pay.acc.primitive).pdf : 0.f;
-        auto s_pdf = shape.pdf(*lt ^ pay.stx.r, *lt ^ pay.stx.n, pay.acc.primitive);
-        auto wl = core::normalize(fv3{*lt ^ core::expand(pay.stx.r.d, 0.f)});
+        auto s_pdf = shape.pdf(pay.stx.r ^ *lt, pay.stx.n ^ *lt, pay.acc.primitive);
+        auto wl = core::normalize(fv3{core::expand(pay.stx.r.d, 0.f) ^ *lt});
         pay.mis_e *= p_e * s_pdf * solid_angle_jacobian(*lt, wl);
         auto mis_w = core::guarded_div(1.f, core::avg(pay.mis_s + pay.mis_e));
         pay.emission += mis_w * pay.beta * mat_intr.emission;
     }
 
     [&] {
-        intr.n = core::normalize(*lt | mat_intr.normal);
+        intr.n = core::normalize(mat_intr.normal | *lt);
         if constexpr (std::same_as<Material, Interface_Material>) {
             pay.ctx.r.o = intr.p - 0.001f * intr.gn;
             return;
@@ -244,8 +244,8 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         l_ctx.r.o = intr.p;
         l_ctx.n = n_e;
         nee(l_ctx, intr.n, intr.gn, [&](fv3 const& wi) {
-            auto wo = core::normalize(bt | core::expand(pay.ctx.r.d, 0.f));
-            auto wl = core::normalize(bt | core::expand(wi, 0.f));
+            auto wo = core::normalize(core::expand(pay.ctx.r.d, 0.f) | bt);
+            auto wl = core::normalize(core::expand(wi, 0.f) | bt);
             auto b_intr = mat_intr.bsdf(wo, wl);
             b_intr.f *= core::abs(core::dot(wi, intr.n));
             return b_intr;
@@ -253,7 +253,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
         auto cu = sp.generate_1d();
         auto du = sp.generate_2d();
-        auto b_ctx = bt | pay.ctx;
+        auto b_ctx = pay.ctx | bt;
         b_ctx.r.d = core::normalize(b_ctx.r.d);
         auto b_intr = mat_intr.bsdf.sample(b_ctx, {cu, du[0], du[1]});
         if (b_intr.pdf == 0.f) {
@@ -264,16 +264,16 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         auto crossed = b_intr.wi[1] < 0.f;
         auto trace_n = (crossed ? -1.f : 1.f) * intr.gn;
         b_intr.f *= core::abs(core::unit_to_cos_theta(b_intr.wi));
-        b_intr.wi = core::normalize(bt ^ core::expand(b_intr.wi, 0.f));
+        b_intr.wi = core::normalize(core::expand(b_intr.wi, 0.f) ^ bt);
         if ((core::dot(b_intr.wi, intr.gn) < 0.f) != crossed) {
             pay.beta = fv4{0.f};
             return;
         }
 
-        auto l_wi = core::normalize(core::shrink(*lt ^ core::expand(b_intr.wi, 0.f)));
+        auto l_wi = core::normalize(core::shrink(core::expand(b_intr.wi, 0.f) ^ *lt));
         auto specular = !!(b_intr.flags & Bsdf_Flags::specular);
         auto degraded = !!(b_intr.flags & Bsdf_Flags::degraded);
-        pay.diff = *lt | propagate(ldiff, l_intr, duvdxy, l_wi, b_intr.eta);
+        pay.diff = propagate(ldiff, l_intr, duvdxy, l_wi, b_intr.eta) | *lt;
         pay.ctx.r = {intr.p + 0.001f * trace_n, b_intr.wi};
         pay.ctx.n = n_e;
         pay.stx = pay.ctx;
@@ -293,15 +293,15 @@ template<Intersectable Shape, Participating Medium>
     auto div = pay.acc.divider;
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(*lt ^ r, *lt ^ n, pay.acc.pos, pay.acc.primitive);
-    intr.p = *lt | core::expand(intr.p, 1.f);
-    intr.n = core::normalize(*lt | intr.n);
-    intr.gn = core::normalize(*lt | intr.gn);
+    auto intr = shape(r ^ *lt, n ^ *lt, pay.acc.pos, pay.acc.primitive);
+    intr.p = core::expand(intr.p, 1.f) | *lt;
+    intr.n = core::normalize(intr.n | *lt);
+    intr.gn = core::normalize(intr.gn | *lt);
 
     auto l_ctx = core::Ray_Context{r, n, pay.ctx.lambda, pay.acc.pos[2] < 0.f};
     auto& medium = *pay.medium.template data<Medium>();
     auto seg = core::min(intr.t, pay.t);
-    auto iter = medium.begin(*pay.medium_to_render ^ l_ctx, seg);
+    auto iter = medium.begin(l_ctx ^ *pay.medium_to_render, seg);
     auto boundary = false;
 
     auto march = [&] -> bool {
@@ -350,7 +350,7 @@ template<Intersectable Shape, Participating Medium>
     sp.start();
     auto fixel = (*ctx.film)(ctx.filter, uzv2{px}, sp.generate_pixel_2d());
     auto s = Camera{}.sample(ctx.lens, fixel.position, fixel.dxdy, sp.generate_2d());
-    s.ray_differential = *ctx.camera ^ s.ray_differential;
+    s.ray_differential = s.ray_differential ^ *ctx.camera;
     auto spec = Stochastic_Spectrum{sp.generate_1d()};
 
     auto pay = Payload{};

@@ -231,7 +231,7 @@ auto align(fm44 const& m, Bounding_Box const& b) noexcept -> Bounding_Box {
             (i & 4) ? b.p_max[2] : b.p_min[2],
             1.f,
         };
-        auto q = m | p;
+        auto q = p | m;
         auto v = fv3{q[0], q[1], q[2]};
         out = merge(out, {v, v});
     }
@@ -354,8 +354,8 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
             if (!bd || bd->nodes.empty()) continue;
 
             auto& inv_m = td->inv_transforms[inst_idx];
-            auto lo4 = inv_m | fv4{r.o[0], r.o[1], r.o[2], 1.f};
-            auto ld4 = inv_m | fv4{r.d[0], r.d[1], r.d[2], 0.f};
+            auto lo4 = fv4{r.o[0], r.o[1], r.o[2], 1.f} | inv_m;
+            auto ld4 = fv4{r.d[0], r.d[1], r.d[2], 0.f} | inv_m;
             auto lo = fv3{lo4[0], lo4[1], lo4[2]};
             auto ld = fv3{ld4[0], ld4[1], ld4[2]};
             auto lray = Ray{lo, ld};

@@ -1,21 +1,42 @@
 #pragma once
+#include <metatron/core/infra/bit.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/infra/type.hpp>
-#include <metatron/core/math/bit.hpp>
-#include <metatron/core/math/cmath.hpp>
 #include <metatron/core/math/constant.hpp>
 #include <metatron/core/stl/concept.hpp>
-#include <algorithm>
 
 namespace mtt::core {
 
-template<std::totally_ordered... Ts>
-auto constexpr min(Ts... xs) noexcept requires(sizeof...(xs) >= 1) { return std::min({xs...}); }
-
-template<std::totally_ordered... Ts>
-auto constexpr max(Ts... xs) noexcept requires(sizeof...(xs) >= 1) { return std::max({xs...}); }
+template<typename T>
+auto constexpr min(T x) noexcept -> T requires floating_point<T> || std::integral<T> { return x; }
 
 template<typename T>
-auto constexpr clamp(T x, T l, T r) noexcept -> T { return std::clamp(x, l, r); }
+auto constexpr min(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T>;
+
+template<typename T, typename... Ts>
+auto constexpr min(T x, T y, Ts... xs) noexcept -> T requires((floating_point<T> || std::integral<T>) && sizeof...(xs) >= 1 && (std::same_as<T, Ts> && ...)) {
+    return min(min(x, y), xs...);
+}
+
+template<typename T>
+auto constexpr max(T x) noexcept -> T requires floating_point<T> || std::integral<T> { return x; }
+
+template<typename T>
+auto constexpr max(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T>;
+
+template<typename T, typename... Ts>
+auto constexpr max(T x, T y, Ts... xs) noexcept -> T requires((floating_point<T> || std::integral<T>) && sizeof...(xs) >= 1 && (std::same_as<T, Ts> && ...)) {
+    return max(max(x, y), xs...);
+}
+
+template<typename T>
+auto constexpr clamp(T x, T l, T r) noexcept -> T requires floating_point<T> || std::integral<T>;
+
+template<floating_point T>
+auto constexpr lerp(T x, T y, T alpha) noexcept -> T;
+
+template<typename T>
+auto constexpr log2i(T x) noexcept -> usize;
 
 template<floating_point T>
 auto constexpr isvalid(T x) noexcept -> bool {
@@ -94,16 +115,6 @@ auto constexpr pow(T x) noexcept -> T requires(d == 1 || floating_point<T>) {
     else return sqr(pow<n / 2>(y)) * y;
 }
 
-template<floating_point T>
-auto constexpr lerp(T x, T y, T alpha) noexcept -> T {
-    return (T(1) - alpha) * x + alpha * y;
-}
-
-template<typename T>
-auto constexpr log2i(T x) noexcept -> usize {
-    return std::bit_width(usize(x)) - 1uz;
-}
-
 template<bool nonzero = false, typename T>
 auto constexpr sign(T x) noexcept -> i32 requires floating_point<T> || std::integral<T> {
     if constexpr (nonzero) return x < T(0) ? -1 : 1;
@@ -111,3 +122,5 @@ auto constexpr sign(T x) noexcept -> i32 requires floating_point<T> || std::inte
 }
 
 }
+
+#include <metatron/core/native/arithmetic.hpp>

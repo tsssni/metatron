@@ -18,7 +18,7 @@ struct Local_Transform final {
         };
         auto s = fm44{scaling[0], scaling[1], scaling[2], 1.f};
         auto r = fm44{rotation};
-        return core::Transform{t | r | s};
+        return core::Transform{s | r | t};
     }
 };
 

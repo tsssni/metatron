@@ -136,7 +136,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
             auto& parent_t = *s.host<core::Transform>(entity);
             for (auto child : it->second) {
                 auto& child_t = *s.host<core::Transform>(child);
-                child_t = core::Transform{parent_t, child_t};
+                child_t = core::Transform{child_t, parent_t};
                 self(child);
             }
         };

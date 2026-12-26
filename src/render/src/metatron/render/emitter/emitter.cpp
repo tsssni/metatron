@@ -2,7 +2,7 @@
 #include <metatron/core/infra/atomic.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/subgroup.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/encode.hpp>
 #include <array>
 #include <bit>
@@ -91,12 +91,12 @@ struct Init_Context final {
     auto volume_bounds = [](Volume_Light const& vol, core::Transform const& t) noexcept -> Light_Bounds {
         auto& pw = vol.medium->power;
         auto ijk = pw.to_coord(vol.primitive);
-        auto bbox = t | pw.bounding_box(ijk);
+        auto bbox = pw.bounding_box(ijk) | t;
         auto cone = core::Cone{{0.f, 1.f, 0.f}, -1.f};
         auto& m = t.transform;
-        auto c0 = fv3{m[0][0], m[1][0], m[2][0]};
-        auto c1 = fv3{m[0][1], m[1][1], m[2][1]};
-        auto c2 = fv3{m[0][2], m[1][2], m[2][2]};
+        auto c0 = fv3{m[0]};
+        auto c1 = fv3{m[1]};
+        auto c2 = fv3{m[2]};
         auto det = core::abs(core::dot(c0, core::cross(c1, c2)));
         auto phi = core::max(0.f, pw[ijk] * det);
         return {bbox, cone, phi};

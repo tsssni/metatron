@@ -1,6 +1,6 @@
 #include <metatron/render/spectra/blackbody.hpp>
 #include <metatron/render/spectra/interaction.hpp>
-#include <metatron/core/math/arithmetic.hpp>
+#include <metatron/core/infra/arithmetic.hpp>
 
 namespace mtt::render {
 

@@ -1,6 +1,6 @@
 #pragma once
 #include <metatron/core/infra/vector.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 
 namespace mtt::core {
 

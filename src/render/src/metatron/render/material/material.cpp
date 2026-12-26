@@ -24,7 +24,7 @@ auto perturb(Vector_Texture bump, Vector_Texture normal, core::Ray_Context const
     }
     if (normal) {
         auto tbn = core::transpose(fm33{intr.tn, intr.bn, intr.n});
-        auto n = core::normalize<true>(tbn | (core::shrink(normal(intr.uv, duvdxy)) * 2.f - 1.f));
+        auto n = core::normalize<true>((core::shrink(normal(intr.uv, duvdxy)) * 2.f - 1.f) | tbn);
         return n == fv3{0.f} ? intr.n : n;
     }
     return intr.n;

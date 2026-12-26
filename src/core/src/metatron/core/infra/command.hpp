@@ -1,5 +1,5 @@
 #pragma once
-#include <metatron/core/math/arithmetic.hpp>
+#include <metatron/core/infra/arithmetic.hpp>
 #include <metatron/core/stl/singleton.hpp>
 #include <memory>
 #include <vector>

@@ -13,7 +13,7 @@ auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noe
     auto p = diff.r.o + dt * diff.r.d;
     auto dpdx = diff.rx.o + dxt * diff.rx.d - p;
     auto dpdy = diff.ry.o + dyt * diff.ry.d - p;
-    auto dpduv = core::transpose(fm23{intr.dpdu, intr.dpdv});
+    auto dpduv = fm23{intr.dpdu, intr.dpdv};
     auto duvdx = core::least_squares(dpduv, dpdx);
     auto duvdy = core::least_squares(dpduv, dpdy);
 

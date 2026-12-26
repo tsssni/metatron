@@ -1,5 +1,5 @@
 #include <metatron/render/spectra/visible.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <fstream>
 #include <sstream>

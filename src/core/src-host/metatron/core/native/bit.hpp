@@ -1,6 +1,4 @@
 #pragma once
-#include <metatron/core/stl/concept.hpp>
-#include <bit>
 
 namespace mtt::core {
 
@@ -18,12 +16,6 @@ auto constexpr bit_reverse(T x) noexcept -> T {
         auto n1 = u64(bit_reverse(u32(x >> 32)));
         return (n0 << 32) | n1;
     }
-}
-
-template<std::unsigned_integral T>
-auto constexpr align(T size, T alignment) noexcept -> T {
-    if (!std::has_single_bit(alignment)) return 0;
-    return (size + alignment - 1) & ~(alignment - 1);
 }
 
 }

@@ -1,6 +1,6 @@
 #include <metatron/render/shape/mesh.hpp>
 #include <metatron/core/distribution/linear.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
@@ -68,18 +68,18 @@ auto Mesh::size() const noexcept -> usize {
 
 auto Mesh::area(core::Transform const& t, usize idx) const noexcept -> f32 {
     auto prim = indices[idx];
-    auto v0 = fv3{t | core::expand(vertices[prim[0]], 1.f)};
-    auto v1 = fv3{t | core::expand(vertices[prim[1]], 1.f)};
-    auto v2 = fv3{t | core::expand(vertices[prim[2]], 1.f)};
+    auto v0 = fv3{core::expand(vertices[prim[0]], 1.f) | t};
+    auto v1 = fv3{core::expand(vertices[prim[1]], 1.f) | t};
+    auto v2 = fv3{core::expand(vertices[prim[2]], 1.f) | t};
     return 0.5f * core::length(core::cross(v1 - v0, v2 - v0));
 }
 
 auto Mesh::bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box {
     auto prim = indices[idx];
     auto v = core::vector<fv4, 3>{
-        t | core::expand(vertices[prim[0]], 1.f),
-        t | core::expand(vertices[prim[1]], 1.f),
-        t | core::expand(vertices[prim[2]], 1.f)
+        core::expand(vertices[prim[0]], 1.f) | t,
+        core::expand(vertices[prim[1]], 1.f) | t,
+        core::expand(vertices[prim[2]], 1.f) | t
     };
     auto p_min = core::min(v[0], v[1], v[2]);
     auto p_max = core::max(v[0], v[1], v[2]);
@@ -88,9 +88,9 @@ auto Mesh::bounding_box(core::Transform const& t, usize idx) const noexcept -> c
 
 auto Mesh::normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone {
     auto prim = indices[idx];
-    auto v0 = fv3{t | core::expand(vertices[prim[0]], 1.f)};
-    auto v1 = fv3{t | core::expand(vertices[prim[1]], 1.f)};
-    auto v2 = fv3{t | core::expand(vertices[prim[2]], 1.f)};
+    auto v0 = fv3{core::expand(vertices[prim[0]], 1.f) | t};
+    auto v1 = fv3{core::expand(vertices[prim[1]], 1.f) | t};
+    auto v2 = fv3{core::expand(vertices[prim[2]], 1.f) | t};
     auto gn = core::normalize<true>(core::cross(v1 - v0, v2 - v0));
     if (gn == fv3{0.f}) return {{0.f, 1.f, 0.f}, -1.f};
     return {gn, 1.f};
@@ -180,7 +180,7 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
     };
     auto gn = core::normalize<true>(core::cross(v[1] - v[0], v[2] - v[0]));
     if (gn == fv3{0.f} || core::dot(d, gn) >= -core::epsilon<f32>) return {};
-    auto [t, b_1, b_2] = core::cramer(core::transpose(fm33{-d, v[1] - v[0], v[2] - v[0]}), ctx.r.o - v[0]);
+    auto [t, b_1, b_2] = core::cramer(fm33{-d, v[1] - v[0], v[2] - v[0]}, ctx.r.o - v[0]);
     b_1 = core::clamp(b_1, 0.f, 1.f);
     b_2 = core::clamp(b_2, 0.f, 1.f);
     if (b_1 + b_2 > 1.f) {

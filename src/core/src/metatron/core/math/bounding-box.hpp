@@ -66,7 +66,7 @@ auto constexpr area(Bounding_Box const& bbox) noexcept -> f32 {
 
 namespace mtt {
 
-auto constexpr operator|(core::Transform const& t, core::Bounding_Box const& bbox) noexcept -> core::Bounding_Box {
+auto constexpr operator|(core::Bounding_Box const& bbox, core::Transform const& t) noexcept -> core::Bounding_Box {
     auto tbox = core::Bounding_Box{};
     for (auto i = 0; i < 8; ++i) {
         auto p = fv3{};
@@ -74,14 +74,14 @@ auto constexpr operator|(core::Transform const& t, core::Bounding_Box const& bbo
             auto k = (i >> j) & 0x1;
             p[j] = k == 0 ? bbox.p_min[j] : bbox.p_max[j];
         }
-        p = t | core::expand(p, 1.f);
+        p = core::expand(p, 1.f) | t;
         tbox.p_min = core::min(tbox.p_min, p);
         tbox.p_max = core::max(tbox.p_max, p);
     }
     return tbox;
 }
 
-auto constexpr operator^(core::Transform const& t, core::Bounding_Box const& bbox) noexcept -> core::Bounding_Box {
+auto constexpr operator^(core::Bounding_Box const& bbox, core::Transform const& t) noexcept -> core::Bounding_Box {
     auto tbox = core::Bounding_Box{};
     for (auto i = 0; i < 8; ++i) {
         auto p = fv3{};
@@ -89,7 +89,7 @@ auto constexpr operator^(core::Transform const& t, core::Bounding_Box const& bbo
             auto k = (i >> j) & 0x1;
             p[j] = k == 0 ? bbox.p_min[j] : bbox.p_max[j];
         }
-        p = t ^ core::expand(p, 1.f);
+        p = core::expand(p, 1.f) ^ t;
         tbox.p_min = core::min(tbox.p_min, p);
         tbox.p_max = core::max(tbox.p_max, p);
     }

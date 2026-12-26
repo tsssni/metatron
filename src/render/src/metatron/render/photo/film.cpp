@@ -9,7 +9,7 @@ auto Fixel::operator=(Stochastic_Spectrum const& spectrum) noexcept -> void {
         spectrum(film->g),
         spectrum(film->b),
     };
-    auto rgb = film->color_space->from_XYZ | xyz;
+    auto rgb = xyz | film->color_space->from_XYZ;
     auto idx = (pixel[1] * usize(film->image_size[0]) + pixel[0]) * 4uz;
     core::atomic::add(film->image[idx + 0], rgb[0] * weight);
     core::atomic::add(film->image[idx + 1], rgb[1] * weight);

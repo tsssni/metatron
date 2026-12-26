@@ -1,6 +1,6 @@
 #pragma once
-#include <metatron/core/math/arithmetic.hpp>
-#include <metatron/core/math/cmath.hpp>
+#include <metatron/core/infra/arithmetic.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/polynomial.hpp>
 #include <metatron/core/stl/concept.hpp>
 
