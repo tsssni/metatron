@@ -14,34 +14,32 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
 
     for (auto i = 0u; i < divs.size; ++i) {
         auto* div = &hosts[i];
-        auto fn = div->shape.intersect();
+        auto fn = (void (*)() noexcept)nullptr;
         auto b = core::blas{};
         auto data = (void const*)nullptr;
 
-        if (!fn) {
-            auto* mesh = twinv<Mesh>{div->shape.data<Mesh>()}.host();
-            if (!mesh->indices) continue;
-            b.update(
-                core::span{bufv<fv3>{mesh->vertices.buffer.ptr}, mesh->vertices.size},
-                core::span{bufv<uv3>{mesh->indices.buffer.ptr}, mesh->indices.size}
-            );
-        } else {
-            auto boxes = std::vector<core::Bounding_Box>{};
-            data = div->shape.visit([&](auto* ptr) noexcept -> void const* {
-                using S = std::remove_pointer_t<decltype(ptr)>;
-                auto* shape = twinv<S>{ptr}.host();
+        auto valid = div->shape.visit([&](auto* ptr) noexcept -> bool {
+            using S = std::remove_pointer_t<decltype(ptr)>;
+            auto* shape = twinv<S>{ptr}.host();
+            data = (void const*)ptr;
+
+            if constexpr (std::same_as<S, Mesh>) {
+                if (!shape->indices) return false;
+                b.update(shape->vertices, shape->indices);
+            } else {
                 auto n = shape->size();
-                boxes.resize(n);
+                if (n == 0) return false;
+                auto boxes = std::vector<core::Bounding_Box>(n);
                 for (auto j = 0u; j < n; ++j)
                     boxes[j] = shape->bounding_box(core::Transform{}, j);
-                return (void const*)ptr;
-            });
-            if (boxes.empty()) continue;
-
-            auto bbuf = buf<core::Bounding_Box>{std::span<core::Bounding_Box>{boxes}};
-            b.update(core::span{bufv<core::Bounding_Box>{bbuf}, boxes.size()});
-            recorder.retain(std::move(bbuf));
-        }
+                auto bbuf = buf<core::Bounding_Box>{std::span<core::Bounding_Box>{boxes}};
+                b.update({bbuf, boxes.size()});
+                recorder.retain(std::move(bbuf));
+            }
+            fn = reinterpret_cast<void (*)() noexcept>(shape->intersect());
+            return true;
+        });
+        if (!valid) continue;
 
         enc.build(b);
         blases.push_back(b);
@@ -61,7 +59,7 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
 
     if (!instances.empty()) {
         auto ibuf = buf<core::tlas::instance>{std::span<core::tlas::instance>{instances}};
-        tlas.update(core::span{bufv<core::tlas::instance>{ibuf}, instances.size()});
+        tlas.update({ibuf, instances.size()});
         enc.build(tlas);
         recorder.retain(std::move(ibuf));
     }

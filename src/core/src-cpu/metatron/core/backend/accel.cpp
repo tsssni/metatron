@@ -353,6 +353,10 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
             auto* bd = context::instance().impl->blas_pool[inst.geometry.idx];
             if (!bd || bd->nodes.empty()) continue;
 
+            auto procedural = !bd->boxes.empty();
+            auto ifn = procedural ? reinterpret_cast<intrfn>(inst.intersect) : nullptr;
+            auto afn = procedural ? nullptr : reinterpret_cast<anyfn>(inst.intersect);
+
             auto& inv_m = td->inv_transforms[inst_idx];
             auto lo4 = fv4{r.o[0], r.o[1], r.o[2], 1.f} | inv_m;
             auto ld4 = fv4{r.d[0], r.d[1], r.d[2], 0.f} | inv_m;
@@ -384,8 +388,9 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
 
                 for (auto j = bnode->prim; j < bnode->prim + u32(bnode->num_prims); ++j) {
                     auto prim_idx = bd->prims[j];
-                    auto h = inst.intersect ? inst.intersect(lray, prim_idx, inst.data) : (*bd)(lray, prim_idx);
+                    auto h = ifn ? ifn(lray, prim_idx, inst.data) : (*bd)(lray, prim_idx);
                     if (!(h.t >= range[0] && h.t < best.t)) continue;
+                    if (afn && !afn(lray, prim_idx, h.bary, inst.data)) continue;
                     best = {.instance = inst_idx, .primitive = prim_idx, .bary = h.bary, .t = h.t, .front = h.front};
                     if (any_hit) return best;
                 }
@@ -456,6 +461,12 @@ auto accelenc::build(tlas target) noexcept -> void {
         auto* td = context::instance().impl->tlas_pool[target.idx];
         if (td) td->build();
     });
+}
+
+namespace omm {
+
+auto support() noexcept -> bool { return false; }
+
 }
 
 }

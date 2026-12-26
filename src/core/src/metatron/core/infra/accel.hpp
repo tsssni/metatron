@@ -24,6 +24,7 @@ struct blas final {
 };
 
 using intrfn = auto (*)(Ray const& r, u32 prim, void const* data) noexcept -> blas::hit;
+using anyfn = auto (*)(Ray const& r, u32 prim, fv2 const& bary, void const* data) noexcept -> bool;
 
 inline blas::operator bool() const noexcept { return idx != maxv<u32>; }
 
@@ -37,7 +38,7 @@ struct tlas final {
         blas geometry;
         fm44 transform;
         u8 mask;
-        intrfn intersect = nullptr;
+        void (*intersect)() noexcept = nullptr;
         void const* data = nullptr;
     };
 
@@ -67,6 +68,18 @@ struct accelenc final {
     auto build(blas target) noexcept -> void;
     auto build(tlas target) noexcept -> void;
 };
+
+namespace omm {
+
+auto support() noexcept -> bool;
+
+}
+
+namespace ser {
+
+auto reorder(u32 hint, u32 bits) noexcept -> void;
+
+}
 
 }
 

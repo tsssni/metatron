@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/render/shape/interaction.hpp>
+#include <metatron/render/texture/texture.hpp>
 #include <metatron/core/infra/accel.hpp>
 #include <string_view>
 
@@ -8,6 +9,7 @@ namespace mtt::render {
 struct Mesh final {
     struct Descriptor final {
         std::string_view path{};
+        Vector_Texture opacity{};
     };
 
     core::span<buf<uv3>> indices;
@@ -21,6 +23,8 @@ struct Mesh final {
     buf<fv3> dndu;
     buf<fv3> dndv;
 
+    Vector_Texture opacity{};
+
     Mesh(Descriptor const& d) noexcept;
 
     auto size() const noexcept -> usize;
@@ -33,7 +37,7 @@ struct Mesh final {
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
     auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
-    auto intersect() const noexcept -> core::intrfn { return nullptr; }
+    auto intersect() const noexcept -> core::anyfn;
 
 private:
     template<typename T>

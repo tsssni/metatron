@@ -11,6 +11,20 @@
 
 namespace mtt::render {
 
+namespace {
+
+[[mtt::anyhit]] auto intersect(core::Ray const& r, u32 prim, fv2 const& bary, void const* data) noexcept -> bool {
+    auto* mesh = (Mesh const*)data;
+    auto idx = mesh->indices[prim];
+    auto uv = core::blerp<fv2>(
+        {mesh->uvs[idx[0]], mesh->uvs[idx[1]], mesh->uvs[idx[2]]},
+        fv3{1.f - bary[0] - bary[1], bary[0], bary[1]}
+    );
+    return mesh->opacity(uv, {})[0] >= 0.5f;
+}
+
+}
+
 Mesh::Mesh(Descriptor const& d) noexcept {
     auto file = core::filesystem::find(d.path);
     auto in = std::ifstream{file, std::ios::binary | std::ios::ate};
@@ -60,6 +74,7 @@ Mesh::Mesh(Descriptor const& d) noexcept {
     load(dpdv, nfaces);
     load(dndu, nfaces);
     load(dndv, nfaces);
+    opacity = d.opacity;
 }
 
 auto Mesh::size() const noexcept -> usize {
@@ -242,6 +257,10 @@ auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f
         pdf *= core::Bilinear_Distribution{wb, wa, wb, wc}.pdf(u);
     }
     return pdf;
+}
+
+auto Mesh::intersect() const noexcept -> core::anyfn {
+    return opacity ? &render::intersect : nullptr;
 }
 
 }

@@ -19,7 +19,17 @@ namespace {
     auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
     auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
     if (x1 < 0.f) return {};
-    return x0 < 0.f ? core::blas::hit{{}, x1, false} : core::blas::hit{{}, x0, true};
+
+    auto* sphere = (Sphere const*)data;
+    auto test = [&](f32 t) noexcept -> bool {
+        if (!sphere->opacity) return true;
+        auto [theta, phi] = core::cartesian_to_unit_spherical(r.o + t * r.d);
+        auto uv = fv2{theta / core::pi, phi / (2.f * core::pi)};
+        return sphere->opacity(uv, {})[0] >= 0.5f;
+    };
+    if (x0 >= 0.f && test(x0)) return {{}, x0, true};
+    if (test(x1)) return {{}, x1, false};
+    return {};
 }
 
 }

@@ -1,6 +1,7 @@
 #pragma once
 #include <metatron/core/infra/vector.hpp>
 #include <algorithm>
+#include <concepts>
 #include <span>
 #include <utility>
 
@@ -126,6 +127,10 @@ struct span final {
 
     explicit operator u64() const noexcept { return u64(buffer); }
     explicit operator bool() const noexcept { return bool(buffer) && size > 0; }
+
+    template<typename V>
+    requires std::convertible_to<B const&, V> && (!std::same_as<V, B>)
+    operator span<V>() const noexcept { return {buffer, size}; }
 };
 
 template<typename B>

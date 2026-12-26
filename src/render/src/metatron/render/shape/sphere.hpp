@@ -1,10 +1,13 @@
 #pragma once
 #include <metatron/render/shape/interaction.hpp>
+#include <metatron/render/texture/texture.hpp>
 #include <metatron/core/infra/accel.hpp>
 
 namespace mtt::render {
 
 struct Sphere final {
+    Vector_Texture opacity{};
+
     auto size() const noexcept -> usize;
     auto area(core::Transform const& t, usize idx = 0uz) const noexcept -> f32;
     auto bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box;

@@ -17,7 +17,6 @@ struct Shape final : core::protocol<Mesh, Sphere> {
     auto operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction;
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
     auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
-    auto intersect() const noexcept -> core::intrfn;
 };
 
 auto inline Shape::size() const noexcept -> usize {
@@ -50,10 +49,6 @@ auto inline Shape::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx)
 
 auto inline Shape::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
     return visit([&, idx](auto* p) noexcept { return p->pdf(r, np, idx); });
-}
-
-auto inline Shape::intersect() const noexcept -> core::intrfn {
-    return visit([](auto* p) noexcept { return p->intersect(); });
 }
 
 template<typename T>
