@@ -7,6 +7,8 @@ namespace mtt::core {
 
 template<typename... Ts>
 struct array final {
+    auto constexpr static size = sizeof...(Ts);
+
     template<usize idx>
     using type = std::tuple_element_t<idx, std::tuple<Ts...>>;
 

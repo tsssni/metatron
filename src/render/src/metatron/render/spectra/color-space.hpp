@@ -2,7 +2,7 @@
 #include <metatron/render/spectra/discrete.hpp>
 #include <metatron/render/spectra/interaction.hpp>
 #include <metatron/core/infra/command.hpp>
-#include <metatron/core/stl/protocol.hpp>
+#include <metatron/core/infra/protocol.hpp>
 
 namespace mtt::render {
 

@@ -108,9 +108,8 @@ auto Mesh::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
     return {c, {d[0], 0.f, 0.f, d[1]}};
 }
 
-auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {
-    auto bary = fv3{1.f - pos[0] - pos[1], pos[0], pos[1]};
-    auto t = pos[3];
+auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv2 const& uv_bary, f32 t, usize idx) const noexcept -> Shape_Interaction {
+    auto bary = fv3{1.f - uv_bary[0] - uv_bary[1], uv_bary[0], uv_bary[1]};
     auto pdf = this->pdf(r, np, idx);
     auto prim = indices[idx];
     auto p = blerp(vertices.buffer.ptr, bary, idx);

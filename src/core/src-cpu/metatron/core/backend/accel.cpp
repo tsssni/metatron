@@ -240,7 +240,7 @@ auto align(fm44 const& m, Bounding_Box const& b) noexcept -> Bounding_Box {
 
 }
 
-auto blas::data::operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4 {
+auto blas::data::operator()(Ray const& r, u32 prim_idx) const noexcept -> blas::hit {
     auto rs = r.d;
     auto ri = maxi(abs(rs));
     std::swap(rs[2], rs[ri]);
@@ -274,15 +274,15 @@ auto blas::data::operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4 {
     if (false
         || abs(det) < epsilon<f32>
         || ((e[0] < 0.f || e[1] < 0.f || e[2] < 0.f) && (e[0] > 0.f || e[1] > 0.f || e[2] > 0.f)))
-        return fv4{high<f32>};
+        return {};
 
     auto bary = e / det;
     auto t = blerp(v, bary)[2];
-    if (!(t >= epsilon<f32>)) return fv4{high<f32>};
+    if (!(t >= epsilon<f32>)) return {};
 
     auto ng = cross(vertices[i1] - vertices[i0], vertices[i2] - vertices[i0]);
-    auto face = dot(ng, r.d) < 0.f ? 1.f : -1.f;
-    return fv4{bary[1], bary[2], face, t};
+    auto front = dot(ng, r.d) < 0.f;
+    return {{bary[1], bary[2]}, t, front};
 }
 
 auto blas::destroy() noexcept -> void {
@@ -320,7 +320,7 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
     if (!td || td->nodes.empty() || (td->nodes[0].mask & mask) == 0) return {};
 
     auto best = hit{};
-    best.pos[3] = range[1];
+    best.t = range[1];
 
     auto inv_d = brcp(r.d);
     auto stack = std::array<u32, 64>{};
@@ -332,7 +332,7 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
         auto* node = &td->nodes[node_idx];
         if ((node->mask & mask) == 0) continue;
         auto b = core::hit(r, inv_d, node->bbox);
-        if (b[1] < range[0] - epsilon<f32> || b[0] > b[1] + epsilon<f32> || best.pos[3] < b[0]) continue;
+        if (b[1] < range[0] - epsilon<f32> || b[0] > b[1] + epsilon<f32> || best.t < b[0]) continue;
 
         if (node->num_prims == 0) {
             if (r.d[node->axis] < 0.f) {
@@ -369,7 +369,7 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
                 auto bidx = bstack[--btop];
                 auto* bnode = &bd->nodes[bidx];
                 auto bb = core::hit(lray, linv_d, bnode->bbox);
-                if (bb[1] < range[0] - epsilon<f32> || bb[0] > bb[1] + epsilon<f32> || best.pos[3] < bb[0]) continue;
+                if (bb[1] < range[0] - epsilon<f32> || bb[0] > bb[1] + epsilon<f32> || best.t < bb[0]) continue;
 
                 if (bnode->num_prims == 0) {
                     if (ld[bnode->axis] < 0.f) {
@@ -384,9 +384,9 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
 
                 for (auto j = bnode->prim; j < bnode->prim + u32(bnode->num_prims); ++j) {
                     auto prim_idx = bd->prims[j];
-                    auto pos = inst.intersect ? inst.intersect(lray, prim_idx, inst.data) : (*bd)(lray, prim_idx);
-                    if (!(pos[3] >= range[0] && pos[3] < best.pos[3])) continue;
-                    best = {.instance = inst_idx, .primitive = prim_idx, .pos = pos};
+                    auto h = inst.intersect ? inst.intersect(lray, prim_idx, inst.data) : (*bd)(lray, prim_idx);
+                    if (!(h.t >= range[0] && h.t < best.t)) continue;
+                    best = {.instance = inst_idx, .primitive = prim_idx, .bary = h.bary, .t = h.t, .front = h.front};
                     if (any_hit) return best;
                 }
             }

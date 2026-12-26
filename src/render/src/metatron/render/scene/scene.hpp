@@ -5,7 +5,7 @@
 #include <metatron/core/stl/function.hpp>
 #include <metatron/core/stl/json.hpp>
 #include <metatron/core/stl/print.hpp>
-#include <metatron/core/stl/protocol.hpp>
+#include <metatron/core/infra/protocol.hpp>
 #include <metatron/core/stl/string.hpp>
 #include <metatron/core/stl/thread.hpp>
 #include <magic_enum/magic_enum.hpp>

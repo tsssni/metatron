@@ -23,7 +23,7 @@ struct blas::data final {
     std::vector<u32> prims;
 
     auto build() noexcept -> void;
-    auto operator()(Ray const& r, u32 prim_idx) const noexcept -> fv4;
+    auto operator()(Ray const& r, u32 prim_idx) const noexcept -> blas::hit;
 };
 
 struct tlas::data final {

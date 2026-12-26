@@ -1,41 +1,74 @@
 #pragma once
 #include <metatron/core/infra/command.hpp>
+#include <metatron/core/infra/protocol.hpp>
 #include <metatron/core/infra/vector.hpp>
-#include <metatron/core/stl/protocol.hpp>
+#include <array>
 #include <memory>
+#include <tuple>
+#include <type_traits>
+#include <utility>
 
 namespace mtt::core {
 
+template<polymorphic... Ts>
 struct cartesian final {
-    template<typename F, polymorphic... Ts>
-    auto operator()(F&& f, Ts... tags) const noexcept -> void;
+    std::tuple<Ts...> tags;
+    auto static constexpr total = (Ts::ts::size * ... * 1uz);
 
-private:
-    template<typename... Us, typename F>
-    auto visit(F& f) const noexcept -> void;
-    template<typename... Us, typename F, typename T, typename... Ts>
-    auto visit(F& f, T tag, Ts... tags) const noexcept -> void;
+    constexpr cartesian() noexcept = default;
+    constexpr cartesian(cartesian<> const&) noexcept;
+    constexpr cartesian(Ts... tags) noexcept : tags(tags...) {}
+
+    auto index() const noexcept -> usize;
+    template<typename F, typename... Args>
+    auto operator()(F&& f, Args&&... args) const noexcept -> void;
 };
 
-template<typename F, polymorphic... Ts>
-auto cartesian::operator()(F&& f, Ts... tags) const noexcept -> void { visit(f, tags...); }
+template<>
+struct cartesian<> final {};
 
-template<typename... Us, typename F>
-auto cartesian::visit(F& f) const noexcept -> void {
-    if constexpr (sizeof...(Us) == 0) f();
-    else f.template operator()<Us...>();
+cartesian() -> cartesian<>;
+template<polymorphic... Ts>
+cartesian(Ts...) -> cartesian<Ts...>;
+
+template<polymorphic... Ts>
+constexpr cartesian<Ts...>::cartesian(cartesian<> const&) noexcept {}
+
+template<polymorphic... Ts>
+auto cartesian<Ts...>::index() const noexcept -> usize {
+    auto static constexpr sizes = std::array<usize, sizeof...(Ts)>{Ts::ts::size...};
+    auto idx = 0uz;
+    [&]<usize... Is>(std::index_sequence<Is...>) {
+        ((idx = idx * sizes[Is] + std::get<Is>(tags).type()), ...);
+    }(std::index_sequence_for<Ts...>{});
+    return idx;
 }
 
-template<typename... Us, typename F, typename T, typename... Ts>
-auto cartesian::visit(F& f, T tag, Ts... tags) const noexcept -> void {
-    [&]<typename... Vs>(std::type_identity<array<Vs...>>) {
-        auto g = [&]<typename V>() {
-            if (tag.type() != T::ts::template index<V>) return false;
-            this->template visit<Us..., V>(f, tags...);
-            return true;
+template<polymorphic... Ts>
+template<typename F, typename... Args>
+auto cartesian<Ts...>::operator()(F&& f, Args&&... args) const noexcept -> void {
+    auto static constexpr sizes = std::array<usize, sizeof...(Ts)>{Ts::ts::size...};
+    auto static constexpr strides = [] {
+        auto s = std::array<usize, sizeof...(Ts)>{};
+        auto acc = 1uz;
+        for (auto i = sizeof...(Ts); i-- > 0;) {
+            s[i] = acc;
+            acc *= sizes[i];
+        }
+        return s;
+    }();
+
+    auto static constexpr table = []<usize... Is>(std::index_sequence<Is...>) {
+        using Fn = std::remove_cvref_t<F>;
+        auto entry = []<usize I>() {
+            return []<usize... Js>(std::index_sequence<Js...>) {
+                return Fn{}.template operator()<typename Ts::ts::template type<(I / strides[Js]) % sizes[Js]>...>();
+            }(std::index_sequence_for<Ts...>{});
         };
-        (void)(g.template operator()<Vs>() || ...);
-    }(std::type_identity<typename T::ts>{});
+        return std::array{entry.template operator()<Is>()...};
+    }(std::make_index_sequence<total>{});
+
+    table[index()](std::forward<Args>(args)...);
 }
 
 struct invocation final {

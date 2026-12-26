@@ -2,7 +2,7 @@
 #include <metatron/render/sampler/halton.hpp>
 #include <metatron/render/sampler/independent.hpp>
 #include <metatron/render/sampler/z-sobol.hpp>
-#include <metatron/core/stl/protocol.hpp>
+#include <metatron/core/infra/protocol.hpp>
 
 namespace mtt::render {
 

@@ -7,10 +7,14 @@
 
 namespace mtt::core {
 
-using intrfn = auto (*)(Ray const& r, u32 prim, void const* data) noexcept -> fv4;
-
 struct blas final {
     struct data;
+    struct hit final {
+        fv2 bary{};
+        f32 t = high<f32>;
+        bool front = true;
+    };
+
     u32 idx = maxv<u32>;
     auto destroy() noexcept -> void;
     explicit operator bool() const noexcept;
@@ -18,6 +22,8 @@ struct blas final {
     auto update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices) noexcept -> void;
     auto update(span<bufv<Bounding_Box>> boxes) noexcept -> void;
 };
+
+using intrfn = auto (*)(Ray const& r, u32 prim, void const* data) noexcept -> blas::hit;
 
 inline blas::operator bool() const noexcept { return idx != maxv<u32>; }
 
@@ -38,7 +44,9 @@ struct tlas final {
     struct hit final {
         u32 instance = maxv<u32>;
         u32 primitive = maxv<u32>;
-        fv4 pos = fv4{high<f32>};
+        fv2 bary{};
+        f32 t = high<f32>;
+        bool front = true;
         explicit operator bool() const noexcept;
     };
 

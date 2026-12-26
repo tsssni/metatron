@@ -2,6 +2,7 @@
 #include <metatron/render/monte-carlo/context.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/quaternion.hpp>
+#include <metatron/core/infra/ser.hpp>
 #include <metatron/core/stl/print.hpp>
 
 namespace mtt::render {
@@ -55,11 +56,11 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(pay.ctx.r ^ *lt, pay.ctx.n ^ *lt, pay.acc.pos, pay.acc.primitive);
+    auto intr = shape(pay.ctx.r ^ *lt, pay.ctx.n ^ *lt, pay.acc.bary, pay.acc.t, pay.acc.primitive);
     intr.p = core::expand(intr.p, 1.f) | *lt;
     intr.n = core::normalize(intr.n | *lt);
     intr.gn = core::normalize(intr.gn | *lt);
-    pay.ctx.inside = pay.acc.pos[2] < 0.f;
+    pay.ctx.inside = !pay.acc.front;
 
     auto nee = [&](core::Ray_Context const& l_ctx, fv3 const& sn, fv3 const& gn, auto&& eval) {
         auto e_intr = pay.emitter->sample(l_ctx, sp.generate_1d());
@@ -293,12 +294,12 @@ template<Intersectable Shape, Participating Medium>
     auto div = pay.acc.divider;
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(r ^ *lt, n ^ *lt, pay.acc.pos, pay.acc.primitive);
+    auto intr = shape(r ^ *lt, n ^ *lt, pay.acc.bary, pay.acc.t, pay.acc.primitive);
     intr.p = core::expand(intr.p, 1.f) | *lt;
     intr.n = core::normalize(intr.n | *lt);
     intr.gn = core::normalize(intr.gn | *lt);
 
-    auto l_ctx = core::Ray_Context{r, n, pay.ctx.lambda, pay.acc.pos[2] < 0.f};
+    auto l_ctx = core::Ray_Context{r, n, pay.ctx.lambda, !pay.acc.front};
     auto& medium = *pay.medium.template data<Medium>();
     auto seg = core::min(intr.t, pay.t);
     auto iter = medium.begin(l_ctx ^ *pay.medium_to_render, seg);
@@ -369,14 +370,15 @@ template<Intersectable Shape, Participating Medium>
         }
 
         pay.acc = (*ctx.accel)(pay.ctx.r, Accel_Flags(0), {0.f, core::high<f32>});
-        // reorder
         auto div = pay.acc.divider;
+        auto medium = div ? (pay.acc.front ? div->ext_medium : div->int_medium) : Medium{};
+        auto cart = div ? core::cartesian{div->shape, div->material, medium} : core::cartesian{};
+        core::ser::reorder(bool(div), cart);
         if (!div) {
-            core::cartesian{}([&] { miss(ctx, pay); });
+            miss(ctx, pay);
             break;
         }
-        auto medium = pay.acc.pos[2] < 0.f ? div->int_medium : div->ext_medium;
-        core::cartesian{}([&]<typename... Ts>() { hit<Ts...>(ctx, pay); }, div->shape, div->material, medium);
+        cart([]<typename... Ts>() { return &hit<Ts...>; }, ctx, pay);
 
         [&] {
             if (pay.gamma == fv4{0.f}) return;
@@ -395,7 +397,7 @@ template<Intersectable Shape, Participating Medium>
                 pay.acc = (*ctx.accel)(pay.shadow, Accel_Flags::only_interface, {0.f, core::high<f32>});
                 auto div = pay.acc.divider;
                 if (!div) break;
-                core::cartesian{}([&]<typename Shape, typename Medium>() { track<Shape, Medium>(ctx, pay); }, div->shape, pay.medium);
+                core::cartesian{div->shape, pay.medium}([]<typename... Ts>() { return &track<Ts...>; }, ctx, pay);
                 if (pay.gamma == fv4{0.f}) return;
             }
 

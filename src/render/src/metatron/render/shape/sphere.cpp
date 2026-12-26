@@ -8,18 +8,18 @@ namespace mtt::render {
 
 namespace {
 
-[[mtt::intersection]] auto intersect(core::Ray const& r, u32 idx, void const* data) noexcept -> fv4 {
+[[mtt::intersection]] auto intersect(core::Ray const& r, u32 idx, void const* data) noexcept -> core::blas::hit {
     auto a = core::dot(r.d, r.d);
     auto b = core::dot(r.o, r.d) * 2.f;
     auto c = core::dot(r.o, r.o) - 1.f;
 
     auto delta = b * b - 4.f * a * c;
-    if (delta < 0.f) return fv4{core::high<f32>};
+    if (delta < 0.f) return {};
 
     auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
     auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
-    if (x1 < 0.f) return fv4{core::high<f32>};
-    return x0 < 0.f ? fv4{0.f, 0.f, -1.f, x1} : fv4{0.f, 0.f, 1.f, x0};
+    if (x1 < 0.f) return {};
+    return x0 < 0.f ? core::blas::hit{{}, x1, false} : core::blas::hit{{}, x0, true};
 }
 
 }
@@ -48,8 +48,7 @@ auto Sphere::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
     return {{0.5f, 0.5f}, {1.f, 0.f, 0.f, 1.f}};
 }
 
-auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction {
-    auto t = pos[3];
+auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction {
     auto p = r.o + t * r.d;
     auto n = p;
     auto [theta, phi] = core::cartesian_to_unit_spherical(p);
@@ -91,9 +90,9 @@ auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const
     auto rot = fq::from_rotation_between({0.f, 1.f, 0.f}, dir);
     sdir = core::rotate(core::expand(sdir, 0.f), rot);
     auto r = core::Ray{ctx.r.o, sdir};
-    auto pos = intersect()(r, 0u, this);
-    if (!core::isvalid(pos[3])) return {};
-    return (*this)(r, ctx.n, pos);
+    auto h = intersect()(r, 0u, this);
+    if (!core::isvalid(h.t)) return {};
+    return (*this)(r, ctx.n, h.bary, h.t);
 }
 
 auto Sphere::intersect() const noexcept -> core::intrfn {

@@ -1,6 +1,6 @@
 #pragma once
 #include <metatron/render/monte-carlo/radiative.hpp>
-#include <metatron/core/stl/protocol.hpp>
+#include <metatron/core/infra/protocol.hpp>
 
 namespace mtt::render {
 

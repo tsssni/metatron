@@ -29,7 +29,7 @@ struct Mesh final {
     auto normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone;
     auto uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4>;
 
-    auto operator()(core::Ray const& r, fv3 const& np, fv4 const& pos, usize idx) const noexcept -> Shape_Interaction;
+    auto operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction;
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
     auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;

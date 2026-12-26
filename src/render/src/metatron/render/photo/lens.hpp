@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/photo/pinhole.hpp>
 #include <metatron/render/photo/thin.hpp>
-#include <metatron/core/stl/protocol.hpp>
+#include <metatron/core/infra/protocol.hpp>
 
 namespace mtt::render {
 

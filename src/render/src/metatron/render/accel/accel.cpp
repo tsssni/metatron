@@ -83,7 +83,9 @@ auto Acceleration::operator()(core::Ray const& r, Accel_Flags flags, fv2 const& 
     return {
         .divider = &dividers[instances[h.instance]],
         .primitive = h.primitive,
-        .pos = h.pos,
+        .t = h.t,
+        .bary = h.bary,
+        .front = h.front,
     };
 }
 
