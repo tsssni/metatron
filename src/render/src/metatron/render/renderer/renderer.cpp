@@ -14,16 +14,9 @@ namespace mtt::render {
 namespace {
 
 struct Context final {
-    dvbv<f32> image;
+    twinv<f32> image;
     uv2 size;
 };
-
-[[mtt::kernel]] auto clear(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
-    if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
-    auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
-    for (auto i = 0uz; i < 4uz; ++i) ctx.image[idx + i] = 0.f;
-}
 
 [[mtt::kernel]] auto normalize(Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
@@ -183,12 +176,6 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     auto img = Context{film->image, size};
     ctx.seed = film->seed;
 
-    {
-        auto recorder = core::recorder{&queue, {{&timeline, signal}}};
-        core::pipenc{recorder, clear, img}.dispatch({size, 1});
-        recorder.submit({{&timeline, ++signal}});
-    }
-
     auto progress = core::progress{spp};
     for (auto i = 0u; i < spp; ++i) {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
@@ -199,14 +186,10 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     }
 
     auto count = usize(size[0]) * usize(size[1]) * 4uz;
-    auto host = hsb<f32>{count};
     {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
         core::pipenc{recorder, normalize, img}.dispatch({size, 1});
-        core::memonc{recorder}.copy(
-            core::span{dvbv<f32>{film->image}, count},
-            core::span{hsbv<f32>{host}, count}
-        );
+        core::memonc{recorder}.synchronize<core::heap::host>(core::span{film->image, count});
         recorder.submit({{&timeline, ++signal}});
     }
 
@@ -220,7 +203,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     header.channels().insert("G", Imf::Channel{Imf::FLOAT});
     header.channels().insert("B", Imf::Channel{Imf::FLOAT});
 
-    auto* base = (char*)host.ptr;
+    auto* base = (char*)film->image.host();
     auto xstrd = sizeof(f32) * 4uz;
     auto ystrd = xstrd * usize(size[0]);
     auto fb = Imf::FrameBuffer{};

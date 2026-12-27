@@ -142,6 +142,12 @@ struct span final {
 
 template<typename B>
 span(B, usize) -> span<B>;
+template<typename T, heap h, usize alignment>
+span(buffer<T, h, alignment, true>&, usize) -> span<buffer<T, h, alignment, false>>;
+template<typename T, heap h, usize alignment>
+span(buffer<T, h, alignment, true> const&, usize) -> span<buffer<T, h, alignment, false>>;
+template<typename T, heap h, usize alignment>
+span(buffer<T, h, alignment, true>&&, usize) -> span<buffer<T, h, alignment, true>>;
 
 template<typename B>
 concept pointer = requires(B const* p) {

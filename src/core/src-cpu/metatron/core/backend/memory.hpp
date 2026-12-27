@@ -85,6 +85,7 @@ auto memonc::generate_mipmap(filterable auto const& img) noexcept -> void {
     });
 }
 
-auto memonc::synchronize(dual auto target) noexcept -> void {}
+template<heap dst>
+auto memonc::synchronize(dual auto target) noexcept -> void requires(dst == heap::device || dst == heap::host) {}
 
 }

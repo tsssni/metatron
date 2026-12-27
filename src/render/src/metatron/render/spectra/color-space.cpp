@@ -43,8 +43,8 @@ Color_Space::Color_Space(Descriptor const& d, core::recorder& recorder) noexcept
     file.close();
 
     auto enc = core::memonc{recorder};
-    enc.synchronize(core::span{twinv<f32>{scale}, scale_size});
-    enc.synchronize(core::span{twinv<f32>{table}, table_size});
+    enc.synchronize(core::span{scale, scale_size});
+    enc.synchronize(core::span{table, table_size});
 }
 
 }

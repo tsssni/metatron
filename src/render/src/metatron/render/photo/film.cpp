@@ -1,5 +1,6 @@
 #include <metatron/render/photo/film.hpp>
 #include <metatron/core/infra/atomic.hpp>
+#include <metatron/core/infra/memory.hpp>
 
 namespace mtt::render {
 
@@ -17,7 +18,7 @@ auto Fixel::operator=(Stochastic_Spectrum const& spectrum) noexcept -> void {
     core::atomic::add(film->image[idx + 3], weight);
 }
 
-Film::Film(Descriptor const& d) noexcept
+Film::Film(Descriptor const& d, core::recorder& recorder) noexcept
 : spp(d.spp),
   depth(d.depth),
   stride(d.stride),
@@ -28,11 +29,13 @@ Film::Film(Descriptor const& d) noexcept
   g(d.g),
   b(d.b),
   color_space(d.color_space),
-  image(usize(d.image_size[0]) * usize(d.image_size[1]) * 4uz) {
+  image(usize(d.image_size[0]) * usize(d.image_size[1]) * 4uz, 0.f) {
     auto aspect_ratio = f32(image_size[0]) / f32(image_size[1]);
     if (aspect_ratio > 1.f) this->film_size[1] = this->film_size[0] / aspect_ratio;
     else this->film_size[0] = this->film_size[1] * aspect_ratio;
     dxdy = this->film_size / fv2{image_size};
+    auto count = usize(image_size[0]) * usize(image_size[1]) * 4uz;
+    core::memonc{recorder}.synchronize(core::span{image, count});
 }
 
 auto Film::operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel {
