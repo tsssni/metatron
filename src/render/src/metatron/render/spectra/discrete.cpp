@@ -37,8 +37,14 @@ auto Discrete_Spectrum::operator()(f32 wavelength) const noexcept -> f32 {
     auto size = i32(count);
     wavelength = core::clamp(wavelength, lambda[0], lambda[size - 1]);
 
-    auto span = std::span<f32 const>{lambda.ptr, count};
-    auto idx = core::clamp(i32(std::ranges::lower_bound(span, wavelength) - span.begin()) - 1, 0, size - 2);
+    auto lo = 0;
+    auto hi = size;
+    while (lo < hi) {
+        auto mid = lo + (hi - lo) / 2;
+        if (lambda[mid] < wavelength) lo = mid + 1;
+        else hi = mid;
+    }
+    auto idx = core::clamp(lo - 1, 0, size - 2);
 
     auto alpha = (wavelength - lambda[idx]) / (lambda[idx + 1] - lambda[idx]);
     return core::lerp(storage[idx], storage[idx + 1], alpha);

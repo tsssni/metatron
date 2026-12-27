@@ -1,5 +1,7 @@
 #pragma once
-#include <cstring>
+#include <metatron/core/infra/type.hpp>
+#include <array>
+#include <bit>
 
 namespace mtt::core {
 
@@ -7,55 +9,59 @@ namespace mtt::core {
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/hash.h
 
 template<typename... Args>
-auto murmur_hash(Args... args) noexcept -> u64 {
-    auto constexpr n = (sizeof(Args) + ... + 0);
-    auto key = std::array<byte, n>{};
-    auto offset = 0ull;
-
-    auto copy_arg = [&key, &offset](auto const& arg) {
-        std::memcpy(key.data() + offset, &arg, sizeof(arg));
-        offset += sizeof(arg);
-    };
-    (copy_arg(args), ...);
-
+auto constexpr murmur_hash(Args... args) noexcept -> u64 {
+    auto constexpr n = (sizeof(Args) + ... + 0uz);
     auto constexpr m = 0xc6a4a7935bd1e995ull;
     auto constexpr r = 47ull;
-    auto seed = 0ull;
-    auto h = seed ^ (n * m);
-    auto* head = key.data();
-    auto* end = head + 8 * (n / 8);
+    auto h = 0ull ^ (n * m);
+    auto word = 0ull;
+    auto rem = 0uz;
 
-    while (head != end) {
-        auto k = 0uz;
-        std::memcpy(&k, head, sizeof(u64));
-        head += 8;
-
+    auto flush = [&](u64 k) noexcept {
         k *= m;
         k ^= k >> r;
         k *= m;
-
         h ^= k;
         h *= m;
-    }
-
-    switch (n & 7) {
-    case 7:
-        h ^= u64(head[6]) << 48;
-    case 6:
-        h ^= u64(head[5]) << 40;
-    case 5:
-        h ^= u64(head[4]) << 32;
-    case 4:
-        h ^= u64(head[3]) << 24;
-    case 3:
-        h ^= u64(head[2]) << 16;
-    case 2:
-        h ^= u64(head[1]) << 8;
-    case 1:
-        h ^= u64(head[0]);
-        h *= m;
-    default:;
     };
+
+    auto push = [&](u64 v, usize bytes) noexcept {
+        auto bits = rem * 8uz;
+        word |= v << bits;
+        rem += bytes;
+        if (rem >= 8uz) {
+            flush(word);
+            rem -= 8uz;
+            word = rem > 0uz ? (v >> (64uz - bits)) : 0ull;
+        }
+    };
+
+    auto feed = [&]<typename T>(T const& arg) noexcept {
+        if constexpr (sizeof(T) == 8uz) {
+            push(std::bit_cast<u64>(arg), 8uz);
+        } else if constexpr (sizeof(T) == 4uz) {
+            push(u64(std::bit_cast<u32>(arg)), 4uz);
+        } else if constexpr (sizeof(T) == 2uz) {
+            push(u64(std::bit_cast<u16>(arg)), 2uz);
+        } else if constexpr (sizeof(T) == 1uz) {
+            push(u64(std::bit_cast<u8>(arg)), 1uz);
+        } else if constexpr (sizeof(T) % 8uz == 0uz) {
+            auto words = std::bit_cast<std::array<u64, sizeof(T) / 8uz>>(arg);
+            for (auto w : words) push(w, 8uz);
+        } else if constexpr (sizeof(T) % 4uz == 0uz) {
+            auto words = std::bit_cast<std::array<u32, sizeof(T) / 4uz>>(arg);
+            for (auto w : words) push(u64(w), 4uz);
+        } else {
+            auto bytes = std::bit_cast<std::array<u8, sizeof(T)>>(arg);
+            for (auto b : bytes) push(u64(b), 1uz);
+        }
+    };
+    (feed(args), ...);
+
+    if (rem > 0uz) {
+        h ^= word;
+        h *= m;
+    }
 
     h ^= h >> r;
     h *= m;

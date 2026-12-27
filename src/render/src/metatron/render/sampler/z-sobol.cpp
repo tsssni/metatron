@@ -53,7 +53,7 @@ auto Z_Sobol_Sampler::generate_pixel_2d(Sampler_Context& ctx) const noexcept -> 
 }
 
 auto Z_Sobol_Sampler::permute_idx(Sampler_Context const& ctx) const noexcept -> u64 {
-    auto constexpr permutations = [] {
+    auto static constexpr permutations = [] {
         // precompute 256 permutations to avoid mod 24
         auto p = std::array<std::array<u8, 4>, 256>{{
             {0, 1, 2, 3},

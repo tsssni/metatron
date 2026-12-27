@@ -25,6 +25,7 @@ struct Sphere final {
     auto operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx = 0uz) const noexcept -> Shape_Interaction;
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx = 0uz) const noexcept -> Shape_Interaction;
     auto pdf(core::Ray const& r, fv3 const& np, usize idx = 0uz) const noexcept -> f32;
+    auto hit(core::Ray const& r) const noexcept -> core::blas::hit;
     auto intersect() const noexcept -> core::intrfn;
 };
 

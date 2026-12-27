@@ -10,27 +10,7 @@ namespace mtt::render {
 namespace {
 
 [[mtt::intersection]] auto intersect(core::Ray const& r, u32 idx, void const* data) noexcept -> core::blas::hit {
-    auto a = core::dot(r.d, r.d);
-    auto b = core::dot(r.o, r.d) * 2.f;
-    auto c = core::dot(r.o, r.o) - 1.f;
-
-    auto delta = b * b - 4.f * a * c;
-    if (delta < 0.f) return {};
-
-    auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
-    auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
-    if (x1 < 0.f) return {};
-
-    auto* sphere = (Sphere const*)data;
-    auto test = [&](f32 t) noexcept -> bool {
-        if (!sphere->opacity) return true;
-        auto [theta, phi] = core::cartesian_to_unit_spherical(r.o + t * r.d);
-        auto uv = fv2{theta / core::pi, phi / (2.f * core::pi)};
-        return sphere->opacity[fv3{uv, 0.f}][0] >= 0.5f;
-    };
-    if (x0 >= 0.f && test(x0)) return {{}, x0, true};
-    if (test(x1)) return {{}, x1, false};
-    return {};
+    return ((Sphere const*)data)->hit(r);
 }
 
 }
@@ -105,9 +85,32 @@ auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const
     auto rot = fq::from_rotation_between({0.f, 1.f, 0.f}, dir);
     sdir = core::rotate(core::expand(sdir, 0.f), rot);
     auto r = core::Ray{ctx.r.o, sdir};
-    auto h = intersect()(r, 0u, this);
+    auto h = hit(r);
     if (!core::isvalid(h.t)) return {};
     return (*this)(r, ctx.n, h.bary, h.t);
+}
+
+auto Sphere::hit(core::Ray const& r) const noexcept -> core::blas::hit {
+    auto a = core::dot(r.d, r.d);
+    auto b = core::dot(r.o, r.d) * 2.f;
+    auto c = core::dot(r.o, r.o) - 1.f;
+
+    auto delta = b * b - 4.f * a * c;
+    if (delta < 0.f) return {};
+
+    auto x0 = (-b - core::pow<1, 2>(delta)) / (2.f * a);
+    auto x1 = (-b + core::pow<1, 2>(delta)) / (2.f * a);
+    if (x1 < 0.f) return {};
+
+    auto test = [&](f32 t) noexcept -> bool {
+        if (!opacity) return true;
+        auto [theta, phi] = core::cartesian_to_unit_spherical(r.o + t * r.d);
+        auto uv = fv2{theta / core::pi, phi / (2.f * core::pi)};
+        return opacity[fv3{uv, 0.f}][0] >= 0.5f;
+    };
+    if (x0 >= 0.f && test(x0)) return {{}, x0, true};
+    if (test(x1)) return {{}, x1, false};
+    return {};
 }
 
 auto Sphere::intersect() const noexcept -> core::intrfn {

@@ -18,7 +18,7 @@ struct Ray_Context final {
     Ray r{};
     fv3 n{};
     fv4 lambda{};
-    bool inside;
+    bool inside{};
 };
 
 }

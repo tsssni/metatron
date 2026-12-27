@@ -1,47 +1,75 @@
 #include <metatron/render/volume/nanovdb.hpp>
-#include <metatron/core/stl/concept.hpp>
+#include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
-#include <nanovdb/NanoVDB.h>
 #include <nanovdb/io/IO.h>
-#include <nanovdb/math/SampleFromVoxels.h>
+
+#define PNANOVDB_C
+#define PNANOVDB_BUF_CUSTOM
+#define PNANOVDB_MEMCPY_CUSTOM
+#define pnanovdb_memcpy __builtin_memcpy
+
+struct pnanovdb_buf_t {
+    mtt::u32 const* data;
+};
+
+auto inline pnanovdb_buf_read_uint32(pnanovdb_buf_t buf, mtt::u64 byte_offset) noexcept -> mtt::u32 {
+    return buf.data[byte_offset >> 2u];
+}
+
+auto inline pnanovdb_buf_read_uint64(pnanovdb_buf_t buf, mtt::u64 byte_offset) noexcept -> mtt::u64 {
+    auto word = byte_offset >> 2u;
+    return mtt::u64(buf.data[word]) | (mtt::u64(buf.data[word + 1u]) << 32u);
+}
+
+auto inline pnanovdb_buf_write_uint32(pnanovdb_buf_t, mtt::u64, mtt::u32) noexcept -> void {}
+auto inline pnanovdb_buf_write_uint64(pnanovdb_buf_t, mtt::u64, mtt::u64) noexcept -> void {}
+
+using pnanovdb_grid_type_t = mtt::u32;
+#define PNANOVDB_GRID_TYPE_GET(grid_typeIn, nameIn) pnanovdb_grid_type_constants[grid_typeIn].nameIn
+
+#include <nanovdb/PNanoVDB.h>
 
 namespace mtt::render {
 
 namespace {
 
-auto grid(buf<byte, core::heap::coherent, 32> const& storage) noexcept -> nanovdb::FloatGrid const* {
-    return (nanovdb::FloatGrid const*)storage.ptr;
+auto make_buf(buf<u32, core::heap::coherent, 32> const& storage) noexcept -> pnanovdb_buf_t {
+    return {storage.ptr};
 }
 
+auto to_pnanovdb(fv3 const& x) noexcept -> pnanovdb_vec3_t {
+    return {x[0], x[1], -x[2]};
 }
 
-template<typename T, usize n>
-auto to_nanovdb(core::vector<T, n> x) noexcept {
-    if constexpr (n == 3) {
-        if constexpr (core::floating_point<T>)
-            return nanovdb::math::Vec3<T>{x[0], x[1], -x[2]};
-        else if constexpr (std::integral<T>)
-            return nanovdb::math::Coord{x[0], x[1], -x[2]};
-    }
+auto to_pnanovdb(iv3 const& x) noexcept -> pnanovdb_coord_t {
+    return {x[0], x[1], -x[2]};
 }
 
-template<typename T>
-auto from_nanovdb(nanovdb::math::Vec3<T> const& x) noexcept -> core::vector<T, 3> { return {x[0], x[1], -x[2]}; }
-auto from_nanovdb(nanovdb::math::Coord const& x) noexcept -> iv3 { return {x.x(), x.y(), -x.z()}; }
-
-auto from_nanovdb(nanovdb::Vec3dBBox const& bbox) noexcept {
-    auto p_min = from_nanovdb(nanovdb::math::Vec3f{bbox.min()});
-    auto p_max = from_nanovdb(nanovdb::math::Vec3f{bbox.max()});
-    std::swap(p_min[2], p_max[2]);
-    return core::Bounding_Box{p_min, p_max};
+auto from_pnanovdb(pnanovdb_vec3_t const& x) noexcept -> fv3 {
+    return {x.x, x.y, -x.z};
 }
 
-auto from_nanovdb(nanovdb::CoordBBox const& bbox) noexcept {
-    auto p_min = from_nanovdb(bbox.min());
-    auto p_max = from_nanovdb(bbox.max());
-    std::swap(p_min[2], p_max[2]);
-    return core::Bounding_Box{p_min, p_max};
+auto from_pnanovdb(pnanovdb_coord_t const& x) noexcept -> iv3 {
+    return {x.x, x.y, -x.z};
+}
+
+auto make_root(pnanovdb_buf_t buf) noexcept -> pnanovdb_root_handle_t {
+    auto grid = pnanovdb_grid_handle_t{pnanovdb_address_null()};
+    auto tree = pnanovdb_grid_get_tree(buf, grid);
+    return pnanovdb_tree_get_root(buf, tree);
+}
+
+auto index_bbox(pnanovdb_buf_t buf) noexcept -> core::Bounding_Box {
+    auto root = make_root(buf);
+    auto p_min = from_pnanovdb(pnanovdb_root_get_bbox_min(buf, root));
+    auto p_max = from_pnanovdb(pnanovdb_root_get_bbox_max(buf, root));
+    auto z = p_min[2];
+    p_min[2] = p_max[2];
+    p_max[2] = z;
+    return {fv3{p_min}, fv3{p_max}};
+}
+
 }
 
 Nanovdb_Volume::Nanovdb_Volume(Descriptor const& d) noexcept
@@ -50,47 +78,90 @@ Nanovdb_Volume::Nanovdb_Volume(Descriptor const& d) noexcept
     auto handle = d.grid.empty() ? nanovdb::io::readGrid(path) : nanovdb::io::readGrid(path, std::string{d.grid});
     auto* g = handle.grid<f32>();
     if (!g) core::abort("nanovdb: {} has no float grid", d.path);
-    bbox = from_nanovdb(g->worldBBox());
-    storage = std::span<byte const>{(byte const*)g, usize(g->gridSize())};
+
+    auto wb = g->worldBBox();
+    auto p_min = fv3{f32(wb.min()[0]), f32(wb.min()[1]), -f32(wb.max()[2])};
+    auto p_max = fv3{f32(wb.max()[0]), f32(wb.max()[1]), -f32(wb.min()[2])};
+    bbox = {p_min, p_max};
+    storage = std::span<u32 const>{(u32 const*)g, (usize(g->gridSize()) + 3uz) / sizeof(u32)};
 }
 
 auto Nanovdb_Volume::to_local(iv3 const& ijk) const noexcept -> fv3 {
-    return from_nanovdb(grid(storage)->indexToWorldF(to_nanovdb(fv3{ijk})));
+    auto buf = make_buf(storage);
+    auto grid = pnanovdb_grid_handle_t{pnanovdb_address_null()};
+    auto v = to_pnanovdb(fv3{ijk});
+    return from_pnanovdb(pnanovdb_grid_index_to_worldf(buf, grid, &v));
 }
+
 auto Nanovdb_Volume::to_index(fv3 const& pos) const noexcept -> iv3 {
-    return core::floor(from_nanovdb(grid(storage)->worldToIndexF(to_nanovdb(pos))));
+    auto buf = make_buf(storage);
+    auto grid = pnanovdb_grid_handle_t{pnanovdb_address_null()};
+    auto v = to_pnanovdb(pos);
+    return core::floor(from_pnanovdb(pnanovdb_grid_world_to_indexf(buf, grid, &v)));
 }
+
 auto Nanovdb_Volume::dimensions() const noexcept -> uzv3 {
-    auto bbox = from_nanovdb(grid(storage)->indexBBox());
-    return (bbox.p_max - bbox.p_min) + 1;
+    auto b = index_bbox(make_buf(storage));
+    return (b.p_max - b.p_min) + 1;
 }
 
 auto Nanovdb_Volume::inside(iv3 const& pos) const noexcept -> bool {
-    auto bbox = from_nanovdb(grid(storage)->indexBBox());
+    auto b = index_bbox(make_buf(storage));
     auto fpos = fv3{pos};
-    return fpos >= bbox.p_min && fpos <= bbox.p_max;
+    return fpos >= b.p_min && fpos <= b.p_max;
 }
-auto Nanovdb_Volume::inside(fv3 const& pos) const noexcept -> bool { return inside(to_index(pos)); }
+
+auto Nanovdb_Volume::inside(fv3 const& pos) const noexcept -> bool {
+    return inside(to_index(pos));
+}
 
 auto Nanovdb_Volume::bounding_box() const noexcept -> core::Bounding_Box {
     return bbox;
 }
+
 auto Nanovdb_Volume::bounding_box(fv3 const& pos) const noexcept -> core::Bounding_Box {
     return bounding_box(to_index(pos));
 }
+
 auto Nanovdb_Volume::bounding_box(iv3 const& ijk) const noexcept -> core::Bounding_Box {
     if (inside(ijk)) return {to_local(ijk), to_local(ijk + 1)};
     else return bounding_box();
 }
 
 auto Nanovdb_Volume::operator()(fv3 const& pos) const noexcept -> f32 {
-    using Sampler = nanovdb::math::SampleFromVoxels<nanovdb::NanoTree<f32>, 1, false>;
-    auto* g = grid(storage);
-    return scale * Sampler(g->tree())(g->worldToIndexF(to_nanovdb(pos)));
+    auto buf = make_buf(storage);
+    auto grid = pnanovdb_grid_handle_t{pnanovdb_address_null()};
+    auto v = to_pnanovdb(pos);
+    auto p = pnanovdb_grid_world_to_indexf(buf, grid, &v);
+    auto idx = fv3{p.x, p.y, p.z};
+    auto ijk = core::floor(idx);
+    auto w = idx - ijk;
+    auto base = iv3{ijk};
+
+    auto acc = pnanovdb_readaccessor_t{};
+    pnanovdb_readaccessor_init(&acc, make_root(buf));
+    auto fetch = [&](i32 dx, i32 dy, i32 dz) noexcept -> f32 {
+        auto c = pnanovdb_coord_t{base[0] + dx, base[1] + dy, base[2] + dz};
+        auto addr = pnanovdb_readaccessor_get_value_address(PNANOVDB_GRID_TYPE_FLOAT, buf, &acc, &c);
+        return pnanovdb_read_float(buf, addr);
+    };
+
+    auto c00 = core::lerp(fetch(0, 0, 0), fetch(0, 0, 1), w[2]);
+    auto c01 = core::lerp(fetch(0, 1, 0), fetch(0, 1, 1), w[2]);
+    auto c10 = core::lerp(fetch(1, 0, 0), fetch(1, 0, 1), w[2]);
+    auto c11 = core::lerp(fetch(1, 1, 0), fetch(1, 1, 1), w[2]);
+    auto c0 = core::lerp(c00, c01, w[1]);
+    auto c1 = core::lerp(c10, c11, w[1]);
+    return scale * core::lerp(c0, c1, w[0]);
 }
 
 auto Nanovdb_Volume::operator[](iv3 const& ijk) const noexcept -> f32 {
-    return scale * grid(storage)->tree().getValue(to_nanovdb(ijk));
+    auto buf = make_buf(storage);
+    auto acc = pnanovdb_readaccessor_t{};
+    pnanovdb_readaccessor_init(&acc, make_root(buf));
+    auto c = to_pnanovdb(ijk);
+    auto addr = pnanovdb_readaccessor_get_value_address(PNANOVDB_GRID_TYPE_FLOAT, buf, &acc, &c);
+    return scale * pnanovdb_read_float(buf, addr);
 }
 
 }
