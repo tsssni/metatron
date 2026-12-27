@@ -7,6 +7,7 @@
   glaze,
   ktx-tools,
   lib,
+  llvmPackages,
   magic-enum,
   metal-cpp,
   mimalloc,
@@ -50,6 +51,8 @@ stdenv.mkDerivation {
       enableInterop = false;
     })
     ktx-tools
+    llvmPackages.llvm
+    llvmPackages.clang-unwrapped
     magic-enum
     mimalloc
     openexr

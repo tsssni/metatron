@@ -385,6 +385,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     auto sun_limb_table = read<f64>("sun-limb");
     auto tgmm_table = read<f32>("tgmm");
 
+    auto enc = core::pipenc{recorder};
     auto eta = core::pi * 0.5f - direction[0];
     auto params_ctx = Sky_Context{
         sky_params_table.ptr,
@@ -394,7 +395,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         albedo,
         eta,
     };
-    core::pipenc{recorder, load_sky, params_ctx}.dispatch({atmo_num_lambda * sky_num_params, 1, 1});
+    enc.dispatch<load_sky>(params_ctx, {atmo_num_lambda * sky_num_params, 1, 1});
 
     auto radiance_ctx = Sky_Context{
         sky_radiance_table.ptr,
@@ -404,7 +405,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         albedo,
         eta,
     };
-    core::pipenc{recorder, load_sky, radiance_ctx}.dispatch({atmo_num_lambda, 1, 1});
+    enc.dispatch<load_sky>(radiance_ctx, {atmo_num_lambda, 1, 1});
 
     auto sun_ctx = Sun_Context{
         sun_radiance_table.ptr,
@@ -416,7 +417,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         temperature,
         intensity,
     };
-    core::pipenc{recorder, load_sun, sun_ctx}.dispatch({sun_num_segments * atmo_num_lambda * sun_num_ctls, 1, 1});
+    enc.dispatch<load_sun>(sun_ctx, {sun_num_segments * atmo_num_lambda * sun_num_ctls, 1, 1});
 
     auto tgmm_ctx = Tgmm_Context{
         tgmm_table.ptr,
@@ -426,7 +427,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         turbidity,
         eta,
     };
-    core::pipenc{recorder, load_tgmm, tgmm_ctx}.dispatch({1, 1, 1}, uv3{0});
+    enc.dispatch<load_tgmm>(tgmm_ctx, {1, 1, 1}, uv3{0});
 
     auto [nodes, weights] = core::gauss_legendre<f32>(integral_num_samples);
     auto integral_nodes = buf<fv2>{integral_num_samples};
@@ -450,8 +451,8 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         integral_nodes.ptr,
         integral_partials.ptr,
     };
-    core::pipenc{recorder, integrate, ctx}.dispatch({integral_num_samples, 1, 1}, uv3{0});
-    core::pipenc{recorder, reduce, ctx}.dispatch({1, 1, 1}, uv3{0});
+    enc.dispatch<integrate>(ctx, {integral_num_samples, 1, 1}, uv3{0});
+    enc.dispatch<reduce>(ctx, {1, 1, 1}, uv3{0});
     recorder.retain(
         std::move(sky_params_table),
         std::move(sky_radiance_table),

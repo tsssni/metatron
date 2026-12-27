@@ -195,7 +195,7 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
     auto maj = frw3{};
     maj.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
     auto ctx = Context{density, temperature, sigma_a, majorant.bbox, maj};
-    core::pipenc{recorder, major, ctx}.dispatch(uv3{d.dimensions}, uv3{0});
+    core::pipenc{recorder}.dispatch<major>(ctx, uv3{d.dimensions}, uv3{0});
     core::memonc{recorder}.copy(maj, majorant.storage);
     recorder.retain(std::move(maj));
     if (!d.temperature || core::prod(d.size) == 0uz) return;
@@ -203,7 +203,7 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
     auto pw = frw3{};
     pw.update<core::ordinary<32>, core::encoding::sf>(d.size);
     ctx.storage = pw;
-    core::pipenc{recorder, radiant, ctx}.dispatch(uv3{d.size}, uv3{0});
+    core::pipenc{recorder}.dispatch<radiant>(ctx, uv3{d.size}, uv3{0});
     core::memonc{recorder}.copy(pw, power.storage);
     recorder.retain(std::move(pw));
 }

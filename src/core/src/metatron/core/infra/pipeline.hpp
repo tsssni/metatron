@@ -4,6 +4,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <array>
 #include <memory>
+#include <source_location>
 #include <tuple>
 #include <type_traits>
 #include <utility>
@@ -78,16 +79,17 @@ struct invocation final {
     uv3 groups;
 };
 
-template<typename F, typename C>
 struct pipenc final {
     struct contents;
     std::unique_ptr<contents> impl;
 
-    pipenc(recorder& r, F& f, C& c) noexcept;
+    pipenc(recorder& r) noexcept;
     ~pipenc() noexcept;
 
-    auto dispatch(uv3 groups, uv3 invocs) noexcept -> void requires std::invocable<F, C&, invocation>;
-    auto dispatch(uv3 size) noexcept -> void requires std::invocable<F, C&, invocation>;
+    template<auto F, typename C>
+    auto dispatch(C const& ctx, uv3 groups, uv3 invocs, std::source_location loc = std::source_location::current()) noexcept -> void requires std::invocable<decltype(F), C&, invocation>;
+    template<auto F, typename C>
+    auto dispatch(C const& ctx, uv3 size, std::source_location loc = std::source_location::current()) noexcept -> void requires std::invocable<decltype(F), C&, invocation>;
 };
 
 }

@@ -14,7 +14,7 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
 
     for (auto i = 0u; i < divs.size; ++i) {
         auto* div = &hosts[i];
-        auto fn = (void (*)() noexcept) nullptr;
+        auto fn = uptr{0};
         auto b = core::blas{};
         auto data = (void const*)nullptr;
 
@@ -36,7 +36,7 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
                 b.update({bbuf, boxes.size()});
                 recorder.retain(std::move(bbuf));
             }
-            fn = reinterpret_cast<void (*)() noexcept>(shape->intersect());
+            fn = shape->intersect();
             return true;
         });
         if (!valid) continue;

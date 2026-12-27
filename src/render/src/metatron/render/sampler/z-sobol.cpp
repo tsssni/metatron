@@ -97,14 +97,14 @@ auto Z_Sobol_Sampler::permute_idx(Sampler_Context const& ctx) const noexcept -> 
         auto shift = 2 * i - last_digit;
         auto digit = (morton_idx >> shift) & 3ull;
         auto higher_digits = morton_idx >> (shift + 2);
-        auto p = core::mix_bits(higher_digits ^ (0x5555555555555555ull * u64(ctx.dim))) >> 56;
+        auto p = core::mix_bits(higher_digits ^ (u64(0x5555555555555555) * u64(ctx.dim))) >> 56;
         idx |= u64(permutations[p][digit]) << shift;
     }
 
     // handle power-of-2 (but not 4) spp
     if (last_digit == 1) {
         auto digit = morton_idx & 1ull;
-        idx |= digit ^ (core::mix_bits((morton_idx >> 1) ^ (0x5555555555555555ull * u64(ctx.dim))) & 1ull);
+        idx |= digit ^ (core::mix_bits((morton_idx >> 1) ^ (u64(0x5555555555555555) * u64(ctx.dim))) & 1ull);
     }
     return idx;
 }

@@ -402,7 +402,7 @@ template<Intersectable Shape, Participating Medium>
 
 auto Radiative_Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) const noexcept -> void {
     auto* film = twinv<Film>{ctx.film}.host();
-    core::pipenc(r, sample, ctx).dispatch({film->image_size, 1});
+    core::pipenc{r}.dispatch<sample>(ctx, {film->image_size, 1});
 }
 
 }

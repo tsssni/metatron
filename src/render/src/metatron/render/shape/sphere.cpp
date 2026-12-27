@@ -113,8 +113,8 @@ auto Sphere::hit(core::Ray const& r) const noexcept -> core::blas::hit {
     return {};
 }
 
-auto Sphere::intersect() const noexcept -> core::intrfn {
-    return &render::intersect;
+auto Sphere::intersect() const noexcept -> uptr {
+    return core::intersect<render::intersect>();
 }
 
 }

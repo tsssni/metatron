@@ -6,23 +6,33 @@ namespace mtt::core {
 
 namespace device {
 
-template<typename T> auto fclamp(T x, T l, T r) noexcept -> T;
-template<typename T> auto sclamp(T x, T l, T r) noexcept -> T;
-template<typename T> auto uclamp(T x, T l, T r) noexcept -> T;
-template<typename T> auto lerp(T x, T y, T a) noexcept -> T;
+template<typename T>
+auto fclamp(T x, T l, T r) noexcept -> T;
+template<typename T>
+auto sclamp(T x, T l, T r) noexcept -> T;
+template<typename T>
+auto uclamp(T x, T l, T r) noexcept -> T;
+template<typename T>
+auto lerp(T x, T y, T a) noexcept -> T;
 
 }
 
 template<typename T>
 auto constexpr min(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T> {
-    if consteval { return x < y ? x : y; }
-    else { return __builtin_elementwise_min(x, y); }
+    if consteval {
+        return x < y ? x : y;
+    } else {
+        return __builtin_elementwise_min(x, y);
+    }
 }
 
 template<typename T>
 auto constexpr max(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T> {
-    if consteval { return x > y ? x : y; }
-    else { return __builtin_elementwise_max(x, y); }
+    if consteval {
+        return x > y ? x : y;
+    } else {
+        return __builtin_elementwise_max(x, y);
+    }
 }
 
 template<typename T>

@@ -1,0 +1,8 @@
+extend(LLVM)
+separate_arguments(llvm_defs NATIVE_COMMAND ${LLVM_DEFINITIONS})
+target_include_directories(${target} SYSTEM INTERFACE ${LLVM_INCLUDE_DIRS})
+target_compile_definitions(${target} INTERFACE ${llvm_defs})
+if(NOT LLVM_ENABLE_RTTI)
+    target_compile_options(${target} INTERFACE -fno-rtti)
+endif()
+list(APPEND deps LLVM)

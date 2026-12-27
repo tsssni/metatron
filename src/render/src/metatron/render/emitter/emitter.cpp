@@ -610,10 +610,11 @@ Emitter::Emitter(
     lights = {buf<Radiator>{std::span<Radiator>{all}}, all.size()};
     if (num_finite == 0uz) return;
 
+    auto enc = core::pipenc{recorder};
     if (dividers.size > 0uz) {
         auto indices = buf<u32>{std::span<u32>{div_indices}};
         auto patch_ctx = Patch_Context{dividers.buffer, indices, u32(dividers.size)};
-        core::pipenc{recorder, patch, patch_ctx}.dispatch({u32(dividers.size), 1u, 1u});
+        enc.dispatch<patch>(patch_ctx, {u32(dividers.size), 1u, 1u});
         recorder.retain(std::move(indices));
     }
 
@@ -639,27 +640,27 @@ Emitter::Emitter(
     auto counter = buf<u32>{1uz, 0u};
 
     auto init_ctx = Init_Context{lights.buffer, bounds, scene, active, alive, n};
-    core::pipenc{recorder, init, init_ctx}.dispatch({aligned, 1u, 1u});
+    enc.dispatch<init>(init_ctx, {aligned, 1u, 1u});
 
     auto morton_ctx = Morton_Context{bounds, scene, active, alive, keys, nodes.buffer, counter};
-    core::pipenc{recorder, morton, morton_ctx}.dispatch({n, 1u, 1u});
+    enc.dispatch<morton>(morton_ctx, {n, 1u, 1u});
 
     auto radix_ctx = Radix_Context{alive, keys, kezs, hist, tiles, 0u};
     for (auto pass = 0u; pass < 8u; ++pass) {
         radix_ctx.shift = 32u + pass * 4u;
-        core::pipenc{recorder, histogram, radix_ctx}.dispatch({aligned, 1u, 1u});
-        core::pipenc{recorder, scan, radix_ctx}.dispatch({w, 1u, 1u});
-        core::pipenc{recorder, scatter, radix_ctx}.dispatch({aligned, 1u, 1u});
+        enc.dispatch<histogram>(radix_ctx, {aligned, 1u, 1u});
+        enc.dispatch<scan>(radix_ctx, {w, 1u, 1u});
+        enc.dispatch<scatter>(radix_ctx, {aligned, 1u, 1u});
         std::swap(radix_ctx.keys, radix_ctx.kezs);
     }
 
     auto build_ctx = Build_Context{bounds, alive, radix_ctx.keys, nodes.buffer, parents, clusters, states, counter};
-    core::pipenc{recorder, leaf, build_ctx}.dispatch({n, 1u, 1u});
-    if (w > 1u) core::pipenc{recorder, build, build_ctx}.dispatch({aligned, 1u, 1u});
-    else core::pipenc{recorder, scalar, build_ctx}.dispatch({n, 1u, 1u});
+    enc.dispatch<leaf>(build_ctx, {n, 1u, 1u});
+    if (w > 1u) enc.dispatch<build>(build_ctx, {aligned, 1u, 1u});
+    else enc.dispatch<scalar>(build_ctx, {n, 1u, 1u});
 
     auto trail_ctx = Trail_Context{alive, nodes.buffer, parents, trails.buffer};
-    core::pipenc{recorder, trail, trail_ctx}.dispatch({n, 1u, 1u});
+    enc.dispatch<trail>(trail_ctx, {n, 1u, 1u});
 
     recorder.retain(
         std::move(bounds), std::move(scene), std::move(active), std::move(alive),

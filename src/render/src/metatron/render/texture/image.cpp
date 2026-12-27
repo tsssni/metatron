@@ -102,7 +102,7 @@ Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::record
     auto weights = ftw2{};
     weights.update<core::ordinary<32>, core::encoding::sf>({size, 1});
     auto ctx = Context{image.texture, weights, d.distribution};
-    core::pipenc{recorder, weight, ctx}.dispatch({uv2{size}, 1});
+    core::pipenc{recorder}.dispatch<weight>(ctx, {uv2{size}, 1});
     distr.update(recorder, weights);
     recorder.retain(std::move(weights));
 }

@@ -49,6 +49,20 @@ function(derive unit)
                 )
             endif()
         endforeach()
+        if(${unit} STREQUAL "core" AND MTT_CORE_GPU)
+            install(
+                DIRECTORY ${path}/src-device/metatron/
+                DESTINATION include/device/metatron
+                FILES_MATCHING PATTERN "*.hpp"
+            )
+        endif()
+        get_property(bitcode TARGET ${target} PROPERTY mtt-bitcode)
+        if(bitcode)
+            install(
+                FILES ${bitcode}
+                DESTINATION lib
+            )
+        endif()
     elseif(${mode} STREQUAL "lib" AND EXISTS ${path}/src/include)
         install(
             DIRECTORY ${path}/src/include/
@@ -89,6 +103,7 @@ function(release)
         FILES
             ${CMAKE_CURRENT_BINARY_DIR}/metatron-config.cmake
             ${CMAKE_CURRENT_BINARY_DIR}/metatron-version.cmake
+            ${CMAKE_CURRENT_LIST_DIR}/cmake/metatron-compile.cmake
         DESTINATION lib/cmake/metatron
     )
     install(

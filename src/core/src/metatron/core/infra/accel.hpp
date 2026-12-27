@@ -5,6 +5,7 @@
 #include <metatron/core/math/bounding-box.hpp>
 #include <metatron/core/math/ray.hpp>
 #include <array>
+#include <source_location>
 
 namespace mtt::core {
 
@@ -53,6 +54,8 @@ struct blas final {
 
 using intrfn = auto (*)(Ray const& r, u32 prim, void const* data) noexcept -> blas::hit;
 using anyfn = auto (*)(Ray const& r, u32 prim, fv2 const& bary, void const* data) noexcept -> bool;
+template<auto F>
+auto intersect(std::source_location loc = std::source_location::current()) noexcept -> uptr requires std::same_as<decltype(F), intrfn> || std::same_as<decltype(F), anyfn>;
 
 inline blas::operator bool() const noexcept { return idx != maxv<u32>; }
 
@@ -66,7 +69,7 @@ struct tlas final {
         blas geometry;
         fm44 transform;
         u8 mask;
-        void (*intersect)() noexcept = nullptr;
+        uptr intersect = 0;
         void const* data = nullptr;
     };
 
@@ -99,4 +102,5 @@ struct accelenc final {
 
 }
 
+#include <metatron/core/backend/accel.hpp>
 #include <metatron/core/native/accel.hpp>

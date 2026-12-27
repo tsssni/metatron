@@ -1,5 +1,4 @@
 #pragma once
-#include <metatron/core/infra/accel.hpp>
 #include <vector>
 
 namespace mtt::core {
@@ -34,5 +33,10 @@ struct tlas::data final {
 
     auto build() noexcept -> void;
 };
+
+template<auto F>
+auto intersect(std::source_location) noexcept -> uptr requires std::same_as<decltype(F), intrfn> || std::same_as<decltype(F), anyfn> {
+    return reinterpret_cast<uptr>(F);
+}
 
 }

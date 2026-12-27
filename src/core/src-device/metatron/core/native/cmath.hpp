@@ -4,10 +4,14 @@ namespace mtt::core {
 
 namespace device {
 
-template<typename T> auto signbit(T x) noexcept -> bool;
-template<typename T> auto cbrt(T x) noexcept -> T;
-template<typename T> auto atanh(T x) noexcept -> T;
-template<typename T> auto erf(T x) noexcept -> T;
+template<typename T>
+auto signbit(T x) noexcept -> bool;
+template<typename T>
+auto cbrt(T x) noexcept -> T;
+template<typename T>
+auto atanh(T x) noexcept -> T;
+template<typename T>
+auto erf(T x) noexcept -> T;
 
 }
 

@@ -268,8 +268,8 @@ auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f
     return pdf;
 }
 
-auto Mesh::intersect() const noexcept -> core::anyfn {
-    return opacity ? &render::intersect : nullptr;
+auto Mesh::intersect() const noexcept -> uptr {
+    return opacity ? core::intersect<render::intersect>() : 0;
 }
 
 }

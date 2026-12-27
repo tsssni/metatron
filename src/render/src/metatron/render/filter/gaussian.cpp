@@ -27,7 +27,7 @@ Gaussian_Filter::Gaussian_Filter(Descriptor const& d, core::recorder& recorder) 
     auto weights = ftw2{};
     weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
     auto ctx = Context{radius, sigma, weights};
-    core::pipenc{recorder, weight, ctx}.dispatch({64, 64, 1});
+    core::pipenc{recorder}.dispatch<weight>(ctx, {64, 64, 1});
     distr.update(recorder, weights);
     recorder.retain(std::move(weights));
 }

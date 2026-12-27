@@ -8,16 +8,26 @@ namespace device::subgroup {
 auto size() noexcept -> u32;
 auto elect() noexcept -> bool;
 auto ballot(bool value) noexcept -> u64;
-template<typename T> auto broadcast(T value, u32 lane) noexcept -> T;
-template<typename T> auto shuffle(T value, u32 lane) noexcept -> T;
-template<typename T> auto fmin(T value) noexcept -> T;
-template<typename T> auto smin(T value) noexcept -> T;
-template<typename T> auto umin(T value) noexcept -> T;
-template<typename T> auto fmax(T value) noexcept -> T;
-template<typename T> auto smax(T value) noexcept -> T;
-template<typename T> auto umax(T value) noexcept -> T;
-template<typename T> auto sum(T value) noexcept -> T;
-template<typename T> auto prefix(T value) noexcept -> T;
+template<typename T>
+auto broadcast(T value, u32 lane) noexcept -> T;
+template<typename T>
+auto shuffle(T value, u32 lane) noexcept -> T;
+template<typename T>
+auto fmin(T value) noexcept -> T;
+template<typename T>
+auto smin(T value) noexcept -> T;
+template<typename T>
+auto umin(T value) noexcept -> T;
+template<typename T>
+auto fmax(T value) noexcept -> T;
+template<typename T>
+auto smax(T value) noexcept -> T;
+template<typename T>
+auto umax(T value) noexcept -> T;
+template<typename T>
+auto sum(T value) noexcept -> T;
+template<typename T>
+auto prefix(T value) noexcept -> T;
 
 }
 

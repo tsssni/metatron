@@ -1,5 +1,5 @@
 #pragma once
-#include <metatron/core/backend/accel.hpp>
+#include <metatron/core/infra/accel.hpp>
 #include <metatron/core/infra/image.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <array>

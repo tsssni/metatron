@@ -188,7 +188,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     auto count = usize(size[0]) * usize(size[1]) * 4uz;
     {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
-        core::pipenc{recorder, normalize, img}.dispatch({size, 1});
+        core::pipenc{recorder}.dispatch<normalize>(img, {size, 1});
         core::memonc{recorder}.synchronize<core::heap::host>(core::span{film->image, count});
         recorder.submit({{&timeline, ++signal}});
     }

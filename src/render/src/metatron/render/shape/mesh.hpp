@@ -39,7 +39,7 @@ struct Mesh final {
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
     auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
     auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
-    auto intersect() const noexcept -> core::anyfn;
+    auto intersect() const noexcept -> uptr;
 
 private:
     template<typename T>
