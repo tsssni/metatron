@@ -38,7 +38,6 @@ function(prepare)
 
     define_property(TARGET PROPERTY mtt-deps)
     define_property(TARGET PROPERTY mtt-features)
-    define_property(TARGET PROPERTY mtt-bitcode)
     define_property(TARGET PROPERTY mtt-path)
     define_property(TARGET PROPERTY mtt-mode)
     define_property(TARGET PROPERTY mtt-access)

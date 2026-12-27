@@ -25,6 +25,13 @@
             }
         },
         {
+            "name": "dev-gpu",
+            "inherits": "dev-cpu",
+            "cacheVariables": {
+                "MTT_CORE_GPU": "ON"
+            }
+        },
+        {
             "name": "dev-vulkan",
             "inherits": "default",
             "cacheVariables": {

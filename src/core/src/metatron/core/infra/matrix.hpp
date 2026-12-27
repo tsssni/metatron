@@ -68,7 +68,7 @@ struct matrix<T, dim0, rest...> final {
     explicit constexpr matrix(U&& scalar) noexcept;
 
     template<std::convertible_to<T>... Args>
-    explicit constexpr matrix(Args&&... args) noexcept requires(dimensions.size() > 1 && sizeof...(Args) <= min(*(dimensions.end() - 2), *(dimensions.end() - 1)));
+    explicit constexpr matrix(Args&&... args) noexcept requires(dimensions.size() > 1 && sizeof...(Args) <= min(* (dimensions.end() - 2), * (dimensions.end() - 1)));
 
     template<std::convertible_to<T> U, typename... Args, usize rhs_dim0>
     constexpr matrix(matrix<U, rhs_dim0, rest...> const& rhs, Args&&... args) noexcept requires(std::convertible_to<Args, element> && ...);
@@ -195,7 +195,7 @@ constexpr matrix<T, dim0, rest...>::matrix(U&& scalar) noexcept {
 
 template<typename T, usize dim0, usize... rest>
 template<std::convertible_to<T>... Args>
-constexpr matrix<T, dim0, rest...>::matrix(Args&&... args) noexcept requires(dimensions.size() > 1 && sizeof...(Args) <= min(*(dimensions.end() - 2), *(dimensions.end() - 1))) {
+constexpr matrix<T, dim0, rest...>::matrix(Args&&... args) noexcept requires(dimensions.size() > 1 && sizeof...(Args) <= min(* (dimensions.end() - 2), * (dimensions.end() - 1))) {
     if constexpr (dimensions.size() > 2)
         for (auto& line : storage) line = {args...};
     else

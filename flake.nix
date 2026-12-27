@@ -39,8 +39,6 @@
               [
                 clang-tools
                 clice
-                cmake-language-server
-                lldb
                 nushell
               ]
               ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [

@@ -1,5 +1,4 @@
 vim.lsp.enable('clice')
-vim.lsp.enable('cmake')
 vim.lsp.enable('nushell')
 vim.lsp.enable('ty')
 vim.lsp.enable('ruff')

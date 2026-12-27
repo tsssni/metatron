@@ -53,9 +53,13 @@ function(mtt_compile target)
         set(target ${aliased})
     endif()
     get_target_property(type ${target} TYPE)
+    get_target_property(imported ${target} IMPORTED)
     get_property(compiled TARGET ${target} PROPERTY mtt-compiled SET)
-    if(compiled OR type STREQUAL "INTERFACE_LIBRARY")
+    if(compiled OR imported OR type STREQUAL "INTERFACE_LIBRARY")
         return()
+    endif()
+    if(type STREQUAL "STATIC_LIBRARY")
+        message(FATAL_ERROR "mtt_compile: static library target '${target}' is not supported")
     endif()
 
     set(linked)
@@ -80,7 +84,6 @@ function(mtt_compile target)
         endif()
     endforeach()
 
-    set(bcs)
     foreach(dep IN LISTS linked)
         get_target_property(defs ${dep} INTERFACE_COMPILE_DEFINITIONS)
         if(defs)
@@ -100,16 +103,6 @@ function(mtt_compile target)
             get_target_property(included ${dep} INTERFACE_SYSTEM_INCLUDE_DIRECTORIES)
             if(included)
                 target_include_directories(${interface} SYSTEM INTERFACE ${included})
-            endif()
-
-            if(imported)
-                get_target_property(bc ${dep} MTT_BITCODE)
-            else()
-                mtt_compile(${dep})
-                get_target_property(bc ${dep} mtt-bitcode)
-            endif()
-            if(bc)
-                list(APPEND bcs ${dep})
             endif()
         endif()
     endforeach()
@@ -137,6 +130,18 @@ function(mtt_compile target)
     if(APPLE AND CMAKE_OSX_DEPLOYMENT_TARGET)
         list(APPEND compile_flags -mmacosx-version-min=${CMAKE_OSX_DEPLOYMENT_TARGET})
     endif()
+
+    foreach(dir IN LISTS CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
+        if(dir MATCHES "/lib/gcc/|/resource-root/")
+            continue()
+        elseif(APPLE AND CMAKE_OSX_SYSROOT AND dir MATCHES "/usr/include$")
+            continue()
+        elseif(dir MATCHES "libSystem|glibc|/usr/include$")
+            list(APPEND compile_flags -idirafter "${dir}")
+        else()
+            list(APPEND compile_flags -isystem "${dir}")
+        endif()
+    endforeach()
 
     set(inc_expr "$<REMOVE_DUPLICATES:$<FILTER:$<TARGET_PROPERTY:${interface},INTERFACE_INCLUDE_DIRECTORIES>,EXCLUDE,^$>>")
     set(def_expr "$<REMOVE_DUPLICATES:$<FILTER:$<TARGET_PROPERTY:${interface},INTERFACE_COMPILE_DEFINITIONS>,EXCLUDE,^$>>")
@@ -171,64 +176,25 @@ function(mtt_compile target)
         list(APPEND objs "${bc}")
     endforeach()
 
-    if(type STREQUAL "EXECUTABLE")
-        set(link_inputs ${objs})
-        set(link_deps ${objs})
-        foreach(dep IN LISTS bcs)
-            get_target_property(imported ${dep} IMPORTED)
-            if(imported)
-                get_target_property(bc ${dep} MTT_BITCODE)
-                set(bc "$<TARGET_LINKER_FILE_DIR:${dep}>/${bc}")
-            else()
-                get_target_property(bc ${dep} mtt-bitcode)
-                list(APPEND link_deps ${dep}-bc)
-            endif()
-            list(APPEND link_inputs ${bc})
-            list(APPEND link_deps ${bc})
-        endforeach()
-        if(NOT link_inputs)
-            return()
-        endif()
-
-        set(pack "${bc_dir}/${target}.mtt")
-        set(embed "${bc_dir}/${target}.mtt.cpp")
-        add_custom_command(
-            OUTPUT "${pack}" "${embed}"
-            COMMAND mtt::compiler link
-                ${link_inputs}
-                -o "${pack}"
-                -e "${embed}"
-            DEPENDS ${link_deps}
-            COMMENT "Linking device shaders ${target}"
-            VERBATIM
-        )
-        set_source_files_properties("${embed}" PROPERTIES
-            GENERATED TRUE
-            OBJECT_DEPENDS "${pack}"
-        )
-        target_sources(${target} PRIVATE "${embed}")
-    else()
-        if(NOT objs)
-            return()
-        endif()
-        set(out_dir "${CMAKE_LIBRARY_OUTPUT_DIRECTORY}")
-        if(NOT out_dir)
-            set(out_dir "${CMAKE_CURRENT_BINARY_DIR}")
-        endif()
-        set(out_bc "${out_dir}/${target}.bc")
-
-        add_custom_command(
-            OUTPUT "${out_bc}"
-            COMMAND mtt::compiler link ${objs} -o "${out_bc}"
-            DEPENDS ${objs}
-            COMMENT "Linking device bitcode ${target}.bc"
-            VERBATIM
-        )
-        set_target_properties(${target} PROPERTIES
-            mtt-bitcode "${out_bc}"
-            MTT_BITCODE "${target}.bc"
-        )
-        set_property(TARGET ${target} APPEND PROPERTY EXPORT_PROPERTIES MTT_BITCODE)
-        add_custom_target(${target}-bc ALL DEPENDS "${out_bc}")
+    if(NOT objs)
+        return()
     endif()
+
+    set(pack "${bc_dir}/${target}.mtt")
+    set(embed "${bc_dir}/${target}.mtt.cpp")
+    add_custom_command(
+        OUTPUT "${pack}" "${embed}"
+        COMMAND mtt::compiler link
+            ${objs}
+            -o "${pack}"
+            -e "${embed}"
+        DEPENDS ${objs}
+        COMMENT "Linking device shaders ${target}"
+        VERBATIM
+    )
+    set_source_files_properties("${embed}" PROPERTIES
+        GENERATED TRUE
+        OBJECT_DEPENDS "${pack}"
+    )
+    target_sources(${target} PRIVATE "${embed}")
 endfunction()

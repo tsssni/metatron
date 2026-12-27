@@ -19,20 +19,16 @@ auto lerp(T x, T y, T a) noexcept -> T;
 
 template<typename T>
 auto constexpr min(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T> {
-    if consteval {
-        return x < y ? x : y;
-    } else {
-        return __builtin_elementwise_min(x, y);
-    }
+    if consteval { return x < y ? x : y; }
+    if constexpr (floating_point<T>) return __builtin_elementwise_minnum(x, y);
+    else return __builtin_elementwise_min(x, y);
 }
 
 template<typename T>
 auto constexpr max(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T> {
-    if consteval {
-        return x > y ? x : y;
-    } else {
-        return __builtin_elementwise_max(x, y);
-    }
+    if consteval { return x > y ? x : y; }
+    if constexpr (floating_point<T>) return __builtin_elementwise_maxnum(x, y);
+    else return __builtin_elementwise_max(x, y);
 }
 
 template<typename T>

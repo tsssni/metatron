@@ -83,12 +83,14 @@ auto constexpr exp(vector<T, size> const& x) noexcept -> vector<T, size> {
 
 template<std::totally_ordered T, usize size>
 auto constexpr min(vector<T, size> const& x, vector<T, size> const& y) noexcept -> vector<T, size> {
-    return device::unpack(__builtin_elementwise_min(device::pack(x), device::pack(y)));
+    if constexpr (floating_point<T>) return device::unpack(__builtin_elementwise_minnum(device::pack(x), device::pack(y)));
+    else return device::unpack(__builtin_elementwise_min(device::pack(x), device::pack(y)));
 }
 
 template<std::totally_ordered T, usize size>
 auto constexpr max(vector<T, size> const& x, vector<T, size> const& y) noexcept -> vector<T, size> {
-    return device::unpack(__builtin_elementwise_max(device::pack(x), device::pack(y)));
+    if constexpr (floating_point<T>) return device::unpack(__builtin_elementwise_maxnum(device::pack(x), device::pack(y)));
+    else return device::unpack(__builtin_elementwise_max(device::pack(x), device::pack(y)));
 }
 
 template<std::totally_ordered T, usize size>

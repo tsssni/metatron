@@ -56,13 +56,6 @@ function(derive unit)
                 FILES_MATCHING PATTERN "*.hpp"
             )
         endif()
-        get_property(bitcode TARGET ${target} PROPERTY mtt-bitcode)
-        if(bitcode)
-            install(
-                FILES ${bitcode}
-                DESTINATION lib
-            )
-        endif()
     elseif(${mode} STREQUAL "lib" AND EXISTS ${path}/src/include)
         install(
             DIRECTORY ${path}/src/include/
