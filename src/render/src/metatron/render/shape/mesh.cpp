@@ -1,4 +1,5 @@
 #include <metatron/render/shape/mesh.hpp>
+#include <metatron/render/texture/image.hpp>
 #include <metatron/core/distribution/linear.hpp>
 #include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/sphere.hpp>
@@ -20,31 +21,33 @@ namespace {
         {mesh->uvs[idx[0]], mesh->uvs[idx[1]], mesh->uvs[idx[2]]},
         fv3{1.f - bary[0] - bary[1], bary[0], bary[1]}
     );
-    return mesh->opacity(uv, {})[0] >= 0.5f;
+    return mesh->opacity[fv3{uv, 0.f}][0] >= 0.5f;
 }
 
-}
-
-Mesh::Mesh(Descriptor const& d) noexcept {
-    auto file = core::filesystem::find(d.path);
+auto decompress(std::string_view path) noexcept -> std::vector<char> {
+    auto file = core::filesystem::find(path);
     auto in = std::ifstream{file, std::ios::binary | std::ios::ate};
-    if (!in) core::abort("mesh error: cannot open {}", d.path);
+    if (!in) core::abort("mesh error: cannot open {}", path);
 
     auto raw_size = usize(in.tellg());
     in.seekg(0);
     auto raw = std::vector<char>(raw_size);
     in.read(raw.data(), i64(raw_size));
 
-    auto data = std::vector<char>{};
     auto frame_size = ZSTD_getFrameContentSize(raw.data(), raw.size());
-    if (frame_size != ZSTD_CONTENTSIZE_ERROR) {
-        if (frame_size == ZSTD_CONTENTSIZE_UNKNOWN) core::abort("mesh error: unknown zstd content size in {}", d.path);
-        data.resize(frame_size);
-        auto res = ZSTD_decompress(data.data(), data.size(), raw.data(), raw.size());
-        if (ZSTD_isError(res)) core::abort("mesh error: zstd decompress failed for {}: {}", d.path, ZSTD_getErrorName(res));
-    } else {
-        data = std::move(raw);
-    }
+    if (frame_size == ZSTD_CONTENTSIZE_ERROR) return raw;
+    if (frame_size == ZSTD_CONTENTSIZE_UNKNOWN) core::abort("mesh error: unknown zstd content size in {}", path);
+
+    auto data = std::vector<char>(frame_size);
+    auto res = ZSTD_decompress(data.data(), data.size(), raw.data(), raw.size());
+    if (ZSTD_isError(res)) core::abort("mesh error: zstd decompress failed for {}: {}", path, ZSTD_getErrorName(res));
+    return data;
+}
+
+}
+
+Mesh::Mesh(Descriptor const& d, core::recorder& recorder) noexcept {
+    auto data = decompress(d.path);
 
     auto offset = 0uz;
     auto read = [&]<typename T>(T* dst, usize n) {
@@ -74,7 +77,13 @@ Mesh::Mesh(Descriptor const& d) noexcept {
     load(dpdv, nfaces);
     load(dndu, nfaces);
     load(dndv, nfaces);
-    opacity = d.opacity;
+
+    if (!d.opacity.empty()) opacity = Image_Vector_Texture{{d.opacity}, recorder}.texture;
+    if (!d.micromap.empty() && core::omm::support()) {
+        auto blob = decompress(d.micromap);
+        std::memcpy(&micromap.header, blob.data(), sizeof(micromap.header));
+        micromap.data = std::span{(byte*)(blob.data() + sizeof(micromap.header)), blob.size() - sizeof(micromap.header)};
+    }
 }
 
 auto Mesh::size() const noexcept -> usize {

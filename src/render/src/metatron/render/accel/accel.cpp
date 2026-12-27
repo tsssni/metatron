@@ -14,7 +14,7 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
 
     for (auto i = 0u; i < divs.size; ++i) {
         auto* div = &hosts[i];
-        auto fn = (void (*)() noexcept)nullptr;
+        auto fn = (void (*)() noexcept) nullptr;
         auto b = core::blas{};
         auto data = (void const*)nullptr;
 
@@ -25,7 +25,7 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
 
             if constexpr (std::same_as<S, Mesh>) {
                 if (!shape->indices) return false;
-                b.update(shape->vertices, shape->indices);
+                b.update(shape->vertices, shape->indices, shape->micromap);
             } else {
                 auto n = shape->size();
                 if (n == 0) return false;

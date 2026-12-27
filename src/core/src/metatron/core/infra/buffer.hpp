@@ -115,6 +115,13 @@ buffer<T, h, alignment, unique>::operator u64() const noexcept { return u64(ptr)
 template<typename T, heap h, usize alignment, bool unique>
 buffer<T, h, alignment, unique>::operator bool() const noexcept { return ptr != nullptr; }
 
+struct slice final {
+    usize offset = 0;
+    usize size = 0;
+
+    explicit operator bool() const noexcept { return size > 0; }
+};
+
 template<typename B>
 struct span final {
     B buffer{};

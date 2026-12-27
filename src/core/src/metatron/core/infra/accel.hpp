@@ -4,8 +4,36 @@
 #include <metatron/core/infra/vector.hpp>
 #include <metatron/core/math/bounding-box.hpp>
 #include <metatron/core/math/ray.hpp>
+#include <array>
 
 namespace mtt::core {
+
+namespace ser {
+
+auto reorder(u32 hint, u32 bits) noexcept -> void;
+
+}
+
+namespace omm {
+
+auto constexpr alignment = 256uz;
+
+struct map final {
+    struct {
+        u32 levels = 0;
+        std::array<u32, 13> counts{};
+        slice states{};
+        slice triangles{};
+        slice indices{};
+    } header{};
+    buf<byte, heap::coherent, alignment> data{};
+
+    explicit operator bool() const noexcept { return bool(data); }
+};
+
+auto support() noexcept -> bool;
+
+}
 
 struct blas final {
     struct data;
@@ -19,7 +47,7 @@ struct blas final {
     auto destroy() noexcept -> void;
     explicit operator bool() const noexcept;
 
-    auto update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices) noexcept -> void;
+    auto update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices, omm::map const& micromap = {}) noexcept -> void;
     auto update(span<bufv<Bounding_Box>> boxes) noexcept -> void;
 };
 
@@ -68,18 +96,6 @@ struct accelenc final {
     auto build(blas target) noexcept -> void;
     auto build(tlas target) noexcept -> void;
 };
-
-namespace omm {
-
-auto support() noexcept -> bool;
-
-}
-
-namespace ser {
-
-auto reorder(u32 hint, u32 bits) noexcept -> void;
-
-}
 
 }
 

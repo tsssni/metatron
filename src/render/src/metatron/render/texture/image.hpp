@@ -16,12 +16,10 @@ enum struct Image_Distribution {
 struct Image_Vector_Texture final {
     struct Descriptor final {
         std::string_view path{};
-        Image_Distribution distribution = Image_Distribution::none;
         bool linear = true;
     };
 
     ft2 texture;
-    core::Piecewise_Distribution distr;
 
     Image_Vector_Texture(Descriptor const& d, core::recorder& recorder) noexcept;
 
@@ -38,7 +36,8 @@ struct Image_Spectrum_Texture final {
 
     Color_Space const* color_space;
     Color_Space::Spectrum_Type type;
-    Image_Vector_Texture image_tex;
+    Image_Vector_Texture image;
+    core::Piecewise_Distribution distr;
 
     Image_Spectrum_Texture(Descriptor const& d, core::recorder& recorder) noexcept;
 

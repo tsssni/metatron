@@ -1,11 +1,11 @@
 #pragma once
 #include <metatron/core/infra/memory.hpp>
+#include <metatron/core/infra/protocol.hpp>
 #include <metatron/core/stl/descriptor.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/function.hpp>
 #include <metatron/core/stl/json.hpp>
 #include <metatron/core/stl/print.hpp>
-#include <metatron/core/infra/protocol.hpp>
 #include <metatron/core/stl/string.hpp>
 #include <metatron/core/stl/thread.hpp>
 #include <magic_enum/magic_enum.hpp>

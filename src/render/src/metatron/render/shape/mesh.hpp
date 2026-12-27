@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/shape/interaction.hpp>
-#include <metatron/render/texture/texture.hpp>
 #include <metatron/core/infra/accel.hpp>
+#include <metatron/core/infra/image.hpp>
 #include <string_view>
 
 namespace mtt::render {
@@ -9,7 +9,8 @@ namespace mtt::render {
 struct Mesh final {
     struct Descriptor final {
         std::string_view path{};
-        Vector_Texture opacity{};
+        std::string_view micromap{};
+        std::string_view opacity{};
     };
 
     core::span<buf<uv3>> indices;
@@ -23,9 +24,10 @@ struct Mesh final {
     buf<fv3> dndu;
     buf<fv3> dndv;
 
-    Vector_Texture opacity{};
+    ft2 opacity{};
+    core::omm::map micromap{};
 
-    Mesh(Descriptor const& d) noexcept;
+    Mesh(Descriptor const& d, core::recorder& recorder) noexcept;
 
     auto size() const noexcept -> usize;
     auto area(core::Transform const& t, usize idx) const noexcept -> f32;

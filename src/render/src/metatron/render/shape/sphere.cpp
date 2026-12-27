@@ -1,5 +1,6 @@
 #include <metatron/core/distribution/sphere.hpp>
 #include <metatron/render/shape/sphere.hpp>
+#include <metatron/render/texture/image.hpp>
 #include <metatron/core/distribution/cone.hpp>
 #include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/infra/quaternion.hpp>
@@ -25,13 +26,17 @@ namespace {
         if (!sphere->opacity) return true;
         auto [theta, phi] = core::cartesian_to_unit_spherical(r.o + t * r.d);
         auto uv = fv2{theta / core::pi, phi / (2.f * core::pi)};
-        return sphere->opacity(uv, {})[0] >= 0.5f;
+        return sphere->opacity[fv3{uv, 0.f}][0] >= 0.5f;
     };
     if (x0 >= 0.f && test(x0)) return {{}, x0, true};
     if (test(x1)) return {{}, x1, false};
     return {};
 }
 
+}
+
+Sphere::Sphere(Descriptor const& d, core::recorder& recorder) noexcept {
+    if (!d.opacity.empty()) opacity = Image_Vector_Texture{{d.opacity}, recorder}.texture;
 }
 
 auto Sphere::size() const noexcept -> usize {

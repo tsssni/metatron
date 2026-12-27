@@ -289,7 +289,7 @@ auto blas::destroy() noexcept -> void {
     context::instance().impl->blas_pool.destroy(idx);
 }
 
-auto blas::update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices) noexcept -> void {
+auto blas::update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices, omm::map const&) noexcept -> void {
     auto* data = context::instance().impl->blas_pool.ensure(idx);
     data->vertices.assign(vertices.buffer.ptr, vertices.buffer.ptr + vertices.size);
     data->indices.assign(indices.buffer.ptr, indices.buffer.ptr + indices.size);

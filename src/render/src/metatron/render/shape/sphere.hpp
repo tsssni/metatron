@@ -1,12 +1,20 @@
 #pragma once
 #include <metatron/render/shape/interaction.hpp>
-#include <metatron/render/texture/texture.hpp>
 #include <metatron/core/infra/accel.hpp>
+#include <metatron/core/infra/image.hpp>
+#include <string_view>
 
 namespace mtt::render {
 
 struct Sphere final {
-    Vector_Texture opacity{};
+    struct Descriptor final {
+        std::string_view opacity{};
+    };
+
+    ft2 opacity{};
+
+    Sphere() noexcept = default;
+    Sphere(Descriptor const& d, core::recorder& recorder) noexcept;
 
     auto size() const noexcept -> usize;
     auto area(core::Transform const& t, usize idx = 0uz) const noexcept -> f32;

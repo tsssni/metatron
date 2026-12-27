@@ -88,15 +88,6 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
 Image_Vector_Texture::Image_Vector_Texture(Descriptor const& d, core::recorder& recorder) noexcept {
     texture = ft2{};
     load(recorder, d.path, texture);
-    if (d.distribution == Image_Distribution::none) return;
-    auto extent = this->texture.size();
-    auto size = uzv2{std::bit_ceil(extent[0]), std::bit_ceil(extent[1])};
-    auto weights = ftw2{};
-    weights.update<core::ordinary<32>, core::encoding::sf>({size, 1});
-    auto ctx = Context{this->texture, weights, d.distribution};
-    core::pipenc{recorder, weight, ctx}.dispatch({uv2{size}, 1});
-    distr.update(recorder, weights);
-    recorder.retain(std::move(weights));
 }
 
 auto Image_Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const noexcept -> fv4 {
@@ -104,20 +95,30 @@ auto Image_Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const no
 }
 
 Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::recorder& recorder) noexcept
-: color_space(d.color_space), type(d.type), image_tex({d.path, d.distribution, false}, recorder) {}
+: color_space(d.color_space), type(d.type), image({d.path, false}, recorder) {
+    if (d.distribution == Image_Distribution::none) return;
+    auto extent = image.texture.size();
+    auto size = uzv2{std::bit_ceil(extent[0]), std::bit_ceil(extent[1])};
+    auto weights = ftw2{};
+    weights.update<core::ordinary<32>, core::encoding::sf>({size, 1});
+    auto ctx = Context{image.texture, weights, d.distribution};
+    core::pipenc{recorder, weight, ctx}.dispatch({uv2{size}, 1});
+    distr.update(recorder, weights);
+    recorder.retain(std::move(weights));
+}
 
 auto Image_Spectrum_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& spec) const noexcept -> fv4 {
-    auto rgba = image_tex(uv, duvdxy);
+    auto rgba = image(uv, duvdxy);
     auto rgb_spec = Rgb_Spectrum{rgba, type, color_space};
     return spec & rgb_spec;
 }
 
 auto Image_Spectrum_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
-    return image_tex.distr.sample(u);
+    return distr.sample(u);
 }
 
 auto Image_Spectrum_Texture::pdf(fv2 const& uv) const noexcept -> f32 {
-    return image_tex.distr.pdf(uv);
+    return distr.pdf(uv);
 }
 
 }
