@@ -5,7 +5,7 @@
 #include <span>
 #include <utility>
 
-namespace mtt::core {
+namespace mttr::core {
 
 enum struct heap : u8 {
     device,
@@ -166,7 +166,7 @@ concept contiguous = requires(S const* p) {
 
 }
 
-namespace mtt {
+namespace mttr {
 
 template<typename T, core::heap h = core::heap::coherent, usize alignment = sizeof(u32)>
 using buf = core::buffer<T, h, alignment, true>;

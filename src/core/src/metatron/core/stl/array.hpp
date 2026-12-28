@@ -3,7 +3,7 @@
 #include <metatron/core/stl/concept.hpp>
 #include <tuple>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename... Ts>
 struct array final {

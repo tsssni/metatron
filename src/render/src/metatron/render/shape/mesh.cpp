@@ -10,11 +10,11 @@
 #include <fstream>
 #include <vector>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
-[[mtt::anyhit]] auto intersect(core::Ray const& r, u32 prim, fv2 const& bary, void const* data) noexcept -> bool {
+[[mttr::anyhit]] auto intersect(core::Ray const& r, u32 prim, fv2 const& bary, void const* data) noexcept -> bool {
     auto* mesh = (Mesh const*)data;
     auto idx = mesh->indices[prim];
     auto uv = core::blerp<fv2>(

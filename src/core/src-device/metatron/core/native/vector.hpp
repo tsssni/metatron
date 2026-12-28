@@ -1,22 +1,22 @@
 #pragma once
 #include <metatron/core/native/builtin.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace device {
 
 template<typename T, usize N>
-[[mtt::builtin]] auto dot(vec<T, N> x, vec<T, N> y) noexcept -> T;
+[[mttr::builtin]] auto dot(vec<T, N> x, vec<T, N> y) noexcept -> T;
 template<typename T, usize N>
-[[mtt::builtin]] auto length(vec<T, N> x) noexcept -> T;
+[[mttr::builtin]] auto length(vec<T, N> x) noexcept -> T;
 template<typename T, usize N>
-[[mtt::builtin]] auto normalize(vec<T, N> x) noexcept -> vec<T, N>;
+[[mttr::builtin]] auto normalize(vec<T, N> x) noexcept -> vec<T, N>;
 template<typename T>
-[[mtt::builtin]] auto cross(vec<T, 3> x, vec<T, 3> y) noexcept -> vec<T, 3>;
+[[mttr::builtin]] auto cross(vec<T, 3> x, vec<T, 3> y) noexcept -> vec<T, 3>;
 template<typename T>
-[[mtt::builtin]] auto reflect(vec<T, 3> i, vec<T, 3> n) noexcept -> vec<T, 3>;
+[[mttr::builtin]] auto reflect(vec<T, 3> i, vec<T, 3> n) noexcept -> vec<T, 3>;
 template<typename T>
-[[mtt::builtin]] auto refract(vec<T, 3> i, vec<T, 3> n, T eta) noexcept -> vec<T, 3>;
+[[mttr::builtin]] auto refract(vec<T, 3> i, vec<T, 3> n, T eta) noexcept -> vec<T, 3>;
 
 }
 

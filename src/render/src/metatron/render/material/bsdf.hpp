@@ -2,7 +2,7 @@
 #include <metatron/render/material/interaction.hpp>
 #include <metatron/core/infra/vector.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto lambert(f32 reflectance) noexcept -> f32;
 auto lambert(fv4 const& reflectance) noexcept -> fv4;

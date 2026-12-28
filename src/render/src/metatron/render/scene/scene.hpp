@@ -18,7 +18,7 @@
 #include <utility>
 #include <vector>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Scene final {
     struct Record final {

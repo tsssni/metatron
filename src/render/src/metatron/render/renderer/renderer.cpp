@@ -9,7 +9,7 @@
 #include <ImfHeader.h>
 #include <ImfOutputFile.h>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
@@ -18,7 +18,7 @@ struct Context final {
     uv2 size;
 };
 
-[[mtt::kernel]] auto normalize(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto normalize(Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
     if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
     auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
@@ -36,15 +36,15 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
 
     auto scene = Scene{};
     auto defaults = std::vector<Scene::Record>{
-        {"/hierarchy/camera/render", "mtt::render::Local_Transform", {"{}"}},
-        {"/hierarchy/shape", "mtt::render::Local_Transform", {"{}"}},
-        {"/hierarchy/medium", "mtt::render::Local_Transform", {"{}"}},
-        {"/hierarchy/light", "mtt::render::Local_Transform", {"{}"}},
-        {"/hierarchy/medium/vaccum", "mtt::render::Local_Transform", {"{}"}},
-        {"/medium/vaccum", "mtt::render::Vaccum_Medium", {"{}"}},
-        {"/spectra/zero", "mtt::render::Constant_Spectrum", {R"({"x":0.0})"}},
-        {"/emitter", "mtt::render::Emitter", {"{}"}},
-        {"/accel", "mtt::render::Acceleration", {"{}"}},
+        {"/hierarchy/camera/render", "mttr::render::Local_Transform", {"{}"}},
+        {"/hierarchy/shape", "mttr::render::Local_Transform", {"{}"}},
+        {"/hierarchy/medium", "mttr::render::Local_Transform", {"{}"}},
+        {"/hierarchy/light", "mttr::render::Local_Transform", {"{}"}},
+        {"/hierarchy/medium/vaccum", "mttr::render::Local_Transform", {"{}"}},
+        {"/medium/vaccum", "mttr::render::Vaccum_Medium", {"{}"}},
+        {"/spectra/zero", "mttr::render::Constant_Spectrum", {R"({"x":0.0})"}},
+        {"/emitter", "mttr::render::Emitter", {"{}"}},
+        {"/accel", "mttr::render::Acceleration", {"{}"}},
     };
 
     auto color_dir = core::filesystem::find("color-space");
@@ -59,7 +59,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         file >> illuminant >> integral;
         defaults.push_back({
             std::format("/color-space/{}", stem),
-            "mtt::render::Color_Space",
+            "mttr::render::Color_Space",
             {std::format(
                 R"({{"path":"color-space/{}.coeff","rgbw":[[{},{}],[{},{}],[{},{}],[{},{}]],"illuminant":"{}","illuminant_Y_integral":{}}})",
                 stem,
@@ -80,15 +80,15 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
         auto rel = std::format("spectra/{}", entry.path().filename().string());
         auto spec_entity = std::format("/spectra/{}", stem);
         if (ext == ".vspd") {
-            defaults.push_back({spec_entity, "mtt::render::Visible_Spectrum", {std::format(R"({{"path":"{}"}})", rel)}});
+            defaults.push_back({spec_entity, "mttr::render::Visible_Spectrum", {std::format(R"({{"path":"{}"}})", rel)}});
         } else if (ext == ".dspd") {
-            defaults.push_back({spec_entity, "mtt::render::Discrete_Spectrum", {std::format(R"({{"path":"{}"}})", rel)}});
+            defaults.push_back({spec_entity, "mttr::render::Discrete_Spectrum", {std::format(R"({{"path":"{}"}})", rel)}});
             if (stem.ends_with(".eta")) {
                 auto mat = stem.substr(0, stem.size() - 4);
-                defaults.push_back({std::format("/texture/eta/{}", mat), "mtt::render::Constant_Spectrum_Texture", {std::format(R"({{"x":"{}"}})", spec_entity)}});
+                defaults.push_back({std::format("/texture/eta/{}", mat), "mttr::render::Constant_Spectrum_Texture", {std::format(R"({{"x":"{}"}})", spec_entity)}});
             } else if (stem.ends_with(".k")) {
                 auto mat = stem.substr(0, stem.size() - 2);
-                defaults.push_back({std::format("/texture/k/{}", mat), "mtt::render::Constant_Spectrum_Texture", {std::format(R"({{"x":"{}"}})", spec_entity)}});
+                defaults.push_back({std::format("/texture/k/{}", mat), "mttr::render::Constant_Spectrum_Texture", {std::format(R"({{"x":"{}"}})", spec_entity)}});
             }
         }
     }

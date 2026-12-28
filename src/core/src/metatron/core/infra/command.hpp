@@ -4,7 +4,7 @@
 #include <memory>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct context final : singleton<context> {
     struct contents;

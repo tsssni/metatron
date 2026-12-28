@@ -4,7 +4,7 @@
 #include <metatron/core/stl/concept.hpp>
 #include <utility>
 
-namespace mtt::core {
+namespace mttr::core {
 
 enum struct encoding : u8 {
     sf,
@@ -196,7 +196,7 @@ concept filterable = requires(I const* p) {
 
 }
 
-namespace mtt {
+namespace mttr {
 
 template<usize dims, bool unique>
 using ft = core::image<fv4, dims, 1, unique>;

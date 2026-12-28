@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/media/henyey-greenstein.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Homogeneous_Medium final {
     Henyey_Greenstein_Phase_Function phase;

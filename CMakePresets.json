@@ -19,8 +19,8 @@
             "name": "dev-cpu",
             "inherits": "default",
             "cacheVariables": {
-                "MTT_CORE_HOST": "ON",
-                "MTT_CORE_CPU": "ON",
+                "MTTR_CORE_HOST": "ON",
+                "MTTR_CORE_CPU": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
@@ -28,16 +28,16 @@
             "name": "dev-gpu",
             "inherits": "dev-cpu",
             "cacheVariables": {
-                "MTT_CORE_GPU": "ON"
+                "MTTR_CORE_GPU": "ON"
             }
         },
         {
             "name": "dev-vulkan",
             "inherits": "default",
             "cacheVariables": {
-                "MTT_CORE_HOST": "ON",
-                "MTT_CORE_GPU": "ON",
-                "MTT_CORE_VULKAN": "ON",
+                "MTTR_CORE_HOST": "ON",
+                "MTTR_CORE_GPU": "ON",
+                "MTTR_CORE_VULKAN": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
@@ -45,9 +45,9 @@
             "name": "dev-metal",
             "inherits": "default",
             "cacheVariables": {
-                "MTT_CORE_HOST": "ON",
-                "MTT_CORE_GPU": "ON",
-                "MTT_CORE_METAL": "ON",
+                "MTTR_CORE_HOST": "ON",
+                "MTTR_CORE_GPU": "ON",
+                "MTTR_CORE_METAL": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
@@ -55,8 +55,8 @@
             "name": "rel-cpu",
             "inherits": "default",
             "cacheVariables": {
-                "MTT_CORE_HOST": "ON",
-                "MTT_CORE_CPU": "ON",
+                "MTTR_CORE_HOST": "ON",
+                "MTTR_CORE_CPU": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         },
@@ -64,9 +64,9 @@
             "name": "rel-vulkan",
             "inherits": "default",
             "cacheVariables": {
-                "MTT_CORE_HOST": "ON",
-                "MTT_CORE_GPU": "ON",
-                "MTT_CORE_VULKAN": "ON",
+                "MTTR_CORE_HOST": "ON",
+                "MTTR_CORE_GPU": "ON",
+                "MTTR_CORE_VULKAN": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         },
@@ -74,9 +74,9 @@
             "name": "rel-metal",
             "inherits": "default",
             "cacheVariables": {
-                "MTT_CORE_HOST": "ON",
-                "MTT_CORE_GPU": "ON",
-                "MTT_CORE_METAL": "ON",
+                "MTTR_CORE_HOST": "ON",
+                "MTTR_CORE_GPU": "ON",
+                "MTTR_CORE_METAL": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         }

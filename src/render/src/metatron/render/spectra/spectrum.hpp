@@ -8,7 +8,7 @@
 #include <metatron/core/math/transform.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Spectrum final : core::protocol<Constant_Spectrum, Rgb_Spectrum, Blackbody_Spectrum, Visible_Spectrum, Discrete_Spectrum> {
     using protocol::protocol;
@@ -28,7 +28,7 @@ auto constexpr visit(Func f, Args&&... lambda) noexcept -> fv4 requires(std::sam
 
 }
 
-namespace mtt {
+namespace mttr {
 
 auto constexpr operator|(render::Spectrum x, render::Spectrum y) noexcept -> f32 {
     auto integral = 0.f;

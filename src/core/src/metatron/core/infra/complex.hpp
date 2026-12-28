@@ -2,7 +2,7 @@
 #include <metatron/core/infra/arithmetic.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 struct complex {
@@ -155,12 +155,12 @@ auto constexpr guarded_div(complex<T> const& x, T y) noexcept -> complex<T> { re
 
 }
 
-namespace mtt {
+namespace mttr {
 
-#define MTT_COMPLEX_ALIAS(p, T) using p##c = core::complex<T>;
-MTT_COMPLEX_ALIAS(h, f16)
-MTT_COMPLEX_ALIAS(f, f32)
-MTT_COMPLEX_ALIAS(d, f64)
-#undef MTT_COMPLEX_ALIAS
+#define MTTR_COMPLEX_ALIAS(p, T) using p##c = core::complex<T>;
+MTTR_COMPLEX_ALIAS(h, f16)
+MTTR_COMPLEX_ALIAS(f, f32)
+MTTR_COMPLEX_ALIAS(d, f64)
+#undef MTTR_COMPLEX_ALIAS
 
 }

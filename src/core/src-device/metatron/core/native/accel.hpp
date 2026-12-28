@@ -1,11 +1,11 @@
 #pragma once
 #include <metatron/core/native/builtin.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace device::accel {
 
-[[mtt::builtin]] auto trace(
+[[mttr::builtin]] auto trace(
     u32 idx,
     vec<f32, 3> o, vec<f32, 3> d, vec<f32, 2> range,
     u8 mask, bool any_hit,
@@ -13,7 +13,7 @@ namespace device::accel {
     vec<f32, 2>* bary, f32* t, bool* front
 ) noexcept -> void;
 
-[[mtt::builtin]] auto reorder(u32 hint, u32 bits) noexcept -> void;
+[[mttr::builtin]] auto reorder(u32 hint, u32 bits) noexcept -> void;
 
 }
 

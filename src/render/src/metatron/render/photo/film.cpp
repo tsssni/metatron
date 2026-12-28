@@ -2,7 +2,7 @@
 #include <metatron/core/infra/atomic.hpp>
 #include <metatron/core/infra/memory.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Fixel::operator=(Stochastic_Spectrum const& spectrum) noexcept -> void {
     auto xyz = fv3{

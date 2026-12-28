@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/photo/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Thin_Lens final {
     struct Descriptor final {

@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/infra/vector.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Ray final {
     fv3 o;

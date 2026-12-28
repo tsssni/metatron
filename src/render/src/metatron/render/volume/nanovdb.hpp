@@ -3,7 +3,7 @@
 #include <metatron/core/math/bounding-box.hpp>
 #include <string_view>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Nanovdb_Volume final {
     struct Descriptor final {

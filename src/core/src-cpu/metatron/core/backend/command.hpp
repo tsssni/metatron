@@ -3,7 +3,7 @@
 #include <tuple>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct recorder::contents final {
     queue* q = nullptr;

@@ -38,7 +38,7 @@
 #include <mutex>
 #include <ranges>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Scene::Scene() noexcept {
     auto static once = std::once_flag{};

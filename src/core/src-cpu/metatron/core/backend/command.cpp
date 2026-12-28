@@ -3,7 +3,7 @@
 #include <metatron/core/stl/thread.hpp>
 #include <atomic>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct timeline::contents final {
     std::atomic<u64> value{0};

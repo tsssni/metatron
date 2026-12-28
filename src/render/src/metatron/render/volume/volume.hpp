@@ -3,7 +3,7 @@
 #include <metatron/render/volume/uniform.hpp>
 #include <metatron/core/math/transform.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Volume final : core::protocol<Uniform_Volume, Nanovdb_Volume> {
     using protocol::protocol;

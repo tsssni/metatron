@@ -2,7 +2,7 @@
 #include <metatron/core/infra/arithmetic.hpp>
 #include <metatron/core/infra/cmath.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto constexpr sinc(f32 x) noexcept -> f32 {
     if (abs(x) < epsilon<f32>) return 1.f;

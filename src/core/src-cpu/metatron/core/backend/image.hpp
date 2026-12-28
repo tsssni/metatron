@@ -6,7 +6,7 @@
 #include <memory>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace img {
 

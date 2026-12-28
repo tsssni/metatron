@@ -1,6 +1,6 @@
 #include <metatron/render/shape/shape.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto solid_angle_jacobian(core::Transform const& t, fv3 const& wl) noexcept -> f32 {
     auto det = core::abs(core::determinant(t.transform));

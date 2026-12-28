@@ -1,6 +1,6 @@
 #include <metatron/render/light/area.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Area_Light::operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction {
     // could only be hit by BSDF

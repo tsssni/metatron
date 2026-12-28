@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/spectra/spectrum.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Constant_Spectrum_Texture final {
     Spectrum x;

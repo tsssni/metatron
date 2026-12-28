@@ -10,27 +10,27 @@
 #define pnanovdb_memcpy __builtin_memcpy
 
 struct pnanovdb_buf_t {
-    mtt::u32 const* data;
+    mttr::u32 const* data;
 };
 
-auto inline pnanovdb_buf_read_uint32(pnanovdb_buf_t buf, mtt::u64 byte_offset) noexcept -> mtt::u32 {
+auto inline pnanovdb_buf_read_uint32(pnanovdb_buf_t buf, mttr::u64 byte_offset) noexcept -> mttr::u32 {
     return buf.data[byte_offset >> 2u];
 }
 
-auto inline pnanovdb_buf_read_uint64(pnanovdb_buf_t buf, mtt::u64 byte_offset) noexcept -> mtt::u64 {
+auto inline pnanovdb_buf_read_uint64(pnanovdb_buf_t buf, mttr::u64 byte_offset) noexcept -> mttr::u64 {
     auto word = byte_offset >> 2u;
-    return mtt::u64(buf.data[word]) | (mtt::u64(buf.data[word + 1u]) << 32u);
+    return mttr::u64(buf.data[word]) | (mttr::u64(buf.data[word + 1u]) << 32u);
 }
 
-auto inline pnanovdb_buf_write_uint32(pnanovdb_buf_t, mtt::u64, mtt::u32) noexcept -> void {}
-auto inline pnanovdb_buf_write_uint64(pnanovdb_buf_t, mtt::u64, mtt::u64) noexcept -> void {}
+auto inline pnanovdb_buf_write_uint32(pnanovdb_buf_t, mttr::u64, mttr::u32) noexcept -> void {}
+auto inline pnanovdb_buf_write_uint64(pnanovdb_buf_t, mttr::u64, mttr::u64) noexcept -> void {}
 
-using pnanovdb_grid_type_t = mtt::u32;
+using pnanovdb_grid_type_t = mttr::u32;
 #define PNANOVDB_GRID_TYPE_GET(grid_typeIn, nameIn) pnanovdb_grid_type_constants[grid_typeIn].nameIn
 
 #include <nanovdb/PNanoVDB.h>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 

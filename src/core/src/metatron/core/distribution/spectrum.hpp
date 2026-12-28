@@ -2,7 +2,7 @@
 #include <metatron/core/infra/arithmetic.hpp>
 #include <metatron/core/infra/cmath.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Spectrum_Distribution final {
     auto constexpr sample(f32 u) const noexcept -> f32;

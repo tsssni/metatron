@@ -1,6 +1,6 @@
 #include <string_view>
 
-namespace mtt {
+namespace mttr {
 
 auto compile(int argc, char* argv[]) -> int;
 auto link(int argc, char* argv[]) -> int;
@@ -16,5 +16,5 @@ auto main(int argc, char* argv[]) -> int {
 }
 
 auto main(int argc, char* argv[]) -> int {
-    return mtt::main(argc, argv);
+    return mttr::main(argc, argv);
 }

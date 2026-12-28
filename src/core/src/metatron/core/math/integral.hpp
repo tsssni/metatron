@@ -5,7 +5,7 @@
 #include <metatron/core/stl/print.hpp>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<floating_point T>
 auto constexpr gauss_legendre(i32 n) noexcept {

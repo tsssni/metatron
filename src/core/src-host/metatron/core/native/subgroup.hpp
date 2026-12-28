@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core::subgroup {
+namespace mttr::core::subgroup {
 
 auto inline size() noexcept -> u32 { return 1u; }
 auto inline elect() noexcept -> bool { return true; }

@@ -3,7 +3,7 @@
 #include <metatron/core/stl/concept.hpp>
 #include <bit>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<std::unsigned_integral T>
 auto constexpr bit_reverse(T x) noexcept -> T;

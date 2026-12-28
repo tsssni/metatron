@@ -4,7 +4,7 @@
 #include <bit>
 #include <cstring>
 
-namespace mtt::core::img::ordinary {
+namespace mttr::core::img::ordinary {
 
 auto inline srgb_lut(u8 x) noexcept -> f32 {
     auto static lut = [] {

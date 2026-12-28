@@ -2,7 +2,7 @@
 #include <metatron/render/accel/interaction.hpp>
 #include <metatron/core/infra/command.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Acceleration final {
     core::tlas tlas;

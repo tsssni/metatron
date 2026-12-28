@@ -2,7 +2,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace mtt {
+namespace mttr {
 
 template<typename E>
 requires std::is_scoped_enum_v<E>

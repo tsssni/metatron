@@ -8,7 +8,7 @@
 #include <string_view>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 using path = std::filesystem::path;
 

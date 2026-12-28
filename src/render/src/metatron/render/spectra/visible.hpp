@@ -3,7 +3,7 @@
 #include <metatron/core/infra/buffer.hpp>
 #include <string>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Visible_Spectrum final {
     struct Descriptor final {

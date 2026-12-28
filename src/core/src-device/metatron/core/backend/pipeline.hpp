@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct pipenc::contents final {};
 

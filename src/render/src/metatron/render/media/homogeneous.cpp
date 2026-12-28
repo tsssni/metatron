@@ -1,7 +1,7 @@
 #include <metatron/render/media/homogeneous.hpp>
 #include <metatron/core/distribution/exponential.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Homogeneous_Medium::Iterator::march(f32 u) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
     auto sigma_a = (lambda & medium->sigma_a);

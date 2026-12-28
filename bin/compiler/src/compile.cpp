@@ -39,7 +39,7 @@
 #include <system_error>
 #include <vector>
 
-namespace mtt {
+namespace mttr {
 
 namespace {
 
@@ -53,12 +53,12 @@ auto marked = std::vector<Marked>{};
 
 struct Attributes final : clang::ParsedAttrInfo {
     auto static constexpr spellings = std::array<clang::ParsedAttrInfo::Spelling, 6>{{
-        {clang::AttributeCommonInfo::AS_CXX11, "mtt::kernel"},
-        {clang::AttributeCommonInfo::AS_CXX11, "mtt::raygen"},
-        {clang::AttributeCommonInfo::AS_CXX11, "mtt::visible"},
-        {clang::AttributeCommonInfo::AS_CXX11, "mtt::anyhit"},
-        {clang::AttributeCommonInfo::AS_CXX11, "mtt::intersection"},
-        {clang::AttributeCommonInfo::AS_CXX11, "mtt::builtin"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::kernel"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::raygen"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::visible"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::anyhit"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::intersection"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::builtin"},
     }};
 
     Attributes();
@@ -79,7 +79,7 @@ auto Attributes::diagAppertainsToDecl(clang::Sema& s, clang::ParsedAttr const& a
     if (!llvm::isa<clang::FunctionDecl>(d)) {
         auto id = s.Diags.getCustomDiagID(
             clang::DiagnosticsEngine::Error,
-            "'mtt::%0' attribute only applies to functions"
+            "'mttr::%0' attribute only applies to functions"
         );
         s.Diag(attr.getLoc(), id) << attr.getAttrName()->getName();
         return false;
@@ -123,8 +123,8 @@ auto EmitAction::EndSourceFileAction() -> void {
         mc->mangleName(clang::GlobalDecl{fd}, os);
         auto* fn = mod->getFunction(name);
         if (!fn) return;
-        fn->addFnAttr("mtt.kind", kind);
-        fn->addFnAttr("mtt.key", key);
+        fn->addFnAttr("mttr.kind", kind);
+        fn->addFnAttr("mttr.key", key);
     };
     for (auto& [fd, kind, key] : marked) {
         if (auto* ftd = fd->getDescribedFunctionTemplate()) {
@@ -141,7 +141,7 @@ auto EmitAction::EndSourceFileAction() -> void {
     llvm::WriteBitcodeToFile(*mod, out);
 }
 
-auto reg = clang::ParsedAttrInfoRegistry::Add<Attributes>{"mtt-attr", "metatron device attributes"};
+auto reg = clang::ParsedAttrInfoRegistry::Add<Attributes>{"mttr-attr", "metatron device attributes"};
 
 auto resource_directory() -> std::string {
     auto info = Dl_info{};

@@ -6,7 +6,7 @@
 #include <metatron/core/stl/print.hpp>
 #include <bit>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Path final {
     Generator sampler;
@@ -31,7 +31,7 @@ struct Shadow final {
     fv4 mis_l{0.f};
 };
 
-[[mtt::visible]] auto miss(Emitter const& emitter, Path& path) noexcept -> void {
+[[mttr::visible]] auto miss(Emitter const& emitter, Path& path) noexcept -> void {
     auto e_intr = emitter.sample_infinite(path.ctx, path.sampler.generate_1d());
     if (e_intr.pdf > 0.f) {
         auto l_ctx = path.ctx ^ *e_intr.local_to_render;
@@ -45,7 +45,7 @@ struct Shadow final {
 }
 
 template<Intersectable Shape, Surfaced Material, Participating Medium>
-[[mtt::visible]] auto hit(Emitter const& emitter, Accel_Interaction const& acc, bool volumetric, Path& path, Shadow& sh) noexcept -> void {
+[[mttr::visible]] auto hit(Emitter const& emitter, Accel_Interaction const& acc, bool volumetric, Path& path, Shadow& sh) noexcept -> void {
     auto& div = acc.divider;
     auto& sp = path.sampler;
     sh.gamma = fv4{0.f};
@@ -278,7 +278,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 }
 
 template<Intersectable Shape, Participating Medium>
-[[mtt::visible]] auto track(Accel_Interaction const& acc, Generator& sp, fv4 const& lambda, Shadow& sh) noexcept -> void {
+[[mttr::visible]] auto track(Accel_Interaction const& acc, Generator& sp, fv4 const& lambda, Shadow& sh) noexcept -> void {
     auto& r = sh.ray;
     auto n = fv3{0.f};
 
@@ -333,7 +333,7 @@ template<Intersectable Shape, Participating Medium>
     sh.medium_to_render = l_ctx.inside ? div->ext_to_render : div->int_to_render;
 }
 
-[[mtt::raygen]] auto sample(Monte_Carlo_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::raygen]] auto sample(Monte_Carlo_Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
     auto size = ctx.film->image_size;
     if (px[0] >= size[0] || px[1] >= size[1]) return;

@@ -7,7 +7,7 @@
 #include <memory>
 #include <mutex>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T, usize cap>
 requires(cap % 64 == 0)

@@ -4,7 +4,7 @@
 #include <metatron/render/texture/constant.hpp>
 #include <metatron/render/texture/image.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Spectrum_Texture final : core::protocol<Constant_Spectrum_Texture, Image_Spectrum_Texture, Checkerboard_Texture> {
     using protocol::protocol;

@@ -1,12 +1,12 @@
 function(derive unit)
-    set(target mtt-${unit})
+    set(target mttr-${unit})
     if(NOT TARGET ${target})
         return()
     endif()
-    get_property(path TARGET ${target} PROPERTY mtt-path)
-    get_property(mode TARGET ${target} PROPERTY mtt-mode)
-    get_property(access TARGET ${target} PROPERTY mtt-access)
-    get_property(origin TARGET mtt-build PROPERTY mtt-origin)
+    get_property(path TARGET ${target} PROPERTY mttr-path)
+    get_property(mode TARGET ${target} PROPERTY mttr-mode)
+    get_property(access TARGET ${target} PROPERTY mttr-access)
+    get_property(origin TARGET mttr-build PROPERTY mttr-origin)
 
     if(${mode} STREQUAL "bin")
         set_target_properties(${target} PROPERTIES INSTALL_RPATH "${origin}/../lib")
@@ -39,7 +39,7 @@ function(derive unit)
                 FILES_MATCHING PATTERN "*.hpp"
             )
         endif()
-        get_property(features TARGET ${target} PROPERTY mtt-features)
+        get_property(features TARGET ${target} PROPERTY mttr-features)
         foreach(feature ${features})
             if(EXISTS ${path}/src-${feature}/metatron)
                 install(
@@ -49,7 +49,7 @@ function(derive unit)
                 )
             endif()
         endforeach()
-        if(${unit} STREQUAL "core" AND MTT_CORE_GPU)
+        if(${unit} STREQUAL "core" AND MTTR_CORE_GPU)
             install(
                 DIRECTORY ${path}/src-device/metatron/
                 DESTINATION include/device/metatron
@@ -65,18 +65,18 @@ function(derive unit)
 endfunction()
 
 function(release)
-    get_property(mtt-units TARGET mtt-build PROPERTY mtt-units)
-    get_property(mtt-exts TARGET mtt-build PROPERTY mtt-exts)
-    get_property(mtt-mods TARGET mtt-build PROPERTY mtt-mods)
+    get_property(mttr-units TARGET mttr-build PROPERTY mttr-units)
+    get_property(mttr-exts TARGET mttr-build PROPERTY mttr-exts)
+    get_property(mttr-mods TARGET mttr-build PROPERTY mttr-mods)
 
     install(
         EXPORT metatron-targets
         FILE metatron-targets.cmake
-        NAMESPACE mtt::
+        NAMESPACE mttr::
         DESTINATION lib/cmake/metatron
     )
     install(
-        FILES ${mtt-mods}
+        FILES ${mttr-mods}
         DESTINATION lib/cmake/metatron
     )
 
@@ -106,9 +106,9 @@ function(release)
 endfunction()
 
 function(deploy)
-    get_property(mtt-units TARGET mtt-build PROPERTY mtt-units)
+    get_property(mttr-units TARGET mttr-build PROPERTY mttr-units)
 
-    foreach(unit ${mtt-units})
+    foreach(unit ${mttr-units})
         derive(${unit})
     endforeach()
 

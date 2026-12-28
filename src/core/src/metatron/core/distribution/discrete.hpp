@@ -2,7 +2,7 @@
 #include <metatron/core/infra/type.hpp>
 #include <array>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<usize n>
 struct Discrete_Distribution final {

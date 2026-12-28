@@ -3,7 +3,7 @@
 #include <atomic>
 #include <chrono>
 
-namespace mtt::core {
+namespace mttr::core {
 
 using nanoseconds = std::ratio<1, 1000000000>;
 using microseconds = std::ratio<1, 1000000>;

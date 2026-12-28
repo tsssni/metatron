@@ -2,7 +2,7 @@
 #include <algorithm>
 #include <bit>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 auto constexpr min(T x, T y) noexcept -> T requires floating_point<T> || std::integral<T> {

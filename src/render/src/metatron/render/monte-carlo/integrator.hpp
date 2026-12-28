@@ -2,7 +2,7 @@
 #include <metatron/render/monte-carlo/radiative.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Integrator final : core::protocol<Radiative_Integrator> {
     using protocol::protocol;

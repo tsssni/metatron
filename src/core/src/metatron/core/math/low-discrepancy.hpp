@@ -3,7 +3,7 @@
 #include <metatron/core/math/hash.hpp>
 #include <metatron/core/math/prime.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto constexpr radical_inverse(u32 x, i32 b) noexcept -> f32 {
     auto reversed = 0u;

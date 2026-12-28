@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 struct hash;

@@ -10,7 +10,7 @@
 #include <thread>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct scheduler final : singleton<scheduler> {
     scheduler(usize num_threads = std::thread::hardware_concurrency() - 1uz) noexcept;

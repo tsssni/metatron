@@ -1,7 +1,7 @@
 #include <metatron/render/accel/accel.hpp>
 #include <vector>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& recorder) noexcept {
     this->dividers = divs.buffer.ptr;

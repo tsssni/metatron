@@ -1,6 +1,6 @@
 #include <metatron/render/texture/checkerboard.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Checkerboard_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& spec) const noexcept -> fv4 {
     auto [u, v] = uzv2{uv * uv_scale};

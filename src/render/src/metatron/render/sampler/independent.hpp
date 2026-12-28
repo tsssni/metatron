@@ -2,7 +2,7 @@
 #include <metatron/render/sampler/context.hpp>
 #include <metatron/core/infra/vector.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Independent_Sampler final {
     auto start(Sampler_Context& ctx) const noexcept -> void;

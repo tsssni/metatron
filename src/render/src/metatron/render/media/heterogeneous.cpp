@@ -3,7 +3,7 @@
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/subgroup.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
@@ -15,7 +15,7 @@ struct Context final {
     frw3v storage;
 };
 
-[[mtt::kernel]] auto major(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto major(Context& ctx, core::invocation ivc) noexcept -> void {
     auto size = core::subgroup::size();
     auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
 
@@ -40,7 +40,7 @@ struct Context final {
     if (core::subgroup::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
 }
 
-[[mtt::kernel]] auto radiant(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto radiant(Context& ctx, core::invocation ivc) noexcept -> void {
     auto size = core::subgroup::size();
     auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
 

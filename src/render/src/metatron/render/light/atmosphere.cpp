@@ -10,7 +10,7 @@
 #include <metatron/core/stl/ranges.hpp>
 #include <vector>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
@@ -60,7 +60,7 @@ struct Sky_Context final {
     f32 eta;
 };
 
-[[mtt::kernel]] auto load_sky(Sky_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto load_sky(Sky_Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
     if (px[0] >= ctx.length) return;
     auto x = core::pow<1, 3>(ctx.eta / (core::pi * 0.5f));
@@ -103,7 +103,7 @@ struct Sun_Context final {
     f32 intensity;
 };
 
-[[mtt::kernel]] auto load_sun(Sun_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto load_sun(Sun_Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
     if (px[0] >= sun_num_segments * atmo_num_lambda * sun_num_ctls) return;
     auto bspec = Blackbody_Spectrum{ctx.temperature};
@@ -140,7 +140,7 @@ struct Tgmm_Context final {
     f32 eta;
 };
 
-[[mtt::kernel]] auto load_tgmm(Tgmm_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto load_tgmm(Tgmm_Context& ctx, core::invocation ivc) noexcept -> void {
     auto size = core::subgroup::size();
     auto lane = ivc.global[0] % size;
     auto t_idx = core::clamp(ctx.turbidity - 2.f, 0.f, f32(tgmm_num_turbility - 1));
@@ -307,7 +307,7 @@ struct Integral_Context final {
     fv2* partials;
 };
 
-[[mtt::kernel]] auto integrate(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto integrate(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
     auto size = core::subgroup::size();
     auto lane = ivc.global[0] % size;
     auto row = ctx.nodes[ivc.group[0]];
@@ -344,7 +344,7 @@ struct Integral_Context final {
     if (core::subgroup::elect()) ctx.partials[ivc.group[0]] = partial;
 }
 
-[[mtt::kernel]] auto reduce(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto reduce(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
     auto size = core::subgroup::size();
     auto lane = ivc.global[0] % size;
     auto luminance = fv2{0.f};

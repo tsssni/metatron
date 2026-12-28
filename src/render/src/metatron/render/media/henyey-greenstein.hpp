@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/media/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Henyey_Greenstein_Phase_Function final {
     f32 g;

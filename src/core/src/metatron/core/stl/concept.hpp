@@ -1,7 +1,7 @@
 #pragma once
 #include <concepts>
 
-namespace mtt::core {
+namespace mttr::core {
 
 // for half
 template<typename T>

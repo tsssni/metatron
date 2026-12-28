@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/math/ray.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Lens_Interaction final {
     core::Ray r;

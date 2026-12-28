@@ -1,6 +1,6 @@
 #include <metatron/render/material/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto emit(Spectrum_Texture emission, core::Ray_Context const& ctx, fv2 const& uv) noexcept -> fv4 {
     return emission ? emission(uv, {0.f}, ctx.lambda) : fv4{0.f};

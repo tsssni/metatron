@@ -3,7 +3,7 @@
 #include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/math/sphere.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Sphere_Distribution final {
     auto constexpr sample(fv2 const& u) const noexcept -> fv3;

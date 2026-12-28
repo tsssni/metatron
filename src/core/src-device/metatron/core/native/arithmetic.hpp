@@ -2,18 +2,18 @@
 #include <metatron/core/native/builtin.hpp>
 #include <bit>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace device {
 
 template<typename T>
-[[mtt::builtin]] auto fclamp(T x, T l, T r) noexcept -> T;
+[[mttr::builtin]] auto fclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto sclamp(T x, T l, T r) noexcept -> T;
+[[mttr::builtin]] auto sclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto uclamp(T x, T l, T r) noexcept -> T;
+[[mttr::builtin]] auto uclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto lerp(T x, T y, T a) noexcept -> T;
+[[mttr::builtin]] auto lerp(T x, T y, T a) noexcept -> T;
 
 }
 

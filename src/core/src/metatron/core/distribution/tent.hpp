@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/distribution/linear.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Tent_Distribution final {
     f32 r;

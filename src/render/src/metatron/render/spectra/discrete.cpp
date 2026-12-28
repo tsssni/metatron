@@ -4,7 +4,7 @@
 #include <sstream>
 #include <vector>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Discrete_Spectrum::Discrete_Spectrum(Descriptor const& d) noexcept {
     auto file = std::ifstream{core::filesystem::find(d.path)};

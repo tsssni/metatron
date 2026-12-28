@@ -1,6 +1,6 @@
 #include <metatron/core/infra/pipeline.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 pipenc::pipenc(recorder& r) noexcept
 : impl(std::make_unique<contents>(&r)) {}

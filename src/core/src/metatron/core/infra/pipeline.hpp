@@ -9,7 +9,7 @@
 #include <type_traits>
 #include <utility>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<polymorphic... Ts>
 struct cartesian final {

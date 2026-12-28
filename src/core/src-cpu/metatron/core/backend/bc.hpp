@@ -4,7 +4,7 @@
 #include <array>
 #include <cstring>
 
-namespace mtt::core::img::bc {
+namespace mttr::core::img::bc {
 
 template<typename S, encoding E>
 auto decode(auto& d, byte const* src, usize mip) noexcept -> void {

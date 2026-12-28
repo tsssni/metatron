@@ -7,7 +7,7 @@
 #include <array>
 #include <source_location>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace ser {
 

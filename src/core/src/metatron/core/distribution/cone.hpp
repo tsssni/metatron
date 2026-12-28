@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/math/sphere.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Cone_Distribution final {
     f32 cos_theta_max;

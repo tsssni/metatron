@@ -3,7 +3,7 @@
 #include <metatron/render/spectra/stochastic.hpp>
 #include <metatron/core/infra/command.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Film;
 

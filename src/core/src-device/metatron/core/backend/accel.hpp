@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<auto F>
 auto intersect(std::source_location) noexcept -> uptr

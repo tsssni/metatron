@@ -1,6 +1,6 @@
 #include <metatron/render/volume/uniform.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Uniform_Volume::Uniform_Volume(Descriptor const& d) noexcept
 : bbox(d.bbox),

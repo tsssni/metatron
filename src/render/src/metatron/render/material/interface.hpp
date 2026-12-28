@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/material/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Interface_Bsdf final {
     auto operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction;

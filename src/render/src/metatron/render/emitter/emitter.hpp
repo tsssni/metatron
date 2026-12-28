@@ -6,7 +6,7 @@
 #include <metatron/core/math/cone.hpp>
 #include <span>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Light_Bounds final {
     core::Bounding_Box bbox;

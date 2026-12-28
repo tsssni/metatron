@@ -2,18 +2,18 @@
 
 include(CMakeFindDependencyMacro)
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_CURRENT_LIST_DIR})
-foreach(ext @mtt-exts@)
+foreach(ext @mttr-exts@)
     find_dependency(${ext})
 endforeach()
 
-set(MTT_CORE_GPU @MTT_CORE_GPU@)
-set(MTT_DEVICE_INCLUDES
+set(MTTR_CORE_GPU @MTTR_CORE_GPU@)
+set(MTTR_DEVICE_INCLUDES
     "${PACKAGE_PREFIX_DIR}/include/device"
     "${PACKAGE_PREFIX_DIR}/include"
 )
 
 include(${CMAKE_CURRENT_LIST_DIR}/metatron-targets.cmake)
 include(${CMAKE_CURRENT_LIST_DIR}/metatron-compile.cmake)
-foreach(unit @mtt-units@)
-    check_required_components(mtt::${unit})
+foreach(unit @mttr-units@)
+    check_required_components(mttr::${unit})
 endforeach()

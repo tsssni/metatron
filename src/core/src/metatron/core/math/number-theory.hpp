@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto constexpr gcd(usize a, usize b) noexcept -> usize {
     if (b == 0) return a;

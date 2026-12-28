@@ -3,7 +3,7 @@
 #include <array>
 #include <bit>
 
-namespace mtt::core {
+namespace mttr::core {
 
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/math.h
 // https://github.com/mmp/pbrt-v4/blob/master/src/pbrt/util/hash.h

@@ -1,7 +1,7 @@
 #include <metatron/render/media/henyey-greenstein.hpp>
 #include <metatron/core/math/sphere.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Henyey_Greenstein_Phase_Function::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Phase_Interaction {
     if (core::abs(g) < 1e-3f) return {fv4{1.f / (4.f * core::pi)}, wi, 1.f / (4.f * core::pi)};

@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core::atomic {
+namespace mttr::core::atomic {
 
 auto inline fence(std::memory_order o) noexcept -> void {
     std::atomic_thread_fence(o);

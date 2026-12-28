@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/photo/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Pinhole_Lens final {
     f32 focal_distance = 0.035f;

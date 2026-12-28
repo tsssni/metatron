@@ -1,7 +1,7 @@
 #include <metatron/core/stl/chrono.hpp>
 #include <metatron/core/stl/print.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 progress::progress(usize total) noexcept
 : total(total) {}

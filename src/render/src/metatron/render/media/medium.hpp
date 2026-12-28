@@ -3,7 +3,7 @@
 #include <metatron/render/media/homogeneous.hpp>
 #include <metatron/render/media/vaccum.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 template<typename T>
 concept Marching = requires(T& t, f32 u) {

@@ -2,7 +2,7 @@
 #include <metatron/core/infra/arithmetic.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<floating_point T>
 auto constexpr legendre(i32 l, T x) noexcept -> T {

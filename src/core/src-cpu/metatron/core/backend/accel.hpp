@@ -1,7 +1,7 @@
 #pragma once
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct blas::data final {
     struct node final {

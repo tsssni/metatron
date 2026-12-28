@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/filter/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Box_Filter final {
     fv2 radius = {0.5f};

@@ -6,7 +6,7 @@
 #include <memory>
 #include <type_traits>
 
-namespace mtt::core {
+namespace mttr::core {
 
 using erasure = std::unique_ptr<void, auto (*)(void*)->void>;
 

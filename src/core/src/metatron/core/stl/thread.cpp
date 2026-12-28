@@ -1,6 +1,6 @@
 #include <metatron/core/stl/thread.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template struct singleton<scheduler>;
 

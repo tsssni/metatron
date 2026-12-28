@@ -4,7 +4,7 @@
 #include <metatron/core/math/polynomial.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 // inverse real error function approximation based on "Approximating the erfinv function" by Mark Giles
 template<floating_point T>

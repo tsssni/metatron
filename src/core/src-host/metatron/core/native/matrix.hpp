@@ -1,7 +1,7 @@
 #pragma once
 #include <utility>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T, usize dim0, usize... rest>
 template<usize... rhs_dims>

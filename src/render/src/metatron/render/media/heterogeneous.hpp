@@ -3,7 +3,7 @@
 #include <metatron/render/volume/volume.hpp>
 #include <metatron/core/distribution/exponential.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Heterogeneous_Medium final {
     struct Descriptor final {

@@ -1,6 +1,6 @@
 #include <metatron/render/media/vaccum.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Vaccum_Phase_Function::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Phase_Interaction { return {}; }
 

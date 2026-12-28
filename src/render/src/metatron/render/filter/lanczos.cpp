@@ -2,7 +2,7 @@
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/math/trigonometric.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
@@ -12,7 +12,7 @@ struct Context final {
     ftw2v weights;
 };
 
-[[mtt::kernel]] auto weight(Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto weight(Context& ctx, core::invocation ivc) noexcept -> void {
     auto px = ivc.global;
     auto p = (fv2{px} + 0.5f) / fv2{ctx.weights.size()} * (2.f * ctx.radius) - ctx.radius;
     auto w = core::windowed_sinc(p[0], ctx.tau) * core::windowed_sinc(p[1], ctx.tau);

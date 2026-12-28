@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/light/light.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Radiator final {
     Light light;

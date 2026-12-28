@@ -2,7 +2,7 @@
 #include <bit>
 #include <new>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T, heap h, usize alignment, bool unique>
 auto buffer<T, h, alignment, unique>::destroy() noexcept -> void requires(unique) {

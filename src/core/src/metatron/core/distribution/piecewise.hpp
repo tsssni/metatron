@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/infra/memory.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Piecewise_Distribution final {
     ft2 distr;

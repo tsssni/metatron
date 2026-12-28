@@ -2,7 +2,7 @@
 #include <metatron/core/stl/thread.hpp>
 #include <cstring>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct memonc::contents final {
     recorder* r;

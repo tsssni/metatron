@@ -2,7 +2,7 @@
 #include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/infra/vector.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Polar_Disk_Distribution final {
     auto constexpr sample(fv2 const& u) const noexcept -> fv2;

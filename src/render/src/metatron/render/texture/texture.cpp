@@ -1,7 +1,7 @@
 #include <metatron/render/texture/texture.hpp>
 #include <metatron/core/math/plane.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noexcept -> fv4 {
     auto tangent = core::Plane{intr.p, intr.n};

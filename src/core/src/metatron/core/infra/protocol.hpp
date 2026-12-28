@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/stl/array.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 concept polymorphic = requires { typename T::polymorphic_marker; };

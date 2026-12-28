@@ -4,19 +4,19 @@
 #include <format>
 #include <print>
 
-template<typename T, mtt::usize... dims>
-struct std::formatter<mtt::core::matrix<T, dims...>> {
-    using M = mtt::core::matrix<T, dims...>;
+template<typename T, mttr::usize... dims>
+struct std::formatter<mttr::core::matrix<T, dims...>> {
+    using M = mttr::core::matrix<T, dims...>;
     auto constexpr parse(std::format_parse_context& ctx);
-    auto format(mtt::core::matrix<T, dims...> const& matrix, std::format_context& ctx) const;
+    auto format(mttr::core::matrix<T, dims...> const& matrix, std::format_context& ctx) const;
 };
 
-template<typename T, mtt::usize... dims>
-auto constexpr std::formatter<mtt::core::matrix<T, dims...>>::parse(std::format_parse_context& ctx) { return ctx.begin(); }
+template<typename T, mttr::usize... dims>
+auto constexpr std::formatter<mttr::core::matrix<T, dims...>>::parse(std::format_parse_context& ctx) { return ctx.begin(); }
 
-template<typename T, mtt::usize... dims>
-auto std::formatter<mtt::core::matrix<T, dims...>>::format(
-    mtt::core::matrix<T, dims...> const& matrix,
+template<typename T, mttr::usize... dims>
+auto std::formatter<mttr::core::matrix<T, dims...>>::format(
+    mttr::core::matrix<T, dims...> const& matrix,
     std::format_context& ctx
 ) const {
     auto constexpr size = sizeof...(dims);
@@ -29,7 +29,7 @@ auto std::formatter<mtt::core::matrix<T, dims...>>::format(
     return std::format_to(ctx.out(), "]");
 }
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename... Args>
 auto print(std::format_string<Args...> format, Args&&... args) noexcept -> void {

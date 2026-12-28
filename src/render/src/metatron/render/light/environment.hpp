@@ -2,7 +2,7 @@
 #include <metatron/render/light/interaction.hpp>
 #include <metatron/render/texture/texture.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Environment_Light final {
     Spectrum_Texture env_map;

@@ -3,7 +3,7 @@
 #include <metatron/render/photo/thin.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Lens final : core::protocol<Pinhole_Lens, Thin_Lens> {
     using protocol::protocol;

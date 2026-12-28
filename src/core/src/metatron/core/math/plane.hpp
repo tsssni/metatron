@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/math/ray.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Plane final {
     f32 a, b, c, d;

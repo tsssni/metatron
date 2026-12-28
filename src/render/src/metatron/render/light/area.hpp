@@ -3,7 +3,7 @@
 #include <metatron/render/shape/shape.hpp>
 #include <metatron/render/texture/texture.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Area_Light final {
     Shape shape;

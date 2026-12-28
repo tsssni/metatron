@@ -2,7 +2,7 @@
 #include <metatron/render/light/interaction.hpp>
 #include <metatron/render/media/heterogeneous.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Volume_Light final {
     Heterogeneous_Medium const* medium;

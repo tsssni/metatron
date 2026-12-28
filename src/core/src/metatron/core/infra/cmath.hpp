@@ -2,7 +2,7 @@
 #include <metatron/core/infra/type.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 auto constexpr abs(T x) noexcept -> T requires floating_point<T> || std::integral<T>;

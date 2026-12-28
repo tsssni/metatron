@@ -2,7 +2,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <metatron/core/math/transform.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Bounding_Box final {
     fv3 p_min = {high<f32>};
@@ -64,7 +64,7 @@ auto constexpr area(Bounding_Box const& bbox) noexcept -> f32 {
 
 }
 
-namespace mtt {
+namespace mttr {
 
 auto constexpr operator|(core::Bounding_Box const& bbox, core::Transform const& t) noexcept -> core::Bounding_Box {
     auto tbox = core::Bounding_Box{};

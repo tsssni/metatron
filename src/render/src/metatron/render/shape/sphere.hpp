@@ -4,7 +4,7 @@
 #include <metatron/core/infra/image.hpp>
 #include <string_view>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Sphere final {
     struct Descriptor final {

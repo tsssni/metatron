@@ -7,7 +7,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<std::ranges::random_access_range R, typename Key, typename Deps>
 auto topological_sort(R const& nodes, Key key, Deps deps) noexcept -> std::vector<std::vector<usize>> {

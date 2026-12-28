@@ -5,7 +5,7 @@
 #include <metatron/core/math/ray.hpp>
 #include <metatron/core/math/transform.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Shape_Interaction final {
     fv3 p;

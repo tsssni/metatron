@@ -2,7 +2,7 @@
 #include <metatron/render/spectra/spectrum.hpp>
 #include <metatron/core/math/polynomial.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 using Spectrum_Type = Color_Space::Spectrum_Type;
 

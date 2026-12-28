@@ -1,6 +1,6 @@
 #include <metatron/render/photo/camera.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Camera::sample(Lens lens, fv2 const& pos, fv2 const& dxdy, fv2 const& u) noexcept -> Camera_Interaction {
     auto intr = Camera_Interaction{};

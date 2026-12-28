@@ -2,7 +2,7 @@
 #include <metatron/core/math/low-discrepancy.hpp>
 #include <metatron/core/math/number-theory.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Halton_Sampler::Halton_Sampler(Descriptor const& d) noexcept
 : exponential(d.scale_exponential),

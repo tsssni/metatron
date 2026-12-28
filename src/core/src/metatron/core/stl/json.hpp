@@ -5,7 +5,7 @@
 #include <metatron/core/stl/print.hpp>
 #include <glaze/glaze.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct json final {
     template<typename T, typename U>
@@ -32,14 +32,14 @@ auto json::load(path path, T&& buffer) noexcept -> void {
 
 }
 
-template<typename T, mtt::usize... dims>
-struct glz::meta<mtt::core::matrix<T, dims...>> {
-    using type = mtt::core::matrix<T, dims...>;
+template<typename T, mttr::usize... dims>
+struct glz::meta<mttr::core::matrix<T, dims...>> {
+    using type = mttr::core::matrix<T, dims...>;
     auto static constexpr value = &type::storage;
 };
 
 template<typename T>
-struct glz::meta<mtt::core::quaternion<T>> {
-    using type = mtt::core::quaternion<T>;
+struct glz::meta<mttr::core::quaternion<T>> {
+    using type = mttr::core::quaternion<T>;
     auto static constexpr value = &type::data;
 };

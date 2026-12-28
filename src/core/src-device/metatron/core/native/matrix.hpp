@@ -1,22 +1,22 @@
 #pragma once
 #include <metatron/core/native/builtin.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace device::matrix {
 
 template<usize W1, usize H1, usize W2, typename T>
-[[mtt::builtin]] auto mul(vec<T, W1 * H1> a, vec<T, W2 * W1> b) noexcept -> vec<T, W2 * H1>;
+[[mttr::builtin]] auto mul(vec<T, W1 * H1> a, vec<T, W2 * W1> b) noexcept -> vec<T, W2 * H1>;
 template<usize W, usize H, typename T>
-[[mtt::builtin]] auto mul_mv(vec<T, W * H> a, vec<T, W> b) noexcept -> vec<T, H>;
+[[mttr::builtin]] auto mul_mv(vec<T, W * H> a, vec<T, W> b) noexcept -> vec<T, H>;
 template<usize W, usize H, typename T>
-[[mtt::builtin]] auto mul_vm(vec<T, H> a, vec<T, W * H> b) noexcept -> vec<T, W>;
+[[mttr::builtin]] auto mul_vm(vec<T, H> a, vec<T, W * H> b) noexcept -> vec<T, W>;
 template<usize W, usize H, typename T>
-[[mtt::builtin]] auto transpose(vec<T, W * H> m) noexcept -> vec<T, H * W>;
+[[mttr::builtin]] auto transpose(vec<T, W * H> m) noexcept -> vec<T, H * W>;
 template<usize N, typename T>
-[[mtt::builtin]] auto determinant(vec<T, N * N> m) noexcept -> T;
+[[mttr::builtin]] auto determinant(vec<T, N * N> m) noexcept -> T;
 template<usize N, typename T>
-[[mtt::builtin]] auto inverse(vec<T, N * N> m) noexcept -> vec<T, N * N>;
+[[mttr::builtin]] auto inverse(vec<T, N * N> m) noexcept -> vec<T, N * N>;
 
 }
 

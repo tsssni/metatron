@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/infra/command.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Monte_Carlo_Context;
 

@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/material/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Physical_Bsdf final {
     fv4 reflectance;

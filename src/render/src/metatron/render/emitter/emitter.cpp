@@ -8,7 +8,7 @@
 #include <bit>
 #include <vector>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
@@ -76,7 +76,7 @@ struct Init_Context final {
     u32 count;
 };
 
-[[mtt::kernel]] auto init(Init_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto init(Init_Context& ctx, core::invocation ivc) noexcept -> void {
     auto area_bounds = [](Area_Light const& area, core::Transform const& t) noexcept -> Light_Bounds {
         auto bbox = area.shape.bounding_box(t, area.primitive);
         auto cone = area.shape.normal_cone(t, area.primitive);
@@ -147,7 +147,7 @@ struct Morton_Context final {
     bufv<u32> counter;
 };
 
-[[mtt::kernel]] auto morton(Morton_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto morton(Morton_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (i == 0u) {
@@ -172,7 +172,7 @@ struct Radix_Context final {
     u32 shift;
 };
 
-[[mtt::kernel]] auto histogram(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto histogram(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     auto tile = i / core::subgroup::size();
@@ -183,7 +183,7 @@ struct Radix_Context final {
     }
 }
 
-[[mtt::kernel]] auto scan(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto scan(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
     auto lane = ivc.global[0];
     auto w = core::subgroup::size();
     if (lane >= w) return;
@@ -199,7 +199,7 @@ struct Radix_Context final {
     }
 }
 
-[[mtt::kernel]] auto scatter(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto scatter(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     auto tile = i / core::subgroup::size();
@@ -226,7 +226,7 @@ struct Build_Context final {
     bufv<u32> counter;
 };
 
-[[mtt::kernel]] auto leaf(Build_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto leaf(Build_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (i >= n) return;
@@ -366,7 +366,7 @@ auto ploc(Build_Context& ctx, u32 lane, u32 l, u32 r, u32 split, bool root) noex
     if (lane < threshold) ctx.clusters[l + lane] = lane < num ? ci : core::maxv<u32>;
 }
 
-[[mtt::kernel]] auto build(Build_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto build(Build_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     if (n <= 1u) return;
 
@@ -479,7 +479,7 @@ auto ploc(Build_Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> vo
         ctx.clusters[l + k] = k < num ? ci[k] : core::maxv<u32>;
 }
 
-[[mtt::kernel]] auto scalar(Build_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto scalar(Build_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (n <= 1u || i >= n) return;
@@ -504,7 +504,7 @@ struct Trail_Context final {
     bufv<u64> trails;
 };
 
-[[mtt::kernel]] auto trail(Trail_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto trail(Trail_Context& ctx, core::invocation ivc) noexcept -> void {
     auto n = ctx.alive[0];
     auto i = ivc.global[0];
     if (i >= n) return;
@@ -525,7 +525,7 @@ struct Patch_Context final {
     u32 count;
 };
 
-[[mtt::kernel]] auto patch(Patch_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto patch(Patch_Context& ctx, core::invocation ivc) noexcept -> void {
     auto i = ivc.global[0];
     if (i < ctx.count) ctx.dividers[i].emitter_idx = ctx.indices[i];
 }

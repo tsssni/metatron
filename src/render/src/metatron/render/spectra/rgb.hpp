@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/spectra/color-space.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 // method: https://jo.dreggn.org/home/2019_wide_gamut.pdf
 // polynomial fits data: https://github.com/mitsuba-renderer/mitsuba3/tree/master/ext/rgb2spec

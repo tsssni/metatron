@@ -1,7 +1,7 @@
 #pragma once
 #include <limits>
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto constexpr pi = 3.14159265358979f;
 template<typename T>

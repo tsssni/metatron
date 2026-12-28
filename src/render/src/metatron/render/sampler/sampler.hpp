@@ -4,7 +4,7 @@
 #include <metatron/render/sampler/z-sobol.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Sampler final : core::protocol<Independent_Sampler, Halton_Sampler, Z_Sobol_Sampler> {
     using protocol::protocol;

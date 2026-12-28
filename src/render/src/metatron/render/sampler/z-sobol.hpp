@@ -2,7 +2,7 @@
 #include <metatron/render/sampler/context.hpp>
 #include <metatron/core/infra/buffer.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Z_Sobol_Sampler final {
     buf<u32> matrices;

@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/infra/type.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Constant_Spectrum final {
     f32 x;

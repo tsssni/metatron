@@ -3,7 +3,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <metatron/core/math/constant.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Cone final {
     fv3 w = {0.f};

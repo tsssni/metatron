@@ -2,7 +2,7 @@
 #include <metatron/core/distribution/sphere.hpp>
 #include <metatron/core/infra/cmath.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Environment_Light::operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction {
     auto [radius, theta, phi] = core::cartesian_to_spherical(r.d);

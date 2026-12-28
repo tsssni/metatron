@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/math/gaussian.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Gaussian_Distribution final {
     f32 mu;

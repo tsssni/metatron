@@ -5,7 +5,7 @@
 #include <metatron/core/distribution/gaussian.hpp>
 #include <metatron/core/infra/command.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto constexpr atmo_num_lambda = 11;
 auto constexpr atmo_num_turbility = 10;

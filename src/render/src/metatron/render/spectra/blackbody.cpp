@@ -2,7 +2,7 @@
 #include <metatron/render/spectra/interaction.hpp>
 #include <metatron/core/infra/arithmetic.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Blackbody_Spectrum::operator()(f32 lambda) const noexcept -> f32 {
     if (T <= 0.f) return 0.f;

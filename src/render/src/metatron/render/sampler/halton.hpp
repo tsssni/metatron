@@ -2,7 +2,7 @@
 #include <metatron/render/sampler/context.hpp>
 #include <metatron/core/infra/vector.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 // halton with owen scrambling: https://pbr-book.org/4ed/Sampling_and_Reconstruction/Halton_Sampler
 struct Halton_Sampler final {

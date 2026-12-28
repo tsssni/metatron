@@ -5,11 +5,11 @@
 #include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/infra/quaternion.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 namespace {
 
-[[mtt::intersection]] auto intersect(core::Ray const& r, u32 idx, void const* data) noexcept -> core::blas::hit {
+[[mttr::intersection]] auto intersect(core::Ray const& r, u32 idx, void const* data) noexcept -> core::blas::hit {
     return ((Sphere const*)data)->hit(r);
 }
 

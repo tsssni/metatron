@@ -2,7 +2,7 @@
 #include <metatron/core/infra/arithmetic.hpp>
 #include <metatron/core/infra/cmath.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct Exponential_Distribution final {
     f32 a;

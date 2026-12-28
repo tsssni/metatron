@@ -4,7 +4,7 @@
 #include <metatron/core/infra/command.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Color_Space final {
     enum struct Spectrum_Type {

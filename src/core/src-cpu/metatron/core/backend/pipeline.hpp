@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/stl/thread.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 struct pipenc::contents final {
     recorder* r;

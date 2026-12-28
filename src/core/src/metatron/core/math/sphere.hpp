@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/infra/cmath.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto constexpr cartesian_to_unit_spherical(fv3 const& d) noexcept -> fv2 {
     auto theta = acos(clamp(d[1], -1.f, 1.f));

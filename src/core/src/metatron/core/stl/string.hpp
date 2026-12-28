@@ -4,7 +4,7 @@
 #include <string_view>
 #include <unordered_map>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<>
 struct hash<std::string> final {

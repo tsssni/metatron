@@ -2,7 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 
-namespace mtt {
+namespace mttr {
 
 using i8 = std::int8_t;
 using i16 = std::int16_t;

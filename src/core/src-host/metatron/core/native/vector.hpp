@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T, usize size>
 auto constexpr dot(vector<T, size> const& x, vector<T, size> const& y) noexcept -> T {

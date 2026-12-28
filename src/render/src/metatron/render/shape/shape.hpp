@@ -4,7 +4,7 @@
 #include <metatron/core/infra/accel.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Shape final : core::protocol<Mesh, Sphere> {
     using protocol::protocol;

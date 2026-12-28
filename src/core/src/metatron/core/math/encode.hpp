@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<usize n>
 auto constexpr morton_encode(uv<n> x) noexcept -> u32 {

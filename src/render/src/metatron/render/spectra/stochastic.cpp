@@ -1,7 +1,7 @@
 #include <metatron/render/spectra/stochastic.hpp>
 #include <metatron/core/distribution/spectrum.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Stochastic_Spectrum::Stochastic_Spectrum(fv4 const& lambda, fv4 const& value) noexcept
 : lambda(lambda), value(value) {}

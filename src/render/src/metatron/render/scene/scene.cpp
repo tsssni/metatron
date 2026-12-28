@@ -3,7 +3,7 @@
 #include <ranges>
 #include <tuple>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Scene::entries() noexcept -> std::vector<Entry>& {
     auto static list = std::vector<Entry>{};

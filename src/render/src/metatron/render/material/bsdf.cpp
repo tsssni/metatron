@@ -4,7 +4,7 @@
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto lambert(f32 reflectance) noexcept -> f32 {
     return reflectance / core::pi;

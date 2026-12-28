@@ -4,7 +4,7 @@
 #include <fstream>
 #include <sstream>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Visible_Spectrum::Visible_Spectrum(Descriptor const& d) noexcept
 : storage(usize(visible_lambda[1] - visible_lambda[0]) + 1) {

@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/spectra/spectrum.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Light_Interaction final {
     fv4 L;

@@ -2,7 +2,7 @@
 #include <metatron/render/spectra/spectrum.hpp>
 #include <metatron/core/infra/vector.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Stochastic_Spectrum final {
     fv4 lambda = {};

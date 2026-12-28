@@ -1,7 +1,7 @@
 #pragma once
 #include <type_traits>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 concept descriptable = std::is_aggregate_v<T> || requires { typename T::Descriptor; };

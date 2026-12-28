@@ -2,7 +2,7 @@
 #include <metatron/render/filter/interaction.hpp>
 #include <metatron/core/distribution/piecewise.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Lanczos_Filter final {
     struct Descriptor final {

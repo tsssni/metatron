@@ -3,7 +3,7 @@
 #include <metatron/core/stl/concept.hpp>
 #include <metatron/core/stl/ranges.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T>
 concept Transformable = false
@@ -89,7 +89,7 @@ auto constexpr inverse(Transform const& t) noexcept -> Transform {
 
 }
 
-namespace mtt {
+namespace mttr {
 
 auto constexpr operator|(core::Ray_Context const& ctx, core::Transform const& t) noexcept -> core::Ray_Context {
     auto result = ctx;

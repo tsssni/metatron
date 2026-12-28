@@ -4,7 +4,7 @@
 #include <cstdlib>
 #include <ranges>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template struct singleton<filesystem>;
 

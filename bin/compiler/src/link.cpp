@@ -38,7 +38,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace mtt {
+namespace mttr {
 
 namespace {
 
@@ -78,13 +78,13 @@ auto collect(Unit& unit) -> void {
     auto& [mod, entries] = unit;
     auto seen = std::unordered_set<std::string>{};
     for (auto& fn : mod->functions()) {
-        if (fn.isDeclaration() || !fn.hasFnAttribute("mtt.kind")) continue;
-        auto kind_str = fn.getFnAttribute("mtt.kind").getValueAsString();
+        if (fn.isDeclaration() || !fn.hasFnAttribute("mttr.kind")) continue;
+        auto kind_str = fn.getFnAttribute("mttr.kind").getValueAsString();
         auto kind = magic_enum::enum_cast<Kind>(kind_str);
-        if (!kind) llvm::report_fatal_error(llvm::Twine{"unknown mtt kind: "} + kind_str);
+        if (!kind) llvm::report_fatal_error(llvm::Twine{"unknown mttr kind: "} + kind_str);
         if (*kind == Kind::visible || *kind == Kind::builtin) continue;
 
-        auto key = fn.getFnAttribute("mtt.key").getValueAsString().str();
+        auto key = fn.getFnAttribute("mttr.key").getValueAsString().str();
         if (auto [_, ok] = seen.insert(key); !ok)
             llvm::report_fatal_error(llvm::Twine{"duplicate entry key: "} + key);
         entries.push_back({*kind, std::move(key), &fn});
@@ -188,7 +188,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
             fn.eraseFromParent();
             continue;
         }
-        auto builtin = fn.hasFnAttribute("mtt.kind") && fn.getFnAttribute("mtt.kind").getValueAsString() == "builtin";
+        auto builtin = fn.hasFnAttribute("mttr.kind") && fn.getFnAttribute("mttr.kind").getValueAsString() == "builtin";
         if (fn.isIntrinsic() || builtin) continue;
         failed = true;
         llvm::errs() << "unresolved device symbol in " << key << ": " << llvm::demangle(fn.getName()) << "\n";

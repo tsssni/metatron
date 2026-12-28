@@ -3,7 +3,7 @@
 #include <metatron/core/infra/cmath.hpp>
 #include <array>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace {
 

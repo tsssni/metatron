@@ -13,7 +13,7 @@ struct meta;
 
 }
 
-namespace mtt::core {
+namespace mttr::core {
 
 // forward declaration to support the declaration of 0d matrix
 template<typename T, usize... dims>
@@ -415,19 +415,19 @@ auto constexpr cramer(matrix<T, n, n> const& a, matrix<T, m, n> const& b) noexce
 
 namespace std {
 
-template<typename T, mtt::usize dim0, mtt::usize... rest>
-struct tuple_size<mtt::core::matrix<T, dim0, rest...>> : std::integral_constant<size_t, dim0> {};
+template<typename T, mttr::usize dim0, mttr::usize... rest>
+struct tuple_size<mttr::core::matrix<T, dim0, rest...>> : std::integral_constant<size_t, dim0> {};
 
-template<mtt::usize I, typename T, mtt::usize dim0, mtt::usize... rest>
-struct tuple_element<I, mtt::core::matrix<T, dim0, rest...>> {
-    using type = typename mtt::core::matrix<T, dim0, rest...>::element;
+template<mttr::usize I, typename T, mttr::usize dim0, mttr::usize... rest>
+struct tuple_element<I, mttr::core::matrix<T, dim0, rest...>> {
+    using type = typename mttr::core::matrix<T, dim0, rest...>::element;
 };
 
 }
 
-namespace mtt {
+namespace mttr {
 
-#define MTT_MATRIX_ALIAS(p, T) \
+#define MTTR_MATRIX_ALIAS(p, T) \
     template<usize... dims> \
     using p##m = core::matrix<T, dims...>; \
     using p##m11 = p##m<1, 1>; \
@@ -451,17 +451,17 @@ namespace mtt {
     using p##m3 = p##m33; \
     using p##m4 = p##m44;
 
-MTT_MATRIX_ALIAS(h, f16)
-MTT_MATRIX_ALIAS(f, f32)
-MTT_MATRIX_ALIAS(d, f64)
-MTT_MATRIX_ALIAS(i, i32)
-MTT_MATRIX_ALIAS(u, u32)
-MTT_MATRIX_ALIAS(ill, i64)
-MTT_MATRIX_ALIAS(ull, u64)
-MTT_MATRIX_ALIAS(b, byte)
-MTT_MATRIX_ALIAS(uz, usize)
+MTTR_MATRIX_ALIAS(h, f16)
+MTTR_MATRIX_ALIAS(f, f32)
+MTTR_MATRIX_ALIAS(d, f64)
+MTTR_MATRIX_ALIAS(i, i32)
+MTTR_MATRIX_ALIAS(u, u32)
+MTTR_MATRIX_ALIAS(ill, i64)
+MTTR_MATRIX_ALIAS(ull, u64)
+MTTR_MATRIX_ALIAS(b, byte)
+MTTR_MATRIX_ALIAS(uz, usize)
 
-#undef MTT_MATRIX_ALIAS
+#undef MTTR_MATRIX_ALIAS
 
 }
 

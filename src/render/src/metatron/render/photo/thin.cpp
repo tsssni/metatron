@@ -1,7 +1,7 @@
 #include <metatron/render/photo/thin.hpp>
 #include <metatron/core/distribution/disk.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 Thin_Lens::Thin_Lens(Descriptor const& d) noexcept
 : aperture(d.aperture),

@@ -1,7 +1,7 @@
 #pragma once
 #include <ranges>
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto inline constexpr cartesian_product = [](auto&& a, auto&& b) {
     return a

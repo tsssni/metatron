@@ -5,7 +5,7 @@
 #include <array>
 #include <string>
 
-namespace mtt {
+namespace mttr {
 
 auto main(i32 argc, char* argv[]) -> i32 {
     auto scene = std::string{"./"};
@@ -20,7 +20,7 @@ auto main(i32 argc, char* argv[]) -> i32 {
     }};
 
     auto usage = [] {
-        core::print("usage: mtt-tracer [-s DIR] [-o PATH] [-h] [-v]");
+        core::print("usage: mttr-tracer [-s DIR] [-o PATH] [-h] [-v]");
         core::print("  -s, --scene DIR    directory containing scene.json (default: ./)");
         core::print("  -o, --output PATH  result exr image path (default: ./result.exr)");
         core::print("  -h, --help         show this help message");
@@ -39,7 +39,7 @@ auto main(i32 argc, char* argv[]) -> i32 {
             usage();
             return 0;
         case 'v':
-            core::print("mtt-tracer 0.3.0");
+            core::print("mttr-tracer 0.3.0");
             return 0;
         default:
             usage();
@@ -55,5 +55,5 @@ auto main(i32 argc, char* argv[]) -> i32 {
 }
 
 auto main(int argc, char* argv[]) -> int {
-    return mtt::main(argc, argv);
+    return mttr::main(argc, argv);
 }

@@ -4,7 +4,7 @@
 #include <metatron/render/monte-carlo/integrator.hpp>
 #include <metatron/render/photo/camera.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Monte_Carlo_Context final {
     Integrator integrator;

@@ -3,7 +3,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<floating_point T>
 struct quaternion final {
@@ -138,12 +138,12 @@ auto constexpr rotate(vector<T, 4> const& x, quaternion<T> const& q) noexcept ->
 
 }
 
-namespace mtt {
+namespace mttr {
 
-#define MTT_QUATERNION_ALIAS(p, T) using p##q = core::quaternion<T>;
-MTT_QUATERNION_ALIAS(h, f16)
-MTT_QUATERNION_ALIAS(f, f32)
-MTT_QUATERNION_ALIAS(d, f64)
-#undef MTT_QUATERNION_ALIAS
+#define MTTR_QUATERNION_ALIAS(p, T) using p##q = core::quaternion<T>;
+MTTR_QUATERNION_ALIAS(h, f16)
+MTTR_QUATERNION_ALIAS(f, f32)
+MTTR_QUATERNION_ALIAS(d, f64)
+#undef MTTR_QUATERNION_ALIAS
 
 }

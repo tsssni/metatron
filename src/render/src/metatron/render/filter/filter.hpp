@@ -4,7 +4,7 @@
 #include <metatron/render/filter/lanczos.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Filter final : core::protocol<Box_Filter, Gaussian_Filter, Lanczos_Filter> {
     using protocol::protocol;

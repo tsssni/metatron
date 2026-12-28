@@ -1,33 +1,33 @@
 #pragma once
 #include <metatron/core/native/builtin.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace device::subgroup {
 
-[[mtt::builtin]] auto size() noexcept -> u32;
-[[mtt::builtin]] auto elect() noexcept -> bool;
-[[mtt::builtin]] auto ballot(bool value) noexcept -> u64;
+[[mttr::builtin]] auto size() noexcept -> u32;
+[[mttr::builtin]] auto elect() noexcept -> bool;
+[[mttr::builtin]] auto ballot(bool value) noexcept -> u64;
 template<typename T>
-[[mtt::builtin]] auto broadcast(T value, u32 lane) noexcept -> T;
+[[mttr::builtin]] auto broadcast(T value, u32 lane) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto shuffle(T value, u32 lane) noexcept -> T;
+[[mttr::builtin]] auto shuffle(T value, u32 lane) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto fmin(T value) noexcept -> T;
+[[mttr::builtin]] auto fmin(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto smin(T value) noexcept -> T;
+[[mttr::builtin]] auto smin(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto umin(T value) noexcept -> T;
+[[mttr::builtin]] auto umin(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto fmax(T value) noexcept -> T;
+[[mttr::builtin]] auto fmax(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto smax(T value) noexcept -> T;
+[[mttr::builtin]] auto smax(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto umax(T value) noexcept -> T;
+[[mttr::builtin]] auto umax(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto sum(T value) noexcept -> T;
+[[mttr::builtin]] auto sum(T value) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto prefix(T value) noexcept -> T;
+[[mttr::builtin]] auto prefix(T value) noexcept -> T;
 
 }
 

@@ -1,7 +1,7 @@
 #include <metatron/render/sampler/independent.hpp>
 #include <metatron/core/math/hash.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Independent_Sampler::start(Sampler_Context& ctx) const noexcept -> void {
     auto seed = core::murmur_hash(ctx.pixel, ctx.idx, ctx.seed);

@@ -3,7 +3,7 @@
 #include <metatron/core/infra/matrix.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T, usize size>
 using vector = matrix<T, size>;
@@ -264,9 +264,9 @@ auto constexpr sign(vector<T, size> const& x) noexcept -> vector<i32, size> requ
 
 }
 
-namespace mtt {
+namespace mttr {
 
-#define MTT_VECTOR_ALIAS(p, T) \
+#define MTTR_VECTOR_ALIAS(p, T) \
     template<usize n> \
     using p##v = core::vector<T, n>; \
     using p##v1 = p##v<1>; \
@@ -274,17 +274,17 @@ namespace mtt {
     using p##v3 = p##v<3>; \
     using p##v4 = p##v<4>;
 
-MTT_VECTOR_ALIAS(h, f16)
-MTT_VECTOR_ALIAS(f, f32)
-MTT_VECTOR_ALIAS(d, f64)
-MTT_VECTOR_ALIAS(i, i32)
-MTT_VECTOR_ALIAS(u, u32)
-MTT_VECTOR_ALIAS(ill, i64)
-MTT_VECTOR_ALIAS(ull, u64)
-MTT_VECTOR_ALIAS(b, byte)
-MTT_VECTOR_ALIAS(uz, usize)
+MTTR_VECTOR_ALIAS(h, f16)
+MTTR_VECTOR_ALIAS(f, f32)
+MTTR_VECTOR_ALIAS(d, f64)
+MTTR_VECTOR_ALIAS(i, i32)
+MTTR_VECTOR_ALIAS(u, u32)
+MTTR_VECTOR_ALIAS(ill, i64)
+MTTR_VECTOR_ALIAS(ull, u64)
+MTTR_VECTOR_ALIAS(b, byte)
+MTTR_VECTOR_ALIAS(uz, usize)
 
-#undef MTT_VECTOR_ALIAS
+#undef MTTR_VECTOR_ALIAS
 
 }
 

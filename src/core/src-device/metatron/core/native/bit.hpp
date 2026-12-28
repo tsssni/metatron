@@ -1,6 +1,6 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<std::unsigned_integral T>
 auto constexpr bit_reverse(T x) noexcept -> T {

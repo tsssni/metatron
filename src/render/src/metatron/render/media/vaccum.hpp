@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/render/media/interaction.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Vaccum_Phase_Function final {
     auto operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Phase_Interaction;

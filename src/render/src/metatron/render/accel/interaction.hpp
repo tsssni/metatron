@@ -4,7 +4,7 @@
 #include <metatron/render/shape/shape.hpp>
 #include <metatron/core/stl/enum.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Divider final {
     Shape shape{};

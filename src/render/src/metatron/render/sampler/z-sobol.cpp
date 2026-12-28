@@ -3,7 +3,7 @@
 #include <metatron/core/math/low-discrepancy.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto constexpr num_sobol_dimensions = 2u;
 auto constexpr sobol_matrix_size = 52u;

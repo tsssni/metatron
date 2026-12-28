@@ -1,6 +1,6 @@
 #include <metatron/render/material/interface.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 auto Interface_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction {
     return {fv4{1.f}, fv4{1.f}, wo, 1.f, Bsdf_Flags::interface};

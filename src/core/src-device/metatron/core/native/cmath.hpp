@@ -1,17 +1,17 @@
 #pragma once
 
-namespace mtt::core {
+namespace mttr::core {
 
 namespace device {
 
 template<typename T>
-[[mtt::builtin]] auto signbit(T x) noexcept -> bool;
+[[mttr::builtin]] auto signbit(T x) noexcept -> bool;
 template<typename T>
-[[mtt::builtin]] auto cbrt(T x) noexcept -> T;
+[[mttr::builtin]] auto cbrt(T x) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto atanh(T x) noexcept -> T;
+[[mttr::builtin]] auto atanh(T x) noexcept -> T;
 template<typename T>
-[[mtt::builtin]] auto erf(T x) noexcept -> T;
+[[mttr::builtin]] auto erf(T x) noexcept -> T;
 
 }
 

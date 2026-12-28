@@ -1,7 +1,7 @@
 #pragma once
 #include <astcenc.h>
 
-namespace mtt::core::img::astc {
+namespace mttr::core::img::astc {
 
 template<typename S, encoding E>
 auto decode(auto& d, byte const* src, usize mip) noexcept -> void {

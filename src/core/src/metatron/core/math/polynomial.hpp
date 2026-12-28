@@ -3,7 +3,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <metatron/core/stl/concept.hpp>
 
-namespace mtt::core {
+namespace mttr::core {
 
 template<typename T, size_t n>
 auto constexpr estrin(T const& x, vector<T, n> const& c) noexcept -> T {

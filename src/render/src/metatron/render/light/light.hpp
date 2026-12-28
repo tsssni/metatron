@@ -4,7 +4,7 @@
 #include <metatron/render/light/environment.hpp>
 #include <metatron/render/light/volume.hpp>
 
-namespace mtt::render {
+namespace mttr::render {
 
 struct Light final : core::protocol<Area_Light, Volume_Light, Environment_Light, Atmosphere_Light> {
     using protocol::protocol;

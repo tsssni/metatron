@@ -2,7 +2,7 @@
 #include <metatron/core/infra/type.hpp>
 #include <atomic>
 
-namespace mtt::core::atomic {
+namespace mttr::core::atomic {
 
 auto fence(std::memory_order o = std::memory_order::acq_rel) noexcept -> void;
 

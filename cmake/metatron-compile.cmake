@@ -1,7 +1,7 @@
-function(_mtt_target_links target _linked)
-    get_property(cached TARGET ${target} PROPERTY mtt-links SET)
+function(_mttr_target_links target _linked)
+    get_property(cached TARGET ${target} PROPERTY mttr-links SET)
     if(cached)
-        get_target_property(found ${target} mtt-links)
+        get_target_property(found ${target} mttr-links)
         set(${_linked} "${found}" PARENT_SCOPE)
         return()
     endif()
@@ -33,19 +33,19 @@ function(_mtt_target_links target _linked)
             continue()
         endif()
         list(APPEND found ${item})
-        _mtt_target_links(${item} sub)
+        _mttr_target_links(${item} sub)
         if(sub)
             list(APPEND found ${sub})
         endif()
     endforeach()
 
     list(REMOVE_DUPLICATES found)
-    set_property(TARGET ${target} PROPERTY mtt-links "${found}")
+    set_property(TARGET ${target} PROPERTY mttr-links "${found}")
     set(${_linked} "${found}" PARENT_SCOPE)
 endfunction()
 
-function(mtt_compile target)
-    if(NOT MTT_CORE_GPU OR NOT TARGET ${target})
+function(mttr_compile target)
+    if(NOT MTTR_CORE_GPU OR NOT TARGET ${target})
         return()
     endif()
     get_target_property(aliased ${target} ALIASED_TARGET)
@@ -54,20 +54,20 @@ function(mtt_compile target)
     endif()
     get_target_property(type ${target} TYPE)
     get_target_property(imported ${target} IMPORTED)
-    get_property(compiled TARGET ${target} PROPERTY mtt-compiled SET)
+    get_property(compiled TARGET ${target} PROPERTY mttr-compiled SET)
     if(compiled OR imported OR type STREQUAL "INTERFACE_LIBRARY")
         return()
     endif()
     if(type STREQUAL "STATIC_LIBRARY")
-        message(FATAL_ERROR "mtt_compile: static library target '${target}' is not supported")
+        message(FATAL_ERROR "mttr_compile: static library target '${target}' is not supported")
     endif()
 
     set(linked)
-    _mtt_target_links(${target} linked)
-    if(NOT ("mtt-core" IN_LIST linked OR "mtt::core" IN_LIST linked))
+    _mttr_target_links(${target} linked)
+    if(NOT ("mttr-core" IN_LIST linked OR "mttr::core" IN_LIST linked))
         return()
     endif()
-    set_property(TARGET ${target} PROPERTY mtt-compiled TRUE)
+    set_property(TARGET ${target} PROPERTY mttr-compiled TRUE)
 
     set(interface ${target}-interface)
     add_library(${interface} INTERFACE)
@@ -90,10 +90,10 @@ function(mtt_compile target)
             target_compile_definitions(${interface} INTERFACE ${defs})
         endif()
         get_target_property(imported ${dep} IMPORTED)
-        if((dep STREQUAL "mtt-core" OR dep STREQUAL "mtt::core") AND imported)
-            target_include_directories(${interface} BEFORE INTERFACE ${MTT_DEVICE_INCLUDES})
-        elseif(dep STREQUAL "mtt-core" OR dep STREQUAL "mtt::core")
-            get_target_property(path ${dep} mtt-path)
+        if((dep STREQUAL "mttr-core" OR dep STREQUAL "mttr::core") AND imported)
+            target_include_directories(${interface} BEFORE INTERFACE ${MTTR_DEVICE_INCLUDES})
+        elseif(dep STREQUAL "mttr-core" OR dep STREQUAL "mttr::core")
+            get_target_property(path ${dep} mttr-path)
             target_include_directories(${interface} BEFORE INTERFACE "${path}/src-device" "${path}/src")
         else()
             get_target_property(included ${dep} INTERFACE_INCLUDE_DIRECTORIES)
@@ -161,7 +161,7 @@ function(mtt_compile target)
 
         add_custom_command(
             OUTPUT "${bc}"
-            COMMAND mtt::compiler compile
+            COMMAND mttr::compiler compile
                 ${compile_flags}
                 "$<$<BOOL:${inc_expr}>:-I$<JOIN:${inc_expr},;-I>>"
                 "$<$<BOOL:${def_expr}>:-D$<JOIN:${def_expr},;-D>>"
@@ -180,11 +180,11 @@ function(mtt_compile target)
         return()
     endif()
 
-    set(pack "${bc_dir}/${target}.mtt")
-    set(embed "${bc_dir}/${target}.mtt.cpp")
+    set(pack "${bc_dir}/${target}.mttr")
+    set(embed "${bc_dir}/${target}.mttr.cpp")
     add_custom_command(
         OUTPUT "${pack}" "${embed}"
-        COMMAND mtt::compiler link
+        COMMAND mttr::compiler link
             ${objs}
             -o "${pack}"
             -e "${embed}"

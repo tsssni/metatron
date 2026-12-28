@@ -1,7 +1,7 @@
 #pragma once
 #include <metatron/core/infra/type.hpp>
 
-namespace mtt::core::subgroup {
+namespace mttr::core::subgroup {
 
 auto size() noexcept -> u32;
 auto elect() noexcept -> bool;

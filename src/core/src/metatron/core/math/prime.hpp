@@ -1,7 +1,7 @@
 #pragma once
 #include <array>
 
-namespace mtt::core {
+namespace mttr::core {
 
 auto constexpr primes = std::to_array({
     2,
