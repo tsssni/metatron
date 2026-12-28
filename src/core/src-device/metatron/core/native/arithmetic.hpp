@@ -7,13 +7,13 @@ namespace mttr::core {
 namespace device {
 
 template<typename T>
-[[mttr::builtin]] auto fclamp(T x, T l, T r) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto fclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto sclamp(T x, T l, T r) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto sclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto uclamp(T x, T l, T r) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto uclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto lerp(T x, T y, T a) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto lerp(T x, T y, T a) noexcept -> T;
 
 }
 

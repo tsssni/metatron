@@ -16,7 +16,7 @@ struct Thin_Lens final {
     f32 focal_distance;
 
     Thin_Lens(Descriptor const& d) noexcept;
-    auto sample(fv2 const& o, fv2 const& u) const noexcept -> Lens_Interaction;
+    [[mttr::device]] auto sample(fv2 const& o, fv2 const& u) const noexcept -> Lens_Interaction;
 };
 
 }

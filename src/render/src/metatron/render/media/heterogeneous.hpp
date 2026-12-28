@@ -46,17 +46,17 @@ struct Heterogeneous_Medium final {
         f32 t_transmitted;
         f32 u;
 
-        Iterator(Heterogeneous_Medium const& m, core::Ray_Context const& ctx, f32 t) noexcept;
+        [[mttr::device]] Iterator(Heterogeneous_Medium const& m, core::Ray_Context const& ctx, f32 t) noexcept;
 
-        auto march(f32 uu) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
+        [[mttr::device]] auto march(f32 uu) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
 
     private:
         auto update_majorant(f32 t) noexcept -> void;
         auto update_transmittance(f32 t) noexcept -> void;
     };
 
-    auto begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator;
-    auto sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
+    [[mttr::device]] auto begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator;
+    [[mttr::device]] auto sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function>;
 };
 
 }

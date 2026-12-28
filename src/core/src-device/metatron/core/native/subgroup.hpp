@@ -5,29 +5,29 @@ namespace mttr::core {
 
 namespace device::subgroup {
 
-[[mttr::builtin]] auto size() noexcept -> u32;
-[[mttr::builtin]] auto elect() noexcept -> bool;
-[[mttr::builtin]] auto ballot(bool value) noexcept -> u64;
+[[mttr::builtin, gnu::const]] auto size() noexcept -> u32;
+[[mttr::builtin, gnu::const, clang::convergent]] auto elect() noexcept -> bool;
+[[mttr::builtin, gnu::const, clang::convergent]] auto ballot(bool value) noexcept -> u64;
 template<typename T>
-[[mttr::builtin]] auto broadcast(T value, u32 lane) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto broadcast(T value, u32 lane) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto shuffle(T value, u32 lane) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto shuffle(T value, u32 lane) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto fmin(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto fmin(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto smin(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto smin(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto umin(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto umin(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto fmax(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto fmax(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto smax(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto smax(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto umax(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto umax(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto sum(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto sum(T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto prefix(T value) noexcept -> T;
+[[mttr::builtin, gnu::const, clang::convergent]] auto prefix(T value) noexcept -> T;
 
 }
 

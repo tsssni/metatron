@@ -14,7 +14,7 @@ struct Fixel final {
     fv2 dxdy;
     f32 weight;
 
-    auto operator=(Stochastic_Spectrum const& spectrum) noexcept -> void;
+    [[mttr::device]] auto operator=(Stochastic_Spectrum const& spectrum) noexcept -> void;
 };
 
 struct Film final {
@@ -48,7 +48,7 @@ struct Film final {
 
     Film(Descriptor const& d, core::recorder& recorder) noexcept;
 
-    auto operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel;
+    [[mttr::device]] auto operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel;
 };
 
 }

@@ -29,16 +29,16 @@ struct Mesh final {
 
     Mesh(Descriptor const& d, core::recorder& recorder) noexcept;
 
-    auto size() const noexcept -> usize;
-    auto area(core::Transform const& t, usize idx) const noexcept -> f32;
-    auto bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box;
-    auto normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone;
-    auto uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4>;
+    [[mttr::device]] auto size() const noexcept -> usize;
+    [[mttr::device]] auto area(core::Transform const& t, usize idx) const noexcept -> f32;
+    [[mttr::device]] auto bounding_box(core::Transform const& t, usize idx) const noexcept -> core::Bounding_Box;
+    [[mttr::device]] auto normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone;
+    [[mttr::device]] auto uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4>;
 
-    auto operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction;
+    [[mttr::device]] auto operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction;
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
-    auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
-    auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
+    [[mttr::device]] auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
+    [[mttr::device]] auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
     auto intersect() const noexcept -> uptr;
 
 private:

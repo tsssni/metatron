@@ -5,13 +5,13 @@ namespace mttr::core {
 namespace device {
 
 template<typename T>
-[[mttr::builtin]] auto signbit(T x) noexcept -> bool;
+[[mttr::builtin, gnu::const]] auto signbit(T x) noexcept -> bool;
 template<typename T>
-[[mttr::builtin]] auto cbrt(T x) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto cbrt(T x) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto atanh(T x) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto atanh(T x) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto erf(T x) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto erf(T x) noexcept -> T;
 
 }
 

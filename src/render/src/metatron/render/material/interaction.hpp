@@ -41,7 +41,7 @@ struct Material_Interaction final {
     Bsdf_Flags flags{};
 };
 
-auto emit(Spectrum_Texture emission, core::Ray_Context const& ctx, fv2 const& uv) noexcept -> fv4;
-auto perturb(Vector_Texture bump, Vector_Texture normal, core::Ray_Context const& ctx, Shape_Interaction const& intr, fv4 const& duvdxy) noexcept -> fv3;
+[[mttr::device]] auto emit(Spectrum_Texture emission, core::Ray_Context const& ctx, fv2 const& uv) noexcept -> fv4;
+[[mttr::device]] auto perturb(Vector_Texture bump, Vector_Texture normal, core::Ray_Context const& ctx, Shape_Interaction const& intr, fv4 const& duvdxy) noexcept -> fv3;
 
 }

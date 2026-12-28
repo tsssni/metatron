@@ -6,17 +6,17 @@ namespace mttr::core {
 namespace device {
 
 template<typename T, usize N>
-[[mttr::builtin]] auto dot(vec<T, N> x, vec<T, N> y) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto dot(vec<T, N> x, vec<T, N> y) noexcept -> T;
 template<typename T, usize N>
-[[mttr::builtin]] auto length(vec<T, N> x) noexcept -> T;
+[[mttr::builtin, gnu::const]] auto length(vec<T, N> x) noexcept -> T;
 template<typename T, usize N>
-[[mttr::builtin]] auto normalize(vec<T, N> x) noexcept -> vec<T, N>;
+[[mttr::builtin, gnu::const]] auto normalize(vec<T, N> x) noexcept -> vec<T, N>;
 template<typename T>
-[[mttr::builtin]] auto cross(vec<T, 3> x, vec<T, 3> y) noexcept -> vec<T, 3>;
+[[mttr::builtin, gnu::const]] auto cross(vec<T, 3> x, vec<T, 3> y) noexcept -> vec<T, 3>;
 template<typename T>
-[[mttr::builtin]] auto reflect(vec<T, 3> i, vec<T, 3> n) noexcept -> vec<T, 3>;
+[[mttr::builtin, gnu::const]] auto reflect(vec<T, 3> i, vec<T, 3> n) noexcept -> vec<T, 3>;
 template<typename T>
-[[mttr::builtin]] auto refract(vec<T, 3> i, vec<T, 3> n, T eta) noexcept -> vec<T, 3>;
+[[mttr::builtin, gnu::const]] auto refract(vec<T, 3> i, vec<T, 3> n, T eta) noexcept -> vec<T, 3>;
 
 }
 

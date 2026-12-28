@@ -27,9 +27,9 @@ struct Physical_Bsdf final {
     // plastic:
     //    https://github.com/tunabrain/tungsten/blob/master/src/core/bsdfs/RoughPlasticBsdf.cpp
     //    https://tsssni.github.io/render/1733816209202-pbrt-v4-episode-9/#%E5%A1%91%E6%96%99bsdf
-    auto operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction;
-    auto sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Bsdf_Interaction;
-    auto degrade() noexcept -> bool;
+    [[mttr::device]] auto operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction;
+    [[mttr::device]] auto sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Bsdf_Interaction;
+    [[mttr::device]] auto degrade() noexcept -> bool;
 };
 
 struct Physical_Material final {
@@ -42,7 +42,7 @@ struct Physical_Material final {
     Vector_Texture normal;
     Vector_Texture bump;
 
-    auto sample(
+    [[mttr::device]] auto sample(
         core::Ray_Context const& ctx,
         Shape_Interaction const& intr, fv4 const& duvdxy
     ) const noexcept -> Material_Interaction<Physical_Bsdf>;

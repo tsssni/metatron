@@ -15,8 +15,8 @@ struct Gaussian_Filter final {
     f32 sigma;
 
     Gaussian_Filter(Descriptor const& d, core::recorder& recorder) noexcept;
-    auto operator()(fv2 const& p) const noexcept -> f32;
-    auto sample(fv2 const& u) const noexcept -> Filter_Interaction;
+    [[mttr::device]] auto operator()(fv2 const& p) const noexcept -> f32;
+    [[mttr::device]] auto sample(fv2 const& u) const noexcept -> Filter_Interaction;
 };
 
 }

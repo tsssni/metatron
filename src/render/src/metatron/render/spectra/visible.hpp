@@ -13,7 +13,7 @@ struct Visible_Spectrum final {
     buf<f32> storage;
 
     Visible_Spectrum(Descriptor const& d) noexcept;
-    auto operator()(f32 lambda) const noexcept -> f32;
+    [[mttr::device]] auto operator()(f32 lambda) const noexcept -> f32;
 };
 
 }

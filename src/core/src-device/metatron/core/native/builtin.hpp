@@ -12,6 +12,9 @@ namespace device {
 template<typename T, usize N>
 using vec = T __attribute__((ext_vector_type(N)));
 
+template<typename T, usize R, usize C>
+using mat = T __attribute__((matrix_type(R, C)));
+
 template<typename T>
 concept packable = requires { typename T::element; T::dimensions; }
     && T::dimensions.size() == 1
@@ -24,12 +27,22 @@ auto constexpr pack(matrix<T, N> const& v) noexcept -> vec<T, N> {
     return out;
 }
 
-template<typename T, usize C, usize R>
-auto constexpr pack(matrix<T, C, R> const& m) noexcept -> vec<T, C * R> {
-    auto out = vec<T, C * R>{};
+template<usize C, usize R, typename T, usize N>
+requires(C * R == N && (C == 1 || R == 1))
+auto constexpr pack(matrix<T, N> const& v) noexcept -> mat<T, R, C> {
+    auto out = mat<T, R, C>{};
     for (auto c = 0uz; c < C; ++c)
         for (auto r = 0uz; r < R; ++r)
-            out[c * R + r] = m[c][r];
+            out[r][c] = v[c + r];
+    return out;
+}
+
+template<typename T, usize C, usize R>
+auto constexpr pack(matrix<T, C, R> const& m) noexcept -> mat<T, R, C> {
+    auto out = mat<T, R, C>{};
+    for (auto c = 0uz; c < C; ++c)
+        for (auto r = 0uz; r < R; ++r)
+            out[r][c] = m[c][r];
     return out;
 }
 
@@ -40,13 +53,22 @@ auto constexpr unpack(vec<T, N> v) noexcept -> matrix<T, N> {
     return out;
 }
 
-template<usize C, usize R, typename T>
-auto constexpr unpack(vec<T, C * R> v) noexcept -> matrix<T, C, R> {
-    auto out = matrix<T, C, R>{};
-    for (auto c = 0uz; c < C; ++c)
-        for (auto r = 0uz; r < R; ++r)
-            out[c][r] = v[c * R + r];
-    return out;
+template<usize dim = 2, typename T, usize R, usize C>
+requires(dim == 2 || (dim == 1 && (R == 1 || C == 1)))
+auto constexpr unpack(mat<T, R, C> m) noexcept {
+    if constexpr (dim == 1) {
+        auto out = matrix<T, R * C>{};
+        for (auto c = 0uz; c < C; ++c)
+            for (auto r = 0uz; r < R; ++r)
+                out[c + r] = m[r][c];
+        return out;
+    } else {
+        auto out = matrix<T, C, R>{};
+        for (auto c = 0uz; c < C; ++c)
+            for (auto r = 0uz; r < R; ++r)
+                out[c][r] = m[r][c];
+        return out;
+    }
 }
 
 }

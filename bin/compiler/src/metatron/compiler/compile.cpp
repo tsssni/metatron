@@ -1,11 +1,11 @@
 #include <metatron/compiler/compile.hpp>
+#include <clang/AST/ASTConsumer.h>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Attr.h>
 #include <clang/AST/Decl.h>
 #include <clang/AST/DeclTemplate.h>
 #include <clang/AST/GlobalDecl.h>
 #include <clang/AST/Mangle.h>
-#include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/DiagnosticIDs.h>
 #include <clang/Basic/DiagnosticOptions.h>
@@ -18,6 +18,7 @@
 #include <clang/Driver/Job.h>
 #include <clang/Frontend/CompilerInstance.h>
 #include <clang/Frontend/CompilerInvocation.h>
+#include <clang/Frontend/MultiplexConsumer.h>
 #include <clang/Frontend/TextDiagnosticPrinter.h>
 #include <clang/Sema/ParsedAttr.h>
 #include <clang/Sema/Sema.h>
@@ -27,10 +28,10 @@
 #include <llvm/IR/Module.h>
 #include <llvm/Support/ErrorHandling.h>
 #include <llvm/Support/FileSystem.h>
-#include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/VirtualFileSystem.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/TargetParser/Host.h>
+#include <llvm/Transforms/Utils/ModuleUtils.h>
 #include <dlfcn.h>
 #include <algorithm>
 #include <array>
@@ -54,6 +55,9 @@ struct Marked final {
 };
 
 auto marked = std::vector<Marked>{};
+// anonymous-namespace entries cannot carry SYCLExternalAttr during Sema (rejected for internal linkage),
+// so defer attaching it until HandleTopLevelDecl right before CodeGen.
+auto deferred = std::vector<clang::FunctionDecl*>{};
 
 auto dim_of(clang::QualType qt) -> std::uint32_t {
     qt = qt.getCanonicalType().getUnqualifiedType();
@@ -68,13 +72,14 @@ auto dim_of(clang::QualType qt) -> std::uint32_t {
 }
 
 struct Attributes final : clang::ParsedAttrInfo {
-    auto static constexpr spellings = std::array<clang::ParsedAttrInfo::Spelling, 6>{{
+    auto static constexpr spellings = std::array<clang::ParsedAttrInfo::Spelling, 7>{{
         {clang::AttributeCommonInfo::AS_CXX11, "mttr::kernel"},
         {clang::AttributeCommonInfo::AS_CXX11, "mttr::raygen"},
         {clang::AttributeCommonInfo::AS_CXX11, "mttr::visible"},
         {clang::AttributeCommonInfo::AS_CXX11, "mttr::anyhit"},
         {clang::AttributeCommonInfo::AS_CXX11, "mttr::intersection"},
         {clang::AttributeCommonInfo::AS_CXX11, "mttr::builtin"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mttr::device"},
     }};
 
     Attributes();
@@ -82,71 +87,17 @@ struct Attributes final : clang::ParsedAttrInfo {
     auto handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::ParsedAttr const& attr) const -> AttrHandling override;
 };
 
-struct Inline_Visitor final : clang::RecursiveASTVisitor<Inline_Visitor> {
-    llvm::Module& mod;
-    clang::MangleContext& mc;
-    clang::SourceManager const& sm;
+struct Emit_Consumer final : clang::ASTConsumer {
+    clang::ASTContext* ctx = nullptr;
 
-    Inline_Visitor(llvm::Module& mod, clang::MangleContext& mc, clang::SourceManager const& sm);
-    auto shouldVisitTemplateInstantiations() const -> bool;
-    auto mark(clang::FunctionDecl* fd) -> void;
-    auto TraverseDecl(clang::Decl* d) -> bool;
-    auto VisitLambdaExpr(clang::LambdaExpr* e) -> bool;
-    auto VisitFunctionDecl(clang::FunctionDecl* fd) -> bool;
+    auto Initialize(clang::ASTContext& c) -> void override;
+    auto HandleTopLevelDecl(clang::DeclGroupRef dg) -> bool override;
 };
 
 struct Emit_Action final : clang::EmitLLVMOnlyAction {
+    auto CreateASTConsumer(clang::CompilerInstance& ci, llvm::StringRef file) -> std::unique_ptr<clang::ASTConsumer> override;
     auto EndSourceFileAction() -> void override;
 };
-
-Inline_Visitor::Inline_Visitor(llvm::Module& mod, clang::MangleContext& mc, clang::SourceManager const& sm)
-: mod(mod), mc(mc), sm(sm) {}
-
-auto Inline_Visitor::shouldVisitTemplateInstantiations() const -> bool { return true; }
-
-auto Inline_Visitor::mark(clang::FunctionDecl* fd) -> void {
-    if (!fd || fd->isDependentContext() || !fd->hasBody()) return;
-    if (llvm::isa<clang::CXXConstructorDecl>(fd) || llvm::isa<clang::CXXDestructorDecl>(fd)) return;
-    auto name = std::string{};
-    auto os = llvm::raw_string_ostream{name};
-    mc.mangleName(clang::GlobalDecl{fd}, os);
-    if (auto* fn = mod.getFunction(name); fn && !fn->isDeclaration()) {
-        fn->removeFnAttr(llvm::Attribute::NoInline);
-        fn->addFnAttr(llvm::Attribute::AlwaysInline);
-    }
-}
-
-auto Inline_Visitor::TraverseDecl(clang::Decl* d) -> bool {
-    if (!d) return true;
-    if (d->getLocation().isValid() && sm.isInSystemHeader(d->getLocation())) return true;
-    return clang::RecursiveASTVisitor<Inline_Visitor>::TraverseDecl(d);
-}
-
-auto Inline_Visitor::VisitLambdaExpr(clang::LambdaExpr* e) -> bool {
-    if (auto* op = e->getCallOperator()) {
-        if (auto* ftd = op->getDescribedFunctionTemplate()) {
-            for (auto* spec : ftd->specializations()) {
-                mark(spec);
-                TraverseDecl(spec);
-            }
-        } else {
-            mark(op);
-        }
-    }
-    return true;
-}
-
-auto Inline_Visitor::VisitFunctionDecl(clang::FunctionDecl* fd) -> bool {
-    if (fd->isDependentContext() || !fd->hasBody()) return true;
-    for (auto* p : fd->parameters()) {
-        auto* rd = p->getType().getNonReferenceType()->getAsCXXRecordDecl();
-        if (rd && rd->isLambda()) {
-            mark(fd);
-            break;
-        }
-    }
-    return true;
-}
 
 Attributes::Attributes() {
     OptArgs = 0;
@@ -170,6 +121,10 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
     if (!fd) return AttributeNotApplied;
 
     auto kind = attr.getAttrName()->getName();
+    if (kind == "device") {
+        fd->addAttr(clang::SYCLExternalAttr::CreateImplicit(s.Context, attr));
+        return AttributeApplied;
+    }
     auto dim = 0u;
     if (kind == "kernel" || kind == "raygen") {
         auto n = fd->getNumParams();
@@ -185,7 +140,10 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
         }
     }
     if (kind == "visible") fd->addAttr(clang::NoInlineAttr::CreateImplicit(s.Context, attr));
-    if (kind != "builtin") fd->addAttr(clang::UsedAttr::CreateImplicit(s.Context, attr));
+    if (kind != "builtin") {
+        if (fd->isInAnonymousNamespace()) deferred.push_back(fd);
+        else fd->addAttr(clang::SYCLExternalAttr::CreateImplicit(s.Context, attr));
+    }
 
     auto key = std::string{};
     if (fd->isInAnonymousNamespace()) {
@@ -202,6 +160,26 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
     return AttributeApplied;
 }
 
+auto Emit_Consumer::Initialize(clang::ASTContext& c) -> void { ctx = &c; }
+
+auto Emit_Consumer::HandleTopLevelDecl(clang::DeclGroupRef) -> bool {
+    std::erase_if(deferred, [&](clang::FunctionDecl* fd) {
+        auto* def = fd->getDefinition();
+        if (!def) return false;
+        if (!def->hasAttr<clang::SYCLExternalAttr>())
+            def->addAttr(clang::SYCLExternalAttr::CreateImplicit(*ctx));
+        return true;
+    });
+    return true;
+}
+
+auto Emit_Action::CreateASTConsumer(clang::CompilerInstance& ci, llvm::StringRef file) -> std::unique_ptr<clang::ASTConsumer> {
+    auto consumers = std::vector<std::unique_ptr<clang::ASTConsumer>>{};
+    consumers.push_back(std::make_unique<Emit_Consumer>());
+    consumers.push_back(clang::EmitLLVMOnlyAction::CreateASTConsumer(ci, file));
+    return std::make_unique<clang::MultiplexConsumer>(std::move(consumers));
+}
+
 auto Emit_Action::EndSourceFileAction() -> void {
     clang::EmitLLVMOnlyAction::EndSourceFileAction();
     auto mod = takeModule();
@@ -209,6 +187,7 @@ auto Emit_Action::EndSourceFileAction() -> void {
 
     auto& ci = getCompilerInstance();
     auto mc = std::unique_ptr<clang::MangleContext>{ci.getASTContext().createMangleContext()};
+    auto used = std::vector<llvm::GlobalValue*>{};
     auto stamp = [&](clang::FunctionDecl* fd, std::string_view kind, std::string_view key, std::uint32_t dim) {
         auto name = std::string{};
         auto os = llvm::raw_string_ostream{name};
@@ -218,6 +197,7 @@ auto Emit_Action::EndSourceFileAction() -> void {
         fn->addFnAttr("mttr.kind", kind);
         fn->addFnAttr("mttr.key", key);
         if (dim) fn->addFnAttr("mttr.dim", std::to_string(dim));
+        if (kind != "builtin" && fn->hasLocalLinkage()) used.push_back(fn);
     };
 
     auto policy = ci.getASTContext().getPrintingPolicy();
@@ -237,10 +217,9 @@ auto Emit_Action::EndSourceFileAction() -> void {
             stamp(fd, kind, key, dim);
         }
     }
+    if (!used.empty()) llvm::appendToCompilerUsed(*mod, used);
     marked.clear();
-
-    auto visitor = Inline_Visitor{*mod, *mc, ci.getSourceManager()};
-    visitor.TraverseDecl(ci.getASTContext().getTranslationUnitDecl());
+    deferred.clear();
 
     auto ec = std::error_code{};
     auto out = llvm::raw_fd_ostream{ci.getFrontendOpts().OutputFile, ec, llvm::sys::fs::OF_None};
@@ -264,13 +243,18 @@ auto resource_directory() -> std::string {
 }
 
 auto compile(int argc, char* argv[]) -> int {
-    llvm::InitializeNativeTarget();
-    llvm::InitializeNativeTargetAsmPrinter();
-    llvm::InitializeNativeTargetAsmParser();
-
     auto res = resource_directory();
+    auto host = llvm::sys::getDefaultTargetTriple();
+    auto triple = std::string{"spirv64-unknown-unknown"};
     auto args = std::vector<char const*>{
         "clang++",
+        "--target=spirv64-unknown-unknown",
+        "-Xclang",
+        "-fsycl-is-device",
+        "-Xclang",
+        "-aux-triple",
+        "-Xclang",
+        host.c_str(),
         "-nostdlibinc",
         "-resource-dir",
         res.c_str(),
@@ -278,8 +262,8 @@ auto compile(int argc, char* argv[]) -> int {
         "-U_LIBCPP_HARDENING_MODE",
         "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE",
         "-ffast-math",
+        "-fenable-matrix",
         "-Wno-missing-braces",
-        "-Wno-psabi",
         "-O2",
         "-Xclang",
         "-disable-llvm-passes",
@@ -294,7 +278,6 @@ auto compile(int argc, char* argv[]) -> int {
     auto diag_ids = llvm::makeIntrusiveRefCnt<clang::DiagnosticIDs>();
     auto diags = clang::DiagnosticsEngine{diag_ids, diag_opts, &diag_client, false};
 
-    auto triple = llvm::sys::getDefaultTargetTriple();
     auto driver = clang::driver::Driver{"clang++", triple, diags};
     driver.setCheckInputsExist(true);
     auto comp = std::unique_ptr<clang::driver::Compilation>{driver.BuildCompilation(args)};

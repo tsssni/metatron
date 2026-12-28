@@ -33,9 +33,9 @@ struct Emitter final {
         core::recorder& recorder
     ) noexcept;
 
-    auto sample(core::Ray_Context const& ctx, f32 u) const noexcept -> Emitter_Interaction;
-    auto sample_infinite(core::Ray_Context const& ctx, f32 u) const noexcept -> Emitter_Interaction;
-    auto pdf(core::Ray_Context const& ctx, u32 idx) const noexcept -> Emitter_Interaction;
+    [[mttr::device]] auto sample(core::Ray_Context const& ctx, f32 u) const noexcept -> Emitter_Interaction;
+    [[mttr::device]] auto sample_infinite(core::Ray_Context const& ctx, f32 u) const noexcept -> Emitter_Interaction;
+    [[mttr::device]] auto pdf(core::Ray_Context const& ctx, u32 idx) const noexcept -> Emitter_Interaction;
 };
 
 }

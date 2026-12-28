@@ -5,10 +5,10 @@
 namespace mttr::render {
 
 struct Independent_Sampler final {
-    auto start(Sampler_Context& ctx) const noexcept -> void;
-    auto generate_1d(Sampler_Context& ctx) const noexcept -> f32;
-    auto generate_2d(Sampler_Context& ctx) const noexcept -> fv2;
-    auto generate_pixel_2d(Sampler_Context& ctx) const noexcept -> fv2;
+    [[mttr::device]] auto start(Sampler_Context& ctx) const noexcept -> void;
+    [[mttr::device]] auto generate_1d(Sampler_Context& ctx) const noexcept -> f32;
+    [[mttr::device]] auto generate_2d(Sampler_Context& ctx) const noexcept -> fv2;
+    [[mttr::device]] auto generate_pixel_2d(Sampler_Context& ctx) const noexcept -> fv2;
 };
 
 }

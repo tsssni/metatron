@@ -36,9 +36,9 @@ auto inline Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const n
     return visit([&](auto* p) noexcept { return (*p)(uv, duvdxy); });
 }
 
-auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noexcept -> fv4;
+[[mttr::device]] auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noexcept -> fv4;
 
-auto propagate(
+[[mttr::device]] auto propagate(
     core::Ray_Differential const& diff,
     Shape_Interaction const& intr,
     fv4 const& duvdxy,

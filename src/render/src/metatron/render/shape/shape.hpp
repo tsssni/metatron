@@ -54,6 +54,6 @@ auto inline Shape::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexc
 template<typename T>
 concept Intersectable = Shape::ts::template contains<T>;
 
-auto solid_angle_jacobian(core::Transform const& t, fv3 const& wl) noexcept -> f32;
+[[mttr::device]] auto solid_angle_jacobian(core::Transform const& t, fv3 const& wl) noexcept -> f32;
 
 }

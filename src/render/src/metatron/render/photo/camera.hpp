@@ -6,7 +6,7 @@
 namespace mttr::render {
 
 struct Camera final {
-    auto sample(Lens lens, fv2 const& pos, fv2 const& dxdy, fv2 const& u) noexcept -> Camera_Interaction;
+    [[mttr::device]] auto sample(Lens lens, fv2 const& pos, fv2 const& dxdy, fv2 const& u) noexcept -> Camera_Interaction;
 };
 
 }

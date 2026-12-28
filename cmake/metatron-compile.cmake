@@ -168,7 +168,7 @@ function(mttr_compile target)
             DEPENDS "${src}" $<TARGET_FILE:mttr::compiler>
             DEPFILE "${dep}"
             COMMAND_EXPAND_LISTS
-            COMMENT "Compiling MTTR object ${name}"
+            COMMENT "Building MTTR object ${name}"
             VERBATIM
         )
         list(APPEND objs "${bc}")
@@ -180,12 +180,15 @@ function(mttr_compile target)
 
     set(pack "${bc_dir}/${target}.mttr")
     set(embed "${bc_dir}/${target}.mttr.cpp")
+    set(link_flags -o "${pack}" -e "${embed}")
+    if(MTTR_COMPILER_DUMP)
+        list(APPEND link_flags -d "${CMAKE_CURRENT_BINARY_DIR}/ir/${target}")
+    endif()
     add_custom_command(
         OUTPUT "${pack}" "${embed}"
         COMMAND mttr::compiler link
             ${objs}
-            -o "${pack}"
-            -e "${embed}"
+            ${link_flags}
         DEPENDS ${objs} $<TARGET_FILE:mttr::compiler>
         COMMENT "Linking MTTR kernels ${target}"
         USES_TERMINAL

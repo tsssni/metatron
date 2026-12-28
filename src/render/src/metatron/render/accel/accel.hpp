@@ -12,7 +12,7 @@ struct Acceleration final {
 
     Acceleration(core::span<twinv<Divider>> dividers, core::recorder& recorder) noexcept;
 
-    auto operator()(core::Ray const& r, Accel_Flags flags, fv2 const& range) const noexcept -> Accel_Interaction;
+    [[mttr::device]] auto operator()(core::Ray const& r, Accel_Flags flags, fv2 const& range) const noexcept -> Accel_Interaction;
 };
 
 }

@@ -1,4 +1,5 @@
 #include <metatron/compiler/compile.hpp>
+#include <metatron/compiler/memory.hpp>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
@@ -12,6 +13,7 @@
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/LLVMContext.h>
 #include <llvm/IR/Module.h>
+#include <llvm/IR/PassManager.h>
 #include <llvm/IR/Verifier.h>
 #include <llvm/Linker/Linker.h>
 #include <llvm/MC/TargetRegistry.h>
@@ -19,6 +21,7 @@
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/Error.h>
 #include <llvm/Support/ErrorHandling.h>
+#include <llvm/Support/FileSystem.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/Support/Process.h>
 #include <llvm/Support/TargetSelect.h>
@@ -27,16 +30,25 @@
 #include <llvm/Target/TargetMachine.h>
 #include <llvm/Target/TargetOptions.h>
 #include <llvm/TargetParser/Triple.h>
+#include <llvm/Transforms/InstCombine/InstCombine.h>
+#include <llvm/Transforms/Scalar/DeadStoreElimination.h>
+#include <llvm/Transforms/Scalar/EarlyCSE.h>
+#include <llvm/Transforms/Scalar/InferAddressSpaces.h>
+#include <llvm/Transforms/Scalar/LoopUnrollPass.h>
+#include <llvm/Transforms/Scalar/SROA.h>
+#include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <magic_enum/magic_enum.hpp>
 #include <getopt.h>
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <regex>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -137,7 +149,12 @@ auto prune(Unit& unit) -> void {
     sweep(*mod, reach(roots));
 }
 
-auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, llvm::StringRef key, Kind kind) -> llvm::SmallVector<char, 0> {
+auto sanitize(llvm::StringRef key) -> std::string {
+    auto static const re = std::regex{"[^a-zA-Z0-9_.-]"};
+    return std::regex_replace(key.str(), re, "_");
+}
+
+auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, llvm::StringRef key, Kind kind, std::filesystem::path const& dump) -> llvm::SmallVector<char, 0> {
     auto ctx = llvm::LLVMContext{};
     auto ref = llvm::MemoryBufferRef{llvm::StringRef{bc.data(), bc.size()}, key};
     auto mod = llvm::cantFail(llvm::parseBitcodeFile(ref, ctx));
@@ -156,16 +173,17 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     auto* target = llvm::TargetRegistry::lookupTarget(triple, err);
     if (!target) llvm::report_fatal_error(llvm::Twine{"spirv64 target not found: "} + err);
     auto tm = std::unique_ptr<llvm::TargetMachine>{target->createTargetMachine(triple, "", "", llvm::TargetOptions{}, std::nullopt)};
-    mod->setTargetTriple(triple);
-    mod->setDataLayout(tm->createDataLayout());
 
     for (auto& fn : mod->functions()) {
-        fn.removeFnAttr("target-cpu");
-        fn.removeFnAttr("target-features");
-        fn.removeFnAttr("tune-cpu");
         if (fn.isDeclaration()) continue;
         fn.setComdat(nullptr);
-        fn.setLinkage(&fn == entry ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage);
+        if (&fn == entry) {
+            fn.setLinkage(llvm::GlobalValue::ExternalLinkage);
+        } else {
+            fn.setLinkage(llvm::GlobalValue::InternalLinkage);
+            fn.removeFnAttr(llvm::Attribute::NoInline);
+            fn.addFnAttr(llvm::Attribute::AlwaysInline);
+        }
     }
     for (auto& var : mod->globals()) {
         if (var.isDeclaration()) continue;
@@ -188,7 +206,19 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     pb.registerFunctionAnalyses(fam);
     pb.registerLoopAnalyses(lam);
     pb.crossRegisterProxies(lam, fam, cgam, mam);
-    pb.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O2).run(*mod, mam);
+    auto mpm = pb.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O2);
+    auto fpm = llvm::FunctionPassManager{};
+    fpm.addPass(llvm::InferAddressSpacesPass{4u});
+    fpm.addPass(Expand_Memory_Pass{});
+    fpm.addPass(llvm::LoopUnrollPass{});
+    fpm.addPass(llvm::SROAPass{llvm::SROAOptions::ModifyCFG});
+    fpm.addPass(llvm::InstCombinePass{});
+    fpm.addPass(llvm::EarlyCSEPass{true});
+    fpm.addPass(llvm::DSEPass{});
+    fpm.addPass(llvm::SimplifyCFGPass{});
+    fpm.addPass(llvm::InferAddressSpacesPass{4u});
+    mpm.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(fpm)));
+    mpm.run(*mod, mam);
 
     auto failed = false;
     for (auto& fn : llvm::make_early_inc_range(mod->functions())) {
@@ -204,6 +234,14 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     if (failed) llvm::report_fatal_error("device link failed");
     if (llvm::verifyModule(*mod, &llvm::errs())) llvm::report_fatal_error(llvm::Twine{"invalid device IR in "} + key);
 
+    if (!dump.empty()) {
+        auto path = (dump / (sanitize(key) + ".ll")).string();
+        auto ec = std::error_code{};
+        auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_Text};
+        if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
+        mod->print(os, nullptr);
+    }
+
     return emit(*mod, *entry, kind);
 }
 
@@ -216,20 +254,25 @@ auto link(int argc, char* argv[]) -> int {
 
     auto output = std::string{};
     auto embed = std::string{};
+    auto dump = std::filesystem::path{};
 
-    auto constexpr options = std::array<option, 3>{{
+    auto constexpr options = std::array<option, 4>{{
         {"output", required_argument, nullptr, 'o'},
         {"embed", required_argument, nullptr, 'e'},
+        {"dump", required_argument, nullptr, 'd'},
         {nullptr, 0, nullptr, 0},
     }};
 
-    for (auto opt = 0; (opt = getopt_long(argc, argv, "o:e:", options.data(), nullptr)) != -1;) {
+    for (auto opt = 0; (opt = getopt_long(argc, argv, "o:e:d:", options.data(), nullptr)) != -1;) {
         switch (opt) {
         case 'o':
             output = optarg;
             break;
         case 'e':
             embed = optarg;
+            break;
+        case 'd':
+            dump = optarg;
             break;
         default:
             return 1;
@@ -256,6 +299,7 @@ auto link(int argc, char* argv[]) -> int {
     auto bc = llvm::SmallVector<char, 0>{};
     auto os = llvm::raw_svector_ostream{bc};
     llvm::WriteBitcodeToFile(*unit.module, os);
+    if (!dump.empty()) std::filesystem::create_directories(dump);
 
     auto n = unit.entries.size();
     auto names = std::vector<std::string>(n);
@@ -268,9 +312,9 @@ auto link(int argc, char* argv[]) -> int {
     auto pool = llvm::DefaultThreadPool{};
     for (auto i = 0uz; i < n; ++i)
         pool.async([&, i] {
-            results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind);
+            results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind, dump);
             auto lock = std::scoped_lock{log_mu};
-            auto line = std::format("[{}/{}] Compiling MTTR kernel {}", ++done, n, unit.entries[i].key);
+            auto line = std::format("[{}/{}] Building MTTR kernel {}", ++done, n, unit.entries[i].key);
             if (tty) {
                 if (auto cols = llvm::sys::Process::StandardOutColumns(); cols > 4 && line.size() >= cols)
                     line = line.substr(0, cols - 4) + "...";

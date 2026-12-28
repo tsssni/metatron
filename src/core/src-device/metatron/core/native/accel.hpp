@@ -13,7 +13,7 @@ namespace device::accel {
     vec<f32, 2>* bary, f32* t, bool* front
 ) noexcept -> void;
 
-[[mttr::builtin]] auto reorder(u32 hint, u32 bits) noexcept -> void;
+[[mttr::builtin, clang::convergent]] auto reorder(u32 hint, u32 bits) noexcept -> void;
 
 }
 

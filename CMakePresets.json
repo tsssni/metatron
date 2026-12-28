@@ -31,7 +31,8 @@
             "cacheVariables": {
                 "MTTR_CORE_GPU": "ON",
                 "MTTR_COMPILER_CPU": "OFF",
-                "MTTR_COMPILER_VULKAN": "ON"
+                "MTTR_COMPILER_VULKAN": "ON",
+                "MTTR_COMPILER_DUMP": "ON"
             }
         },
         {
