@@ -76,7 +76,7 @@ struct Init_Context final {
     u32 count;
 };
 
-[[mttr::kernel]] auto init(Init_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto init(Init_Context& ctx, u32 i, u32 size) noexcept -> void {
     auto area_bounds = [](Area_Light const& area, core::Transform const& t) noexcept -> Light_Bounds {
         auto bbox = area.shape.bounding_box(t, area.primitive);
         auto cone = area.shape.normal_cone(t, area.primitive);
@@ -102,8 +102,7 @@ struct Init_Context final {
         return {bbox, cone, phi};
     };
 
-    auto i = ivc.global[0];
-    auto lane = i % core::subgroup::size();
+    auto lane = i % size;
     auto b = Light_Bounds{};
     if (i < ctx.count) {
         auto& rad = ctx.lights[i];
@@ -147,9 +146,8 @@ struct Morton_Context final {
     bufv<u32> counter;
 };
 
-[[mttr::kernel]] auto morton(Morton_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto morton(Morton_Context& ctx, u32 i, u32) noexcept -> void {
     auto n = ctx.alive[0];
-    auto i = ivc.global[0];
     if (i == 0u) {
         ctx.counter[0] = n > 0u ? n - 1u : 0u;
         if (n == 0u) ctx.nodes[0] = {};
@@ -172,10 +170,9 @@ struct Radix_Context final {
     u32 shift;
 };
 
-[[mttr::kernel]] auto histogram(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto histogram(Radix_Context& ctx, u32 i, u32 size) noexcept -> void {
     auto n = ctx.alive[0];
-    auto i = ivc.global[0];
-    auto tile = i / core::subgroup::size();
+    auto tile = i / size;
     auto d = i < n ? u32((ctx.keys[i] >> ctx.shift) & 0xfu) : 16u;
     for (auto b = 0u; b < 16u; ++b) {
         auto s = core::subgroup::sum(u32(d == b));
@@ -183,9 +180,7 @@ struct Radix_Context final {
     }
 }
 
-[[mttr::kernel]] auto scan(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto lane = ivc.global[0];
-    auto w = core::subgroup::size();
+[[mttr::kernel]] auto scan(Radix_Context& ctx, u32 lane, u32 w) noexcept -> void {
     if (lane >= w) return;
     auto offset = 0u;
     for (auto b = 0u; b < 16u; ++b) {
@@ -199,10 +194,9 @@ struct Radix_Context final {
     }
 }
 
-[[mttr::kernel]] auto scatter(Radix_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto scatter(Radix_Context& ctx, u32 i, u32 size) noexcept -> void {
     auto n = ctx.alive[0];
-    auto i = ivc.global[0];
-    auto tile = i / core::subgroup::size();
+    auto tile = i / size;
     auto d = i < n ? u32((ctx.keys[i] >> ctx.shift) & 0xfu) : 16u;
     auto rank = 0u;
     for (auto b = 0u; b < 16u; ++b) {
@@ -226,9 +220,8 @@ struct Build_Context final {
     bufv<u32> counter;
 };
 
-[[mttr::kernel]] auto leaf(Build_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto leaf(Build_Context& ctx, u32 i, u32) noexcept -> void {
     auto n = ctx.alive[0];
-    auto i = ivc.global[0];
     if (i >= n) return;
     auto idx = u32(ctx.keys[i]);
     auto id = n - 1u + i;
@@ -366,13 +359,11 @@ auto ploc(Build_Context& ctx, u32 lane, u32 l, u32 r, u32 split, bool root) noex
     if (lane < threshold) ctx.clusters[l + lane] = lane < num ? ci : core::maxv<u32>;
 }
 
-[[mttr::kernel]] auto build(Build_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto build(Build_Context& ctx, u32 i, u32 w) noexcept -> void {
     auto n = ctx.alive[0];
     if (n <= 1u) return;
 
-    auto w = core::subgroup::size();
     auto half = w / 2u;
-    auto i = ivc.global[0];
     auto lane = i % w;
 
     auto l = i;
@@ -479,9 +470,8 @@ auto ploc(Build_Context& ctx, u32 l, u32 r, u32 split, bool root) noexcept -> vo
         ctx.clusters[l + k] = k < num ? ci[k] : core::maxv<u32>;
 }
 
-[[mttr::kernel]] auto scalar(Build_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto scalar(Build_Context& ctx, u32 i, u32) noexcept -> void {
     auto n = ctx.alive[0];
-    auto i = ivc.global[0];
     if (n <= 1u || i >= n) return;
 
     auto constexpr half = 16u;
@@ -504,9 +494,8 @@ struct Trail_Context final {
     bufv<u64> trails;
 };
 
-[[mttr::kernel]] auto trail(Trail_Context& ctx, core::invocation ivc) noexcept -> void {
+[[mttr::kernel]] auto trail(Trail_Context& ctx, u32 i, u32) noexcept -> void {
     auto n = ctx.alive[0];
-    auto i = ivc.global[0];
     if (i >= n) return;
     auto curr = n - 1u + i;
     auto idx = ctx.nodes[curr].left;
@@ -525,8 +514,7 @@ struct Patch_Context final {
     u32 count;
 };
 
-[[mttr::kernel]] auto patch(Patch_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto i = ivc.global[0];
+[[mttr::kernel]] auto patch(Patch_Context& ctx, u32 i, u32) noexcept -> void {
     if (i < ctx.count) ctx.dividers[i].emitter_idx = ctx.indices[i];
 }
 
@@ -614,7 +602,7 @@ Emitter::Emitter(
     if (dividers.size > 0uz) {
         auto indices = buf<u32>{std::span<u32>{div_indices}};
         auto patch_ctx = Patch_Context{dividers.buffer, indices, u32(dividers.size)};
-        enc.dispatch<patch>(patch_ctx, {u32(dividers.size), 1u, 1u});
+        enc.dispatch<patch>(patch_ctx, u32(dividers.size));
         recorder.retain(std::move(indices));
     }
 
@@ -640,27 +628,27 @@ Emitter::Emitter(
     auto counter = buf<u32>{1uz, 0u};
 
     auto init_ctx = Init_Context{lights.buffer, bounds, scene, active, alive, n};
-    enc.dispatch<init>(init_ctx, {aligned, 1u, 1u});
+    enc.dispatch<init>(init_ctx, aligned);
 
     auto morton_ctx = Morton_Context{bounds, scene, active, alive, keys, nodes.buffer, counter};
-    enc.dispatch<morton>(morton_ctx, {n, 1u, 1u});
+    enc.dispatch<morton>(morton_ctx, n);
 
     auto radix_ctx = Radix_Context{alive, keys, kezs, hist, tiles, 0u};
     for (auto pass = 0u; pass < 8u; ++pass) {
         radix_ctx.shift = 32u + pass * 4u;
-        enc.dispatch<histogram>(radix_ctx, {aligned, 1u, 1u});
-        enc.dispatch<scan>(radix_ctx, {w, 1u, 1u});
-        enc.dispatch<scatter>(radix_ctx, {aligned, 1u, 1u});
+        enc.dispatch<histogram>(radix_ctx, aligned);
+        enc.dispatch<scan>(radix_ctx, w);
+        enc.dispatch<scatter>(radix_ctx, aligned);
         std::swap(radix_ctx.keys, radix_ctx.kezs);
     }
 
     auto build_ctx = Build_Context{bounds, alive, radix_ctx.keys, nodes.buffer, parents, clusters, states, counter};
-    enc.dispatch<leaf>(build_ctx, {n, 1u, 1u});
-    if (w > 1u) enc.dispatch<build>(build_ctx, {aligned, 1u, 1u});
-    else enc.dispatch<scalar>(build_ctx, {n, 1u, 1u});
+    enc.dispatch<leaf>(build_ctx, n);
+    if (w > 1u) enc.dispatch<build>(build_ctx, aligned);
+    else enc.dispatch<scalar>(build_ctx, n);
 
     auto trail_ctx = Trail_Context{alive, nodes.buffer, parents, trails.buffer};
-    enc.dispatch<trail>(trail_ctx, {n, 1u, 1u});
+    enc.dispatch<trail>(trail_ctx, n);
 
     recorder.retain(
         std::move(bounds), std::move(scene), std::move(active), std::move(alive),

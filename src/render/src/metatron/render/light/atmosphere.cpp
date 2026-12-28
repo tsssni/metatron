@@ -60,9 +60,8 @@ struct Sky_Context final {
     f32 eta;
 };
 
-[[mttr::kernel]] auto load_sky(Sky_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
-    if (px[0] >= ctx.length) return;
+[[mttr::kernel]] auto load_sky(Sky_Context& ctx, u32 px, u32) noexcept -> void {
+    if (px >= ctx.length) return;
     auto x = core::pow<1, 3>(ctx.eta / (core::pi * 0.5f));
 
     auto t_idx = core::clamp(ctx.turbidity - 1.f, 0.f, f32(atmo_num_turbility - 1));
@@ -81,7 +80,7 @@ struct Sky_Context final {
     auto bezier = [&](i32 t, i32 a) {
         auto value = 0.f;
         auto c = fv<6>{1, 5, 10, 10, 5, 1};
-        auto offset = t * turbidity_size + a * albedo_size + px[0];
+        auto offset = t * turbidity_size + a * albedo_size + px;
         for (auto i = 0; i < sky_num_ctls; ++i)
             value += ctx.data[offset + i * ctx.length] * c[i] * core::pow(x, i) * core::pow(1.f - x, 5 - i);
         return value;
@@ -89,7 +88,7 @@ struct Sky_Context final {
     auto b0 = core::lerp(bezier(t_low, a_low), bezier(t_high, a_low), t_alpha);
     auto b1 = core::lerp(bezier(t_low, a_high), bezier(t_high, a_high), t_alpha);
     auto b = core::lerp(b0, b1, a_alpha);
-    ctx.storage[px[0]] = b;
+    ctx.storage[px] = b;
 }
 
 struct Sun_Context final {
@@ -103,16 +102,15 @@ struct Sun_Context final {
     f32 intensity;
 };
 
-[[mttr::kernel]] auto load_sun(Sun_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
-    if (px[0] >= sun_num_segments * atmo_num_lambda * sun_num_ctls) return;
+[[mttr::kernel]] auto load_sun(Sun_Context& ctx, u32 px, u32) noexcept -> void {
+    if (px >= sun_num_segments * atmo_num_lambda * sun_num_ctls) return;
     auto bspec = Blackbody_Spectrum{ctx.temperature};
     auto sun_scale = fv<atmo_num_lambda>{};
     for (auto i = 0; i < atmo_num_lambda; ++i)
         sun_scale[i] = bspec(atmo_lambda[i]) * sun_blackbody_scale / sun_perp_radiance[i];
 
     auto ratio = (core::sum(sun_scale) - sun_scale[0] - sun_scale[1]) / 9.f;
-    auto lambda = (px[0] / sun_num_ctls) % atmo_num_lambda;
+    auto lambda = (px / sun_num_ctls) % atmo_num_lambda;
     auto scale = ctx.intensity / ratio * sun_scale[lambda];
     auto turbidity_size = sun_num_segments * atmo_num_lambda * sun_num_ctls;
 
@@ -121,14 +119,14 @@ struct Sun_Context final {
     auto t_high = core::min(t_low + 1, atmo_num_turbility - 1);
     auto t_alpha = t_idx - t_low;
 
-    auto r_low = ctx.data[t_low * turbidity_size + px[0]];
-    auto r_high = ctx.data[t_high * turbidity_size + px[0]];
-    ctx.sun_radiance[px[0]] = core::lerp(r_low, r_high, t_alpha) * scale;
+    auto r_low = ctx.data[t_low * turbidity_size + px];
+    auto r_high = ctx.data[t_high * turbidity_size + px];
+    ctx.sun_radiance[px] = core::lerp(r_low, r_high, t_alpha) * scale;
 
-    if (px[0] < atmo_num_lambda * sun_num_limb_params)
-        ctx.sun_limb[px[0]] = ctx.limb[px[0]];
-    if (px[0] < atmo_num_lambda)
-        ctx.sky_radiance[px[0]] *= ctx.intensity / ratio * sun_scale[px[0]];
+    if (px < atmo_num_lambda * sun_num_limb_params)
+        ctx.sun_limb[px] = ctx.limb[px];
+    if (px < atmo_num_lambda)
+        ctx.sky_radiance[px] *= ctx.intensity / ratio * sun_scale[px];
 }
 
 struct Tgmm_Context final {
@@ -140,9 +138,8 @@ struct Tgmm_Context final {
     f32 eta;
 };
 
-[[mttr::kernel]] auto load_tgmm(Tgmm_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto size = core::subgroup::size();
-    auto lane = ivc.global[0] % size;
+[[mttr::kernel]] auto load_tgmm(Tgmm_Context& ctx, u32 id, u32 size) noexcept -> void {
+    auto lane = id % size;
     auto t_idx = core::clamp(ctx.turbidity - 2.f, 0.f, f32(tgmm_num_turbility - 1));
     auto t_low = i32(t_idx);
     auto t_high = core::min(t_low + 1, tgmm_num_turbility - 1);
@@ -307,10 +304,10 @@ struct Integral_Context final {
     fv2* partials;
 };
 
-[[mttr::kernel]] auto integrate(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto size = core::subgroup::size();
-    auto lane = ivc.global[0] % size;
-    auto row = ctx.nodes[ivc.group[0]];
+[[mttr::kernel]] auto integrate(Integral_Context& ctx, u32 id, u32 size) noexcept -> void {
+    auto lane = id % size;
+    auto group = id / size;
+    auto row = ctx.nodes[group];
     auto partial = fv2{0.f};
 
     for (auto i = lane; i < integral_num_samples; i += size) {
@@ -341,12 +338,11 @@ struct Integral_Context final {
     }
 
     partial = {core::subgroup::sum(partial[0]), core::subgroup::sum(partial[1])};
-    if (core::subgroup::elect()) ctx.partials[ivc.group[0]] = partial;
+    if (core::subgroup::elect()) ctx.partials[group] = partial;
 }
 
-[[mttr::kernel]] auto reduce(Integral_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto size = core::subgroup::size();
-    auto lane = ivc.global[0] % size;
+[[mttr::kernel]] auto reduce(Integral_Context& ctx, u32 id, u32 size) noexcept -> void {
+    auto lane = id % size;
     auto luminance = fv2{0.f};
     for (auto i = lane; i < integral_num_samples; i += size)
         luminance += ctx.partials[i];
@@ -395,7 +391,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         albedo,
         eta,
     };
-    enc.dispatch<load_sky>(params_ctx, {atmo_num_lambda * sky_num_params, 1, 1});
+    enc.dispatch<load_sky>(params_ctx, u32(atmo_num_lambda * sky_num_params));
 
     auto radiance_ctx = Sky_Context{
         sky_radiance_table.ptr,
@@ -405,7 +401,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         albedo,
         eta,
     };
-    enc.dispatch<load_sky>(radiance_ctx, {atmo_num_lambda, 1, 1});
+    enc.dispatch<load_sky>(radiance_ctx, u32(atmo_num_lambda));
 
     auto sun_ctx = Sun_Context{
         sun_radiance_table.ptr,
@@ -417,7 +413,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         temperature,
         intensity,
     };
-    enc.dispatch<load_sun>(sun_ctx, {sun_num_segments * atmo_num_lambda * sun_num_ctls, 1, 1});
+    enc.dispatch<load_sun>(sun_ctx, u32(sun_num_segments * atmo_num_lambda * sun_num_ctls));
 
     auto tgmm_ctx = Tgmm_Context{
         tgmm_table.ptr,
@@ -427,7 +423,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         turbidity,
         eta,
     };
-    enc.dispatch<load_tgmm>(tgmm_ctx, {1, 1, 1}, uv3{0});
+    enc.dispatch<load_tgmm>(tgmm_ctx, core::subgroup::size());
 
     auto [nodes, weights] = core::gauss_legendre<f32>(integral_num_samples);
     auto integral_nodes = buf<fv2>{integral_num_samples};
@@ -451,8 +447,8 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         integral_nodes.ptr,
         integral_partials.ptr,
     };
-    enc.dispatch<integrate>(ctx, {integral_num_samples, 1, 1}, uv3{0});
-    enc.dispatch<reduce>(ctx, {1, 1, 1}, uv3{0});
+    enc.dispatch<integrate>(ctx, integral_num_samples * core::subgroup::size());
+    enc.dispatch<reduce>(ctx, core::subgroup::size());
     recorder.retain(
         std::move(sky_params_table),
         std::move(sky_radiance_table),

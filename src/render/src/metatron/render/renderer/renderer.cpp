@@ -18,8 +18,7 @@ struct Context final {
     uv2 size;
 };
 
-[[mttr::kernel]] auto normalize(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
+[[mttr::kernel]] auto normalize(Context& ctx, uv2 px, uv2) noexcept -> void {
     if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
     auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
     auto w = ctx.image[idx + 3];
@@ -188,7 +187,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     auto count = usize(size[0]) * usize(size[1]) * 4uz;
     {
         auto recorder = core::recorder{&queue, {{&timeline, signal}}};
-        core::pipenc{recorder}.dispatch<normalize>(img, {size, 1});
+        core::pipenc{recorder}.dispatch<normalize>(img, size);
         core::memonc{recorder}.synchronize<core::heap::host>(core::span{film->image, count});
         recorder.submit({{&timeline, ++signal}});
     }

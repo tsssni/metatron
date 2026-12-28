@@ -15,12 +15,14 @@ struct Context final {
     frw3v storage;
 };
 
-[[mttr::kernel]] auto major(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto size = core::subgroup::size();
-    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
+[[mttr::kernel]] auto major(Context& ctx, u32 id, u32 size) noexcept -> void {
+    auto dims = uv3{ctx.storage.size()};
+    auto g = id / size;
+    auto group = uv3{g % dims[0], (g / dims[0]) % dims[1], g / (dims[0] * dims[1])};
+    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{dims};
 
-    auto p0 = ctx.bbox.p_min + fv3{ivc.group} * voxel_size;
-    auto p1 = ctx.bbox.p_min + (fv3{ivc.group} + 1.f) * voxel_size;
+    auto p0 = ctx.bbox.p_min + fv3{group} * voxel_size;
+    auto p1 = ctx.bbox.p_min + (fv3{group} + 1.f) * voxel_size;
     auto b_min = ctx.density.to_index(p0);
     auto b_max = ctx.density.to_index(p1);
     auto p_min = core::min(b_min, b_max) - 1;
@@ -29,7 +31,7 @@ struct Context final {
     auto maj = 0.f;
     auto extent = uzv3{p_max - p_min + 1};
     auto count = core::prod(extent);
-    auto lane = ivc.global[0] % size;
+    auto lane = id % size;
 
     for (auto i = usize(lane); i < count; i += size) {
         auto idx = iv3{i / (extent[1] * extent[2]), (i / extent[2]) % extent[1], i % extent[2]};
@@ -37,15 +39,17 @@ struct Context final {
         if (ctx.density.inside(ijk)) maj = core::max(maj, ctx.density[ijk]);
     }
     maj = core::subgroup::max(maj);
-    if (core::subgroup::elect()) ctx.storage[uzv3{ivc.group}] = fv4{maj, 0.f, 0.f, 0.f};
+    if (core::subgroup::elect()) ctx.storage[uzv3{group}] = fv4{maj, 0.f, 0.f, 0.f};
 }
 
-[[mttr::kernel]] auto radiant(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto size = core::subgroup::size();
-    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{ivc.groups};
+[[mttr::kernel]] auto radiant(Context& ctx, u32 id, u32 size) noexcept -> void {
+    auto dims = uv3{ctx.storage.size()};
+    auto g = id / size;
+    auto group = uv3{g % dims[0], (g / dims[0]) % dims[1], g / (dims[0] * dims[1])};
+    auto voxel_size = (ctx.bbox.p_max - ctx.bbox.p_min) / fv3{dims};
 
-    auto p0 = ctx.bbox.p_min + fv3{ivc.group} * voxel_size;
-    auto p1 = ctx.bbox.p_min + (fv3{ivc.group} + 1.f) * voxel_size;
+    auto p0 = ctx.bbox.p_min + fv3{group} * voxel_size;
+    auto p1 = ctx.bbox.p_min + (fv3{group} + 1.f) * voxel_size;
     auto b_min = ctx.density.to_index(p0);
     auto b_max = ctx.density.to_index(p1);
     auto p_min = core::min(b_min, b_max);
@@ -56,7 +60,7 @@ struct Context final {
     auto sum = 0.f;
     auto extent = uzv3{p_max - p_min + 1};
     auto count = core::prod(extent);
-    auto lane = ivc.global[0] % size;
+    auto lane = id % size;
 
     for (auto i = usize(lane); i < count; i += size) {
         auto idx = iv3{i / (extent[1] * extent[2]), (i / extent[2]) % extent[1], i % extent[2]};
@@ -73,7 +77,7 @@ struct Context final {
     if (core::subgroup::elect()) {
         auto avg_L = count > 0uz ? sum / f32(count) : 0.f;
         auto phi = 4.f * core::pi * core::prod(voxel_size) * avg_L;
-        ctx.storage[uzv3{ivc.group}] = fv4{phi, 0.f, 0.f, 0.f};
+        ctx.storage[uzv3{group}] = fv4{phi, 0.f, 0.f, 0.f};
     }
 }
 
@@ -195,7 +199,7 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
     auto maj = frw3{};
     maj.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
     auto ctx = Context{density, temperature, sigma_a, majorant.bbox, maj};
-    core::pipenc{recorder}.dispatch<major>(ctx, uv3{d.dimensions}, uv3{0});
+    core::pipenc{recorder}.dispatch<major>(ctx, u32(core::prod(d.dimensions)) * core::subgroup::size());
     core::memonc{recorder}.copy(maj, majorant.storage);
     recorder.retain(std::move(maj));
     if (!d.temperature || core::prod(d.size) == 0uz) return;
@@ -203,7 +207,7 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
     auto pw = frw3{};
     pw.update<core::ordinary<32>, core::encoding::sf>(d.size);
     ctx.storage = pw;
-    core::pipenc{recorder}.dispatch<radiant>(ctx, uv3{d.size}, uv3{0});
+    core::pipenc{recorder}.dispatch<radiant>(ctx, u32(core::prod(d.size)) * core::subgroup::size());
     core::memonc{recorder}.copy(pw, power.storage);
     recorder.retain(std::move(pw));
 }

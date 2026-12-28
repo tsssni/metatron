@@ -14,6 +14,8 @@
   ninja,
   openexr,
   openvdb,
+  spirv-headers,
+  spirv-tools,
   vulkan-loader,
   vulkan-headers,
   vulkan-tools,
@@ -22,7 +24,7 @@
 }:
 let
   stdenv = clangStdenv;
-  preset = "rel-cpu";
+  preset = if stdenv.hostPlatform.isDarwin then "rel-metal" else "rel-vulkan";
 in
 stdenv.mkDerivation {
   pname = "metatron";
@@ -57,6 +59,8 @@ stdenv.mkDerivation {
     mimalloc
     openexr
     openvdb
+    spirv-headers
+    spirv-tools
     vulkan-headers
     zlib
     zstd

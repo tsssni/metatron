@@ -333,12 +333,11 @@ template<Intersectable Shape, Participating Medium>
     sh.medium_to_render = l_ctx.inside ? div->ext_to_render : div->int_to_render;
 }
 
-[[mttr::raygen]] auto sample(Monte_Carlo_Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
+[[mttr::raygen]] auto sample(Monte_Carlo_Context& ctx, uv2 px) noexcept -> void {
     auto size = ctx.film->image_size;
     if (px[0] >= size[0] || px[1] >= size[1]) return;
 
-    auto sp = Generator{ctx.sampler, {{}, uv2{px}, size, ctx.sample_index, ctx.film->spp, 0, ctx.seed}};
+    auto sp = Generator{ctx.sampler, {{}, px, size, ctx.sample_index, ctx.film->spp, 0, ctx.seed}};
     sp.start();
     auto fixel = (*ctx.film)(ctx.filter, uzv2{px}, sp.generate_pixel_2d());
     auto s = Camera{}.sample(ctx.lens, fixel.position, fixel.dxdy, sp.generate_2d());
@@ -402,7 +401,7 @@ template<Intersectable Shape, Participating Medium>
 
 auto Radiative_Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) const noexcept -> void {
     auto* film = twinv<Film>{ctx.film}.host();
-    core::pipenc{r}.dispatch<sample>(ctx, {film->image_size, 1});
+    core::pipenc{r}.dispatch<sample>(ctx, film->image_size);
 }
 
 }

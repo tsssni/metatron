@@ -21,6 +21,7 @@
             "cacheVariables": {
                 "MTTR_CORE_HOST": "ON",
                 "MTTR_CORE_CPU": "ON",
+                "MTTR_COMPILER_CPU": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
@@ -28,7 +29,9 @@
             "name": "dev-gpu",
             "inherits": "dev-cpu",
             "cacheVariables": {
-                "MTTR_CORE_GPU": "ON"
+                "MTTR_CORE_GPU": "ON",
+                "MTTR_COMPILER_CPU": "OFF",
+                "MTTR_COMPILER_VULKAN": "ON"
             }
         },
         {
@@ -38,6 +41,7 @@
                 "MTTR_CORE_HOST": "ON",
                 "MTTR_CORE_GPU": "ON",
                 "MTTR_CORE_VULKAN": "ON",
+                "MTTR_COMPILER_VULKAN": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
@@ -48,6 +52,7 @@
                 "MTTR_CORE_HOST": "ON",
                 "MTTR_CORE_GPU": "ON",
                 "MTTR_CORE_METAL": "ON",
+                "MTTR_COMPILER_METAL": "ON",
                 "CMAKE_BUILD_TYPE": "RelWithDebInfo"
             }
         },
@@ -57,6 +62,7 @@
             "cacheVariables": {
                 "MTTR_CORE_HOST": "ON",
                 "MTTR_CORE_CPU": "ON",
+                "MTTR_COMPILER_CPU": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         },
@@ -67,6 +73,7 @@
                 "MTTR_CORE_HOST": "ON",
                 "MTTR_CORE_GPU": "ON",
                 "MTTR_CORE_VULKAN": "ON",
+                "MTTR_COMPILER_VULKAN": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         },
@@ -77,6 +84,7 @@
                 "MTTR_CORE_HOST": "ON",
                 "MTTR_CORE_GPU": "ON",
                 "MTTR_CORE_METAL": "ON",
+                "MTTR_COMPILER_METAL": "ON",
                 "CMAKE_BUILD_TYPE": "Release"
             }
         }

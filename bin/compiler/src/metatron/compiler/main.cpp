@@ -1,9 +1,7 @@
+#include <metatron/compiler/compile.hpp>
 #include <string_view>
 
 namespace mttr {
-
-auto compile(int argc, char* argv[]) -> int;
-auto link(int argc, char* argv[]) -> int;
 
 auto main(int argc, char* argv[]) -> int {
     if (argc < 2) return 1;

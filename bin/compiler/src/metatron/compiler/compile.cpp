@@ -1,3 +1,4 @@
+#include <metatron/compiler/compile.hpp>
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Attr.h>
 #include <clang/AST/Decl.h>
@@ -32,6 +33,7 @@
 #include <dlfcn.h>
 #include <algorithm>
 #include <array>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -47,9 +49,22 @@ struct Marked final {
     clang::FunctionDecl* fd;
     std::string kind;
     std::string key;
+    std::uint32_t dim = 0;
 };
 
 auto marked = std::vector<Marked>{};
+
+auto dim_of(clang::QualType qt) -> std::uint32_t {
+    qt = qt.getCanonicalType().getUnqualifiedType();
+    if (qt->isSpecificBuiltinType(clang::BuiltinType::UInt)) return 1u;
+    auto* cts = llvm::dyn_cast_or_null<clang::ClassTemplateSpecializationDecl>(qt->getAsCXXRecordDecl());
+    if (!cts || cts->getQualifiedNameAsString() != "mttr::core::matrix") return 0u;
+    auto& args = cts->getTemplateArgs();
+    auto pack = args[1].getPackAsArray();
+    if (!args[0].getAsType()->isSpecificBuiltinType(clang::BuiltinType::UInt) || pack.size() != 1) return 0u;
+    auto n = pack[0].getAsIntegral().getZExtValue();
+    return n == 2 || n == 3 ? std::uint32_t(n) : 0u;
+}
 
 struct Attributes final : clang::ParsedAttrInfo {
     auto static constexpr spellings = std::array<clang::ParsedAttrInfo::Spelling, 6>{{
@@ -92,6 +107,20 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
     if (!fd) return AttributeNotApplied;
 
     auto kind = attr.getAttrName()->getName();
+    auto dim = 0u;
+    if (kind == "kernel" || kind == "raygen") {
+        auto n = fd->getNumParams();
+        auto ok = (kind == "kernel" ? n == 3 : n == 2) && fd->getParamDecl(0)->getType()->isLValueReferenceType();
+        if (ok) {
+            dim = dim_of(fd->getParamDecl(1)->getType());
+            ok = dim != 0 && (n == 2 || dim_of(fd->getParamDecl(2)->getType()) == dim);
+        }
+        if (!ok) {
+            auto id = s.Diags.getCustomDiagID(clang::DiagnosticsEngine::Error, "'mttr::%0' expects signature %1");
+            s.Diag(fd->getLocation(), id) << kind << (kind == "kernel" ? "(C&, D, D)" : "(C&, D)");
+            return AttributeNotApplied;
+        }
+    }
     if (kind == "visible") fd->addAttr(clang::NoInlineAttr::CreateImplicit(s.Context, attr));
     if (kind != "builtin") fd->addAttr(clang::UsedAttr::CreateImplicit(s.Context, attr));
 
@@ -106,7 +135,7 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
     } else {
         key = fd->getQualifiedNameAsString();
     }
-    marked.push_back({fd, kind.str(), std::move(key)});
+    marked.push_back({fd, kind.str(), std::move(key), dim});
     return AttributeApplied;
 }
 
@@ -117,7 +146,7 @@ auto EmitAction::EndSourceFileAction() -> void {
 
     auto& ci = getCompilerInstance();
     auto mc = std::unique_ptr<clang::MangleContext>{ci.getASTContext().createMangleContext()};
-    auto stamp = [&](clang::FunctionDecl* fd, std::string_view kind, std::string_view key) {
+    auto stamp = [&](clang::FunctionDecl* fd, std::string_view kind, std::string_view key, std::uint32_t dim) {
         auto name = std::string{};
         auto os = llvm::raw_string_ostream{name};
         mc->mangleName(clang::GlobalDecl{fd}, os);
@@ -125,12 +154,13 @@ auto EmitAction::EndSourceFileAction() -> void {
         if (!fn) return;
         fn->addFnAttr("mttr.kind", kind);
         fn->addFnAttr("mttr.key", key);
+        if (dim) fn->addFnAttr("mttr.dim", std::to_string(dim));
     };
-    for (auto& [fd, kind, key] : marked) {
+    for (auto& [fd, kind, key, dim] : marked) {
         if (auto* ftd = fd->getDescribedFunctionTemplate()) {
-            for (auto* spec : ftd->specializations()) stamp(spec, kind, key);
+            for (auto* spec : ftd->specializations()) stamp(spec, kind, key, dim);
         } else {
-            stamp(fd, kind, key);
+            stamp(fd, kind, key, dim);
         }
     }
     marked.clear();

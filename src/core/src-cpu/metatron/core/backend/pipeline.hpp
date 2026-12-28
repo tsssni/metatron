@@ -8,27 +8,31 @@ struct pipenc::contents final {
 };
 
 template<auto F, typename C>
-auto pipenc::dispatch(C const& ctx, uv3 groups, uv3 invocs, std::source_location) noexcept -> void requires std::invocable<decltype(F), C&, invocation> {
-    auto inv = uv3{
-        max(1u, invocs[0]),
-        max(1u, invocs[1]),
-        max(1u, invocs[2]),
-    };
-    impl->r->impl->commands.emplace_back([ctx = ctx, groups, inv]() mutable noexcept {
-        scheduler::sync_parallel(uzv3{groups}, [&ctx, groups, inv](uzv3 g) noexcept {
-            for (auto z = 0u; z < inv[2]; ++z)
-                for (auto y = 0u; y < inv[1]; ++y)
-                    for (auto x = 0u; x < inv[0]; ++x)
-                        F(ctx, invocation{uv3{g} * inv + uv3{x, y, z}, uv3{x, y, z}, uv3{g}, groups});
+auto pipenc::dispatch(C const& ctx, u32 count, std::source_location) noexcept -> void requires dispatchable<F, C, u32> {
+    impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
+        scheduler::sync_parallel(uzv3{count, 1, 1}, [&ctx](uzv3 px) noexcept {
+            if constexpr (std::invocable<decltype(F), C&, u32, u32>) F(ctx, u32(px[0]), 1u);
+            else F(ctx, u32(px[0]));
         });
     });
 }
 
 template<auto F, typename C>
-auto pipenc::dispatch(C const& ctx, uv3 size, std::source_location) noexcept -> void requires std::invocable<decltype(F), C&, invocation> {
-    impl->r->impl->commands.emplace_back([ctx = ctx, size]() mutable noexcept {
-        scheduler::sync_parallel(uzv3{size}, [&ctx, size](uzv3 px) noexcept {
-            F(ctx, invocation{uv3{px}, uv3{0}, uv3{px}, size});
+auto pipenc::dispatch(C const& ctx, uv2 count, std::source_location) noexcept -> void requires dispatchable<F, C, uv2> {
+    impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
+        scheduler::sync_parallel(uzv3{count, 1}, [&ctx](uzv3 px) noexcept {
+            if constexpr (std::invocable<decltype(F), C&, uv2, uv2>) F(ctx, uv2{px}, uv2{8u, 8u});
+            else F(ctx, uv2{px});
+        });
+    });
+}
+
+template<auto F, typename C>
+auto pipenc::dispatch(C const& ctx, uv3 count, std::source_location) noexcept -> void requires dispatchable<F, C, uv3> {
+    impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
+        scheduler::sync_parallel(uzv3{count}, [&ctx](uzv3 px) noexcept {
+            if constexpr (std::invocable<decltype(F), C&, uv3, uv3>) F(ctx, uv3{px}, uv3{4u, 4u, 4u});
+            else F(ctx, uv3{px});
         });
     });
 }

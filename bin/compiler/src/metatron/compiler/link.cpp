@@ -1,3 +1,4 @@
+#include <metatron/compiler/compile.hpp>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
@@ -41,15 +42,6 @@
 namespace mttr {
 
 namespace {
-
-enum struct Kind : std::uint8_t {
-    kernel,
-    raygen,
-    anyhit,
-    intersection,
-    visible,
-    builtin,
-};
 
 struct Entry final {
     Kind kind;
@@ -138,11 +130,12 @@ auto prune(Unit& unit) -> void {
     sweep(*mod, reach(roots));
 }
 
-auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, llvm::StringRef key) -> llvm::SmallVector<char, 0> {
+auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, llvm::StringRef key, Kind kind) -> llvm::SmallVector<char, 0> {
     auto ctx = llvm::LLVMContext{};
     auto ref = llvm::MemoryBufferRef{llvm::StringRef{bc.data(), bc.size()}, key};
     auto mod = llvm::cantFail(llvm::parseBitcodeFile(ref, ctx));
-    auto roots = std::array{mod->getFunction(entry_name)};
+    auto* entry = mod->getFunction(entry_name);
+    auto roots = std::array{entry};
     sweep(*mod, reach(roots));
 
     auto triple = llvm::Triple{"spirv64-unknown-unknown"};
@@ -196,10 +189,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     if (failed) llvm::report_fatal_error("device link failed");
     if (llvm::verifyModule(*mod, &llvm::errs())) llvm::report_fatal_error(llvm::Twine{"invalid device IR in "} + key);
 
-    auto out = llvm::SmallVector<char, 0>{};
-    auto os = llvm::raw_svector_ostream{out};
-    llvm::WriteBitcodeToFile(*mod, os);
-    return out;
+    return emit(*mod, *entry, kind);
 }
 
 }
@@ -259,7 +249,7 @@ auto link(int argc, char* argv[]) -> int {
     auto results = std::vector<llvm::SmallVector<char, 0>>(n);
     auto pool = llvm::DefaultThreadPool{};
     for (auto i = 0uz; i < n; ++i)
-        pool.async([&, i] { results[i] = optimize(bc, names[i], unit.entries[i].key); });
+        pool.async([&, i] { results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind); });
     pool.wait();
 
     return finish();

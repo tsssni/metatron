@@ -20,13 +20,12 @@ struct Context final {
     Image_Distribution distribution;
 };
 
-[[mttr::kernel]] auto weight(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
+[[mttr::kernel]] auto weight(Context& ctx, uv2 px, uv2) noexcept -> void {
     auto uv = (fv2{px} + 0.5f) / fv2{ctx.weights.size()};
     auto c = ctx.texture[fv3{uv, 0.f}];
     auto w = core::abs(core::avg(core::shrink(c)));
     if (ctx.distribution == Image_Distribution::spherical) w *= core::sin(uv[1] * core::pi);
-    ctx.weights[uzv3{px}] = fv4{w, 0.f, 0.f, 0.f};
+    ctx.weights[uzv3{px, 0}] = fv4{w, 0.f, 0.f, 0.f};
 }
 
 auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
@@ -102,7 +101,7 @@ Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::record
     auto weights = ftw2{};
     weights.update<core::ordinary<32>, core::encoding::sf>({size, 1});
     auto ctx = Context{image.texture, weights, d.distribution};
-    core::pipenc{recorder}.dispatch<weight>(ctx, {uv2{size}, 1});
+    core::pipenc{recorder}.dispatch<weight>(ctx, uv2{size});
     distr.update(recorder, weights);
     recorder.retain(std::move(weights));
 }

@@ -2,6 +2,7 @@
 #include <metatron/core/infra/command.hpp>
 #include <metatron/core/infra/protocol.hpp>
 #include <metatron/core/infra/vector.hpp>
+#include <metatron/core/stl/array.hpp>
 #include <array>
 #include <memory>
 #include <source_location>
@@ -72,12 +73,11 @@ auto cartesian<Ts...>::operator()(F&& f, Args&&... args) const noexcept -> void 
     table[index()](std::forward<Args>(args)...);
 }
 
-struct invocation final {
-    uv3 global;
-    uv3 local;
-    uv3 group;
-    uv3 groups;
-};
+template<auto F, typename C, typename D>
+concept dispatchable = array<
+    auto (*)(C&, D) noexcept -> void,
+    auto (*)(C&, D, D) noexcept -> void
+>::template contains<decltype(F)>;
 
 struct pipenc final {
     struct contents;
@@ -87,9 +87,13 @@ struct pipenc final {
     ~pipenc() noexcept;
 
     template<auto F, typename C>
-    auto dispatch(C const& ctx, uv3 groups, uv3 invocs, std::source_location loc = std::source_location::current()) noexcept -> void requires std::invocable<decltype(F), C&, invocation>;
+    auto dispatch(C const& ctx, u32 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, u32>;
+
     template<auto F, typename C>
-    auto dispatch(C const& ctx, uv3 size, std::source_location loc = std::source_location::current()) noexcept -> void requires std::invocable<decltype(F), C&, invocation>;
+    auto dispatch(C const& ctx, uv2 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, uv2>;
+
+    template<auto F, typename C>
+    auto dispatch(C const& ctx, uv3 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, uv3>;
 };
 
 }

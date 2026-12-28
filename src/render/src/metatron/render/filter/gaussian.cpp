@@ -12,12 +12,11 @@ struct Context final {
     ftw2v weights;
 };
 
-[[mttr::kernel]] auto weight(Context& ctx, core::invocation ivc) noexcept -> void {
-    auto px = ivc.global;
+[[mttr::kernel]] auto weight(Context& ctx, uv2 px, uv2) noexcept -> void {
     auto p = (fv2{px} + 0.5f) / fv2{ctx.weights.size()} * (2.f * ctx.radius) - ctx.radius;
     auto vx = core::gaussian(p[0], 0.f, ctx.sigma) - core::gaussian(ctx.radius[0], 0.f, ctx.sigma);
     auto vy = core::gaussian(p[1], 0.f, ctx.sigma) - core::gaussian(ctx.radius[1], 0.f, ctx.sigma);
-    ctx.weights[uzv3{px}] = fv4{core::abs(vx * vy), 0.f, 0.f, 0.f};
+    ctx.weights[uzv3{px, 0}] = fv4{core::abs(vx * vy), 0.f, 0.f, 0.f};
 }
 
 }
@@ -27,7 +26,7 @@ Gaussian_Filter::Gaussian_Filter(Descriptor const& d, core::recorder& recorder) 
     auto weights = ftw2{};
     weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
     auto ctx = Context{radius, sigma, weights};
-    core::pipenc{recorder}.dispatch<weight>(ctx, {64, 64, 1});
+    core::pipenc{recorder}.dispatch<weight>(ctx, {64, 64});
     distr.update(recorder, weights);
     recorder.retain(std::move(weights));
 }
