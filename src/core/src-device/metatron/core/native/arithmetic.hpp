@@ -7,13 +7,13 @@ namespace mtt::core {
 namespace device {
 
 template<typename T>
-auto fclamp(T x, T l, T r) noexcept -> T;
+[[mtt::builtin]] auto fclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-auto sclamp(T x, T l, T r) noexcept -> T;
+[[mtt::builtin]] auto sclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-auto uclamp(T x, T l, T r) noexcept -> T;
+[[mtt::builtin]] auto uclamp(T x, T l, T r) noexcept -> T;
 template<typename T>
-auto lerp(T x, T y, T a) noexcept -> T;
+[[mtt::builtin]] auto lerp(T x, T y, T a) noexcept -> T;
 
 }
 

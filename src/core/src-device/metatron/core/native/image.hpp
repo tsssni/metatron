@@ -5,15 +5,15 @@ namespace mtt::core {
 
 namespace device::image {
 
-auto size(u32 idx, u32 dims, i32 mip) noexcept -> vec<u32, 3>;
-auto sample_grad(u32 idx, vec<f32, 2> uv, vec<f32, 4> duvdxy) noexcept -> vec<f32, 4>;
-auto sample_lod(u32 idx, u32 dims, vec<f32, 3> uvw) noexcept -> vec<f32, 4>;
-auto fload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<f32, 4>;
-auto sload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<i32, 4>;
-auto uload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<u32, 4>;
-auto fstore(u32 idx, u32 dims, vec<u32, 4> xyzw, vec<f32, 4> v) noexcept -> void;
-auto sstore(u32 idx, u32 dims, vec<u32, 4> xyzw, vec<i32, 4> v) noexcept -> void;
-auto ustore(u32 idx, u32 dims, vec<u32, 4> xyzw, vec<u32, 4> v) noexcept -> void;
+[[mtt::builtin]] auto size(u32 idx, u32 dims, i32 mip) noexcept -> vec<u32, 3>;
+[[mtt::builtin]] auto sample_grad(u32 idx, vec<f32, 2> uv, vec<f32, 4> duvdxy) noexcept -> vec<f32, 4>;
+[[mtt::builtin]] auto sample_lod(u32 idx, u32 dims, vec<f32, 3> uvw) noexcept -> vec<f32, 4>;
+[[mtt::builtin]] auto fload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<f32, 4>;
+[[mtt::builtin]] auto sload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<i32, 4>;
+[[mtt::builtin]] auto uload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<u32, 4>;
+[[mtt::builtin]] auto fstore(u32 idx, u32 dims, vec<u32, 4> xyzw, vec<f32, 4> v) noexcept -> void;
+[[mtt::builtin]] auto sstore(u32 idx, u32 dims, vec<u32, 4> xyzw, vec<i32, 4> v) noexcept -> void;
+[[mtt::builtin]] auto ustore(u32 idx, u32 dims, vec<u32, 4> xyzw, vec<u32, 4> v) noexcept -> void;
 
 }
 

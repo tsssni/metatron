@@ -5,31 +5,31 @@ namespace mtt::core {
 
 namespace device::atomic {
 
-auto fence(u32 order) noexcept -> void;
+[[mtt::builtin]] auto fence(u32 order) noexcept -> void;
 template<typename T>
-auto load(T const* dst, u32 order) noexcept -> T;
+[[mtt::builtin]] auto load(T const* dst, u32 order) noexcept -> T;
 template<typename T>
-auto store(T* dst, T value, u32 order) noexcept -> void;
+[[mtt::builtin]] auto store(T* dst, T value, u32 order) noexcept -> void;
 template<typename T>
-auto exchange(T* dst, T value, u32 order) noexcept -> T;
+[[mtt::builtin]] auto exchange(T* dst, T value, u32 order) noexcept -> T;
 template<typename T>
-auto cas(T* dst, T expected, T desired, u32 order) noexcept -> T;
+[[mtt::builtin]] auto cas(T* dst, T expected, T desired, u32 order) noexcept -> T;
 template<typename T>
-auto add(T* dst, T value, u32 order) noexcept -> T;
+[[mtt::builtin]] auto add(T* dst, T value, u32 order) noexcept -> T;
 template<typename T>
-auto sub(T* dst, T value, u32 order) noexcept -> T;
+[[mtt::builtin]] auto sub(T* dst, T value, u32 order) noexcept -> T;
 template<typename T>
-auto fmin(T* dst, T value) noexcept -> T;
+[[mtt::builtin]] auto fmin(T* dst, T value) noexcept -> T;
 template<typename T>
-auto smin(T* dst, T value) noexcept -> T;
+[[mtt::builtin]] auto smin(T* dst, T value) noexcept -> T;
 template<typename T>
-auto umin(T* dst, T value) noexcept -> T;
+[[mtt::builtin]] auto umin(T* dst, T value) noexcept -> T;
 template<typename T>
-auto fmax(T* dst, T value) noexcept -> T;
+[[mtt::builtin]] auto fmax(T* dst, T value) noexcept -> T;
 template<typename T>
-auto smax(T* dst, T value) noexcept -> T;
+[[mtt::builtin]] auto smax(T* dst, T value) noexcept -> T;
 template<typename T>
-auto umax(T* dst, T value) noexcept -> T;
+[[mtt::builtin]] auto umax(T* dst, T value) noexcept -> T;
 
 }
 

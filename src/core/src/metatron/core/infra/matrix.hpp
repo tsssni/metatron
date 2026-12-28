@@ -112,7 +112,7 @@ struct matrix<T, dim0, rest...> final {
     auto constexpr operator/(T const& rhs) const noexcept -> matrix;
     auto constexpr operator/=(T const& rhs) noexcept -> matrix&;
 
-    auto constexpr operator==(matrix const& rhs) const noexcept -> bool = default;
+    auto constexpr operator==(matrix const& rhs) const noexcept -> bool;
     auto constexpr operator<(matrix const& rhs) const noexcept -> bool;
     auto constexpr operator<=(matrix const& rhs) const noexcept -> bool;
     auto constexpr operator>(matrix const& rhs) const noexcept -> bool;
@@ -287,6 +287,12 @@ auto constexpr matrix<T, dim0, rest...>::operator/=(matrix const& rhs) noexcept 
 template<typename T, usize dim0, usize... rest>
 auto constexpr matrix<T, dim0, rest...>::operator/=(T const& rhs) noexcept -> matrix& { return *this = *this / rhs; }
 
+template<typename T, usize dim0, usize... rest>
+auto constexpr matrix<T, dim0, rest...>::operator==(matrix const& rhs) const noexcept -> bool {
+    for (auto i = 0uz; i < dim0; ++i)
+        if (!(storage[i] == rhs[i])) return false;
+    return true;
+}
 template<typename T, usize dim0, usize... rest>
 auto constexpr matrix<T, dim0, rest...>::operator<(matrix const& rhs) const noexcept -> bool {
     for (auto i = 0uz; i < dim0; ++i)

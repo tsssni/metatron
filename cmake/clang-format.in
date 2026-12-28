@@ -12,8 +12,10 @@ IncludeCategories:
     Priority: 3
   - Regex: '^[<"]metatron/'
     Priority: 2
+  - Regex: '^<[^/]+/'
+    Priority: 4
   - Regex: '^<[a-z_]+>$'
-    Priority: 5
+    Priority: 6
     CaseSensitive: true
   - Regex: '.*'
-    Priority: 4
+    Priority: 5

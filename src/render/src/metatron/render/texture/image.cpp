@@ -5,8 +5,8 @@
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
-#include <ktx.h>
 #include <vulkan/vulkan_core.h>
+#include <ktx.h>
 #include <bit>
 #include <memory>
 

@@ -5,7 +5,7 @@ namespace mtt::core {
 
 namespace device::accel {
 
-auto trace(
+[[mtt::builtin]] auto trace(
     u32 idx,
     vec<f32, 3> o, vec<f32, 3> d, vec<f32, 2> range,
     u8 mask, bool any_hit,
@@ -13,7 +13,7 @@ auto trace(
     vec<f32, 2>* bary, f32* t, bool* front
 ) noexcept -> void;
 
-auto reorder(u32 hint, u32 bits) noexcept -> void;
+[[mtt::builtin]] auto reorder(u32 hint, u32 bits) noexcept -> void;
 
 }
 

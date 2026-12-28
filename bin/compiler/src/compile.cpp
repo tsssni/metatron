@@ -1,6 +1,9 @@
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Attr.h>
 #include <clang/AST/Decl.h>
+#include <clang/AST/DeclTemplate.h>
+#include <clang/AST/GlobalDecl.h>
+#include <clang/AST/Mangle.h>
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/DiagnosticIDs.h>
 #include <clang/Basic/DiagnosticOptions.h>
@@ -16,79 +19,127 @@
 #include <clang/Frontend/TextDiagnosticPrinter.h>
 #include <clang/Sema/ParsedAttr.h>
 #include <clang/Sema/Sema.h>
-#include <dlfcn.h>
+#include <llvm/ADT/Twine.h>
+#include <llvm/Bitcode/BitcodeWriter.h>
+#include <llvm/IR/Function.h>
+#include <llvm/IR/Module.h>
 #include <llvm/Support/ErrorHandling.h>
+#include <llvm/Support/FileSystem.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/VirtualFileSystem.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/TargetParser/Host.h>
+#include <dlfcn.h>
 #include <algorithm>
 #include <array>
 #include <filesystem>
 #include <memory>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace mtt {
 
 namespace {
 
+struct Marked final {
+    clang::FunctionDecl* fd;
+    std::string kind;
+    std::string key;
+};
+
+auto marked = std::vector<Marked>{};
+
 struct Attributes final : clang::ParsedAttrInfo {
-    auto static constexpr spellings = std::array<clang::ParsedAttrInfo::Spelling, 5>{{
+    auto static constexpr spellings = std::array<clang::ParsedAttrInfo::Spelling, 6>{{
         {clang::AttributeCommonInfo::AS_CXX11, "mtt::kernel"},
         {clang::AttributeCommonInfo::AS_CXX11, "mtt::raygen"},
         {clang::AttributeCommonInfo::AS_CXX11, "mtt::visible"},
         {clang::AttributeCommonInfo::AS_CXX11, "mtt::anyhit"},
         {clang::AttributeCommonInfo::AS_CXX11, "mtt::intersection"},
+        {clang::AttributeCommonInfo::AS_CXX11, "mtt::builtin"},
     }};
 
-    Attributes() {
-        OptArgs = 0;
-        Spellings = spellings;
-    }
-
-    auto diagAppertainsToDecl(clang::Sema& s, clang::ParsedAttr const& attr, clang::Decl const* d) const -> bool override {
-        if (!llvm::isa<clang::FunctionDecl>(d)) {
-            auto id = s.Diags.getCustomDiagID(
-                clang::DiagnosticsEngine::Error,
-                "'mtt::%0' attribute only applies to functions"
-            );
-            s.Diag(attr.getLoc(), id) << attr.getAttrName()->getName();
-            return false;
-        }
-        return true;
-    }
-
-    auto handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::ParsedAttr const& attr) const -> AttrHandling override {
-        auto* fd = llvm::dyn_cast<clang::FunctionDecl>(d);
-        if (!fd) return AttributeNotApplied;
-
-        auto kind = attr.getAttrName()->getName();
-        auto annotation = std::string{};
-
-        if (kind == "visible") {
-            fd->addAttr(clang::NoInlineAttr::CreateImplicit(s.Context, attr));
-            annotation = "mtt:visible";
-        } else {
-            auto key = std::string{};
-            if (fd->isInAnonymousNamespace()) {
-                auto& sm = s.getSourceManager();
-                auto loc = sm.getExpansionLoc(fd->getLocation());
-                auto path = llvm::SmallString<256>{sm.getFilename(loc)};
-                s.getLangOpts().remapPathPrefix(path);
-                std::ranges::replace(path, '\\', '/');
-                key = path.str().str() + "::" + fd->getNameAsString();
-            } else {
-                key = fd->getQualifiedNameAsString();
-            }
-            annotation = "mtt:" + kind.str() + ":" + key;
-        }
-
-        fd->addAttr(clang::AnnotateAttr::CreateImplicit(s.Context, annotation, attr));
-        fd->addAttr(clang::UsedAttr::CreateImplicit(s.Context, attr));
-        return AttributeApplied;
-    }
+    Attributes();
+    auto diagAppertainsToDecl(clang::Sema& s, clang::ParsedAttr const& attr, clang::Decl const* d) const -> bool override;
+    auto handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::ParsedAttr const& attr) const -> AttrHandling override;
 };
+
+struct EmitAction final : clang::EmitLLVMOnlyAction {
+    auto EndSourceFileAction() -> void override;
+};
+
+Attributes::Attributes() {
+    OptArgs = 0;
+    Spellings = spellings;
+}
+
+auto Attributes::diagAppertainsToDecl(clang::Sema& s, clang::ParsedAttr const& attr, clang::Decl const* d) const -> bool {
+    if (!llvm::isa<clang::FunctionDecl>(d)) {
+        auto id = s.Diags.getCustomDiagID(
+            clang::DiagnosticsEngine::Error,
+            "'mtt::%0' attribute only applies to functions"
+        );
+        s.Diag(attr.getLoc(), id) << attr.getAttrName()->getName();
+        return false;
+    }
+    return true;
+}
+
+auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::ParsedAttr const& attr) const -> AttrHandling {
+    auto* fd = llvm::dyn_cast<clang::FunctionDecl>(d);
+    if (!fd) return AttributeNotApplied;
+
+    auto kind = attr.getAttrName()->getName();
+    if (kind == "visible") fd->addAttr(clang::NoInlineAttr::CreateImplicit(s.Context, attr));
+    if (kind != "builtin") fd->addAttr(clang::UsedAttr::CreateImplicit(s.Context, attr));
+
+    auto key = std::string{};
+    if (fd->isInAnonymousNamespace()) {
+        auto& sm = s.getSourceManager();
+        auto loc = sm.getExpansionLoc(fd->getLocation());
+        auto path = llvm::SmallString<256>{sm.getFilename(loc)};
+        s.getLangOpts().remapPathPrefix(path);
+        std::ranges::replace(path, '\\', '/');
+        key = path.str().str() + "::" + fd->getNameAsString();
+    } else {
+        key = fd->getQualifiedNameAsString();
+    }
+    marked.push_back({fd, kind.str(), std::move(key)});
+    return AttributeApplied;
+}
+
+auto EmitAction::EndSourceFileAction() -> void {
+    clang::EmitLLVMOnlyAction::EndSourceFileAction();
+    auto mod = takeModule();
+    if (!mod) return;
+
+    auto& ci = getCompilerInstance();
+    auto mc = std::unique_ptr<clang::MangleContext>{ci.getASTContext().createMangleContext()};
+    auto stamp = [&](clang::FunctionDecl* fd, std::string_view kind, std::string_view key) {
+        auto name = std::string{};
+        auto os = llvm::raw_string_ostream{name};
+        mc->mangleName(clang::GlobalDecl{fd}, os);
+        auto* fn = mod->getFunction(name);
+        if (!fn) return;
+        fn->addFnAttr("mtt.kind", kind);
+        fn->addFnAttr("mtt.key", key);
+    };
+    for (auto& [fd, kind, key] : marked) {
+        if (auto* ftd = fd->getDescribedFunctionTemplate()) {
+            for (auto* spec : ftd->specializations()) stamp(spec, kind, key);
+        } else {
+            stamp(fd, kind, key);
+        }
+    }
+    marked.clear();
+
+    auto ec = std::error_code{};
+    auto out = llvm::raw_fd_ostream{ci.getFrontendOpts().OutputFile, ec, llvm::sys::fs::OF_None};
+    if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + ci.getFrontendOpts().OutputFile + ": " + ec.message());
+    llvm::WriteBitcodeToFile(*mod, out);
+}
 
 auto reg = clang::ParsedAttrInfoRegistry::Add<Attributes>{"mtt-attr", "metatron device attributes"};
 
@@ -120,6 +171,7 @@ auto compile(int argc, char* argv[]) -> int {
         "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_NONE",
         "-ffast-math",
         "-Wno-missing-braces",
+        "-Wno-psabi",
         "-O2",
         "-Xclang",
         "-disable-llvm-passes",
@@ -144,11 +196,12 @@ auto compile(int argc, char* argv[]) -> int {
     auto ci = clang::CompilerInstance{};
     if (!clang::CompilerInvocation::CreateFromArgs(ci.getInvocation(), cmd.getArguments(), diags))
         return 1;
+    ci.getCodeGenOpts().ClearASTBeforeBackend = false;
     ci.createVirtualFileSystem();
     ci.createDiagnostics();
     if (!ci.hasDiagnostics()) return 1;
 
-    auto action = clang::EmitBCAction{};
+    auto action = EmitAction{};
     return ci.ExecuteAction(action) ? 0 : 1;
 }
 

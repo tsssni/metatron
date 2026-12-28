@@ -1,1 +1,1 @@
-list(APPEND deps clang llvm)
+list(APPEND deps clang llvm magic-enum)

@@ -6,17 +6,17 @@ namespace mtt::core {
 namespace device::matrix {
 
 template<usize W1, usize H1, usize W2, typename T>
-auto mul(vec<T, W1 * H1> a, vec<T, W2 * W1> b) noexcept -> vec<T, W2 * H1>;
+[[mtt::builtin]] auto mul(vec<T, W1 * H1> a, vec<T, W2 * W1> b) noexcept -> vec<T, W2 * H1>;
 template<usize W, usize H, typename T>
-auto mul_mv(vec<T, W * H> a, vec<T, W> b) noexcept -> vec<T, H>;
+[[mtt::builtin]] auto mul_mv(vec<T, W * H> a, vec<T, W> b) noexcept -> vec<T, H>;
 template<usize W, usize H, typename T>
-auto mul_vm(vec<T, H> a, vec<T, W * H> b) noexcept -> vec<T, W>;
+[[mtt::builtin]] auto mul_vm(vec<T, H> a, vec<T, W * H> b) noexcept -> vec<T, W>;
 template<usize W, usize H, typename T>
-auto transpose(vec<T, W * H> m) noexcept -> vec<T, H * W>;
+[[mtt::builtin]] auto transpose(vec<T, W * H> m) noexcept -> vec<T, H * W>;
 template<usize N, typename T>
-auto determinant(vec<T, N * N> m) noexcept -> T;
+[[mtt::builtin]] auto determinant(vec<T, N * N> m) noexcept -> T;
 template<usize N, typename T>
-auto inverse(vec<T, N * N> m) noexcept -> vec<T, N * N>;
+[[mtt::builtin]] auto inverse(vec<T, N * N> m) noexcept -> vec<T, N * N>;
 
 }
 
