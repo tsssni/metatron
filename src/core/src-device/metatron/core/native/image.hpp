@@ -5,9 +5,18 @@ namespace mttr::core {
 
 namespace device::image {
 
+namespace sampled {
+
 [[mttr::builtin]] auto size(u32 idx, u32 dims, i32 mip) noexcept -> vec<u32, 3>;
-[[mttr::builtin]] auto sample_grad(u32 idx, vec<f32, 2> uv, vec<f32, 4> duvdxy) noexcept -> vec<f32, 4>;
-[[mttr::builtin]] auto sample_lod(u32 idx, u32 dims, vec<f32, 3> uvw) noexcept -> vec<f32, 4>;
+[[mttr::builtin]] auto grad(u32 idx, vec<f32, 2> uv, vec<f32, 4> duvdxy) noexcept -> vec<f32, 4>;
+[[mttr::builtin]] auto lod(u32 idx, u32 dims, vec<f32, 3> uvw) noexcept -> vec<f32, 4>;
+[[mttr::builtin]] auto load(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<f32, 4>;
+
+}
+
+namespace storage {
+
+[[mttr::builtin]] auto size(u32 idx, u32 dims) noexcept -> vec<u32, 3>;
 [[mttr::builtin]] auto fload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<f32, 4>;
 [[mttr::builtin]] auto sload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<i32, 4>;
 [[mttr::builtin]] auto uload(u32 idx, u32 dims, vec<u32, 4> xyzw) noexcept -> vec<u32, 4>;
@@ -17,42 +26,48 @@ namespace device::image {
 
 }
 
+}
+
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::pixel::operator R() const noexcept {
     auto coord = device::pack(uv4{xyzw});
-    if constexpr (std::same_as<R, fv4>) return device::unpack(device::image::fload(idx, u32(dims), coord));
-    else if constexpr (std::same_as<R, iv4>) return device::unpack(device::image::sload(idx, u32(dims), coord));
-    else return device::unpack(device::image::uload(idx, u32(dims), coord));
+    if constexpr ((usage & storage) == 0) return device::unpack(device::image::sampled::load(idx, u32(dims), coord));
+    else if constexpr (std::same_as<R, fv4>) return device::unpack(device::image::storage::fload(idx, u32(dims), coord));
+    else if constexpr (std::same_as<R, iv4>) return device::unpack(device::image::storage::sload(idx, u32(dims), coord));
+    else return device::unpack(device::image::storage::uload(idx, u32(dims), coord));
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::pixel::operator=(R const& v) noexcept -> pixel& requires((usage & storage) != 0) {
     auto coord = device::pack(uv4{xyzw});
-    if constexpr (std::same_as<R, fv4>) device::image::fstore(idx, u32(dims), coord, device::pack(v));
-    else if constexpr (std::same_as<R, iv4>) device::image::sstore(idx, u32(dims), coord, device::pack(v));
-    else device::image::ustore(idx, u32(dims), coord, device::pack(v));
+    if constexpr (std::same_as<R, fv4>) device::image::storage::fstore(idx, u32(dims), coord, device::pack(v));
+    else if constexpr (std::same_as<R, iv4>) device::image::storage::sstore(idx, u32(dims), coord, device::pack(v));
+    else device::image::storage::ustore(idx, u32(dims), coord, device::pack(v));
     return *this;
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::size(i32 mip) const noexcept -> uzv3 {
-    auto s = device::image::size(idx, u32(dims), mip);
+    auto s = [&] {
+        if constexpr ((usage & sampled) != 0) return device::image::sampled::size(idx, u32(dims), mip);
+        else return device::image::storage::size(idx, u32(dims));
+    }();
     return {usize(s[0]), usize(s[1]), usize(s[2])};
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::operator[](fv2 uv, fv4 duvdxy) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0 && dims == 2) {
-    return device::unpack(device::image::sample_grad(idx, device::pack(uv), device::pack(duvdxy)));
+    return device::unpack(device::image::sampled::grad(idx, device::pack(uv), device::pack(duvdxy)));
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::operator[](fv3 uvw) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0) {
-    return device::unpack(device::image::sample_lod(idx, u32(dims), device::pack(uvw)));
+    return device::unpack(device::image::sampled::lod(idx, u32(dims), device::pack(uvw)));
 }
 
 template<typename R, usize dims, usize usage, bool unique>
