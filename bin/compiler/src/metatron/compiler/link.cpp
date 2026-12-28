@@ -20,6 +20,7 @@
 #include <llvm/Support/Error.h>
 #include <llvm/Support/ErrorHandling.h>
 #include <llvm/Support/MemoryBuffer.h>
+#include <llvm/Support/Process.h>
 #include <llvm/Support/TargetSelect.h>
 #include <llvm/Support/ThreadPool.h>
 #include <llvm/Support/raw_ostream.h>
@@ -31,8 +32,10 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <format>
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <span>
 #include <string>
@@ -66,6 +69,10 @@ auto merge(llvm::LLVMContext& ctx, std::vector<std::string> const& inputs) -> st
     return merged;
 }
 
+auto expect(llvm::Function const& fn, llvm::StringRef expected) -> bool {
+    return fn.hasFnAttribute("mttr.kind") && fn.getFnAttribute("mttr.kind").getValueAsString() == expected;
+}
+
 auto collect(Unit& unit) -> void {
     auto& [mod, entries] = unit;
     auto seen = std::unordered_set<std::string>{};
@@ -74,7 +81,7 @@ auto collect(Unit& unit) -> void {
         auto kind_str = fn.getFnAttribute("mttr.kind").getValueAsString();
         auto kind = magic_enum::enum_cast<Kind>(kind_str);
         if (!kind) llvm::report_fatal_error(llvm::Twine{"unknown mttr kind: "} + kind_str);
-        if (*kind == Kind::visible || *kind == Kind::builtin) continue;
+        if (*kind == Kind::builtin) continue;
 
         auto key = fn.getFnAttribute("mttr.key").getValueAsString().str();
         if (auto [_, ok] = seen.insert(key); !ok)
@@ -135,6 +142,12 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     auto ref = llvm::MemoryBufferRef{llvm::StringRef{bc.data(), bc.size()}, key};
     auto mod = llvm::cantFail(llvm::parseBitcodeFile(ref, ctx));
     auto* entry = mod->getFunction(entry_name);
+    for (auto& fn : mod->functions()) {
+        if (&fn == entry || fn.isDeclaration() || !expect(fn, "visible")) continue;
+        fn.deleteBody();
+        fn.setComdat(nullptr);
+        fn.setLinkage(llvm::GlobalValue::ExternalLinkage);
+    }
     auto roots = std::array{entry};
     sweep(*mod, reach(roots));
 
@@ -152,7 +165,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
         fn.removeFnAttr("tune-cpu");
         if (fn.isDeclaration()) continue;
         fn.setComdat(nullptr);
-        fn.setLinkage(fn.getName() == entry_name ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage);
+        fn.setLinkage(&fn == entry ? llvm::GlobalValue::ExternalLinkage : llvm::GlobalValue::InternalLinkage);
     }
     for (auto& var : mod->globals()) {
         if (var.isDeclaration()) continue;
@@ -166,7 +179,10 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     auto fam = llvm::FunctionAnalysisManager{};
     auto cgam = llvm::CGSCCAnalysisManager{};
     auto mam = llvm::ModuleAnalysisManager{};
-    auto pb = llvm::PassBuilder{tm.get()};
+    auto pto = llvm::PipelineTuningOptions{};
+    pto.LoopVectorization = false;
+    pto.SLPVectorization = false;
+    auto pb = llvm::PassBuilder{tm.get(), pto};
     pb.registerModuleAnalyses(mam);
     pb.registerCGSCCAnalyses(cgam);
     pb.registerFunctionAnalyses(fam);
@@ -181,8 +197,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
             fn.eraseFromParent();
             continue;
         }
-        auto builtin = fn.hasFnAttribute("mttr.kind") && fn.getFnAttribute("mttr.kind").getValueAsString() == "builtin";
-        if (fn.isIntrinsic() || builtin) continue;
+        if (fn.isIntrinsic() || expect(fn, "builtin") || expect(fn, "visible")) continue;
         failed = true;
         llvm::errs() << "unresolved device symbol in " << key << ": " << llvm::demangle(fn.getName()) << "\n";
     }
@@ -247,10 +262,29 @@ auto link(int argc, char* argv[]) -> int {
     for (auto i = 0uz; i < n; ++i) names[i] = unit.entries[i].fn->getName().str();
 
     auto results = std::vector<llvm::SmallVector<char, 0>>(n);
+    auto done = 0uz;
+    auto log_mu = std::mutex{};
+    auto tty = llvm::sys::Process::StandardOutIsDisplayed();
     auto pool = llvm::DefaultThreadPool{};
     for (auto i = 0uz; i < n; ++i)
-        pool.async([&, i] { results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind); });
+        pool.async([&, i] {
+            results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind);
+            auto lock = std::scoped_lock{log_mu};
+            auto line = std::format("[{}/{}] Compiling MTTR kernel {}", ++done, n, unit.entries[i].key);
+            if (tty) {
+                if (auto cols = llvm::sys::Process::StandardOutColumns(); cols > 4 && line.size() >= cols)
+                    line = line.substr(0, cols - 4) + "...";
+                llvm::outs() << "\r\x1b[2K" << line;
+            } else {
+                llvm::outs() << line << "\n";
+            }
+            llvm::outs().flush();
+        });
     pool.wait();
+    if (tty) {
+        llvm::outs() << "\n";
+        llvm::outs().flush();
+    }
 
     return finish();
 }

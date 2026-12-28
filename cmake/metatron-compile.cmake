@@ -134,8 +134,6 @@ function(mttr_compile target)
     foreach(dir IN LISTS CMAKE_CXX_IMPLICIT_INCLUDE_DIRECTORIES)
         if(dir MATCHES "/lib/gcc/|/resource-root/")
             continue()
-        elseif(APPLE AND CMAKE_OSX_SYSROOT AND dir MATCHES "/usr/include$")
-            continue()
         elseif(dir MATCHES "libSystem|glibc|/usr/include$")
             list(APPEND compile_flags -idirafter "${dir}")
         else()
@@ -167,10 +165,10 @@ function(mttr_compile target)
                 "$<$<BOOL:${def_expr}>:-D$<JOIN:${def_expr},;-D>>"
                 -MD -MF "${dep}"
                 -c "${src}" -o "${bc}"
-            DEPENDS "${src}"
+            DEPENDS "${src}" $<TARGET_FILE:mttr::compiler>
             DEPFILE "${dep}"
             COMMAND_EXPAND_LISTS
-            COMMENT "Compiling device bitcode ${name}"
+            COMMENT "Compiling MTTR object ${name}"
             VERBATIM
         )
         list(APPEND objs "${bc}")
@@ -188,8 +186,9 @@ function(mttr_compile target)
             ${objs}
             -o "${pack}"
             -e "${embed}"
-        DEPENDS ${objs}
-        COMMENT "Linking device shaders ${target}"
+        DEPENDS ${objs} $<TARGET_FILE:mttr::compiler>
+        COMMENT "Linking MTTR kernels ${target}"
+        USES_TERMINAL
         VERBATIM
     )
     set_source_files_properties("${embed}" PROPERTIES

@@ -5,6 +5,7 @@
 #include <clang/AST/DeclTemplate.h>
 #include <clang/AST/GlobalDecl.h>
 #include <clang/AST/Mangle.h>
+#include <clang/AST/RecursiveASTVisitor.h>
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/DiagnosticIDs.h>
 #include <clang/Basic/DiagnosticOptions.h>
@@ -81,9 +82,71 @@ struct Attributes final : clang::ParsedAttrInfo {
     auto handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::ParsedAttr const& attr) const -> AttrHandling override;
 };
 
-struct EmitAction final : clang::EmitLLVMOnlyAction {
+struct Inline_Visitor final : clang::RecursiveASTVisitor<Inline_Visitor> {
+    llvm::Module& mod;
+    clang::MangleContext& mc;
+    clang::SourceManager const& sm;
+
+    Inline_Visitor(llvm::Module& mod, clang::MangleContext& mc, clang::SourceManager const& sm);
+    auto shouldVisitTemplateInstantiations() const -> bool;
+    auto mark(clang::FunctionDecl* fd) -> void;
+    auto TraverseDecl(clang::Decl* d) -> bool;
+    auto VisitLambdaExpr(clang::LambdaExpr* e) -> bool;
+    auto VisitFunctionDecl(clang::FunctionDecl* fd) -> bool;
+};
+
+struct Emit_Action final : clang::EmitLLVMOnlyAction {
     auto EndSourceFileAction() -> void override;
 };
+
+Inline_Visitor::Inline_Visitor(llvm::Module& mod, clang::MangleContext& mc, clang::SourceManager const& sm)
+: mod(mod), mc(mc), sm(sm) {}
+
+auto Inline_Visitor::shouldVisitTemplateInstantiations() const -> bool { return true; }
+
+auto Inline_Visitor::mark(clang::FunctionDecl* fd) -> void {
+    if (!fd || fd->isDependentContext() || !fd->hasBody()) return;
+    if (llvm::isa<clang::CXXConstructorDecl>(fd) || llvm::isa<clang::CXXDestructorDecl>(fd)) return;
+    auto name = std::string{};
+    auto os = llvm::raw_string_ostream{name};
+    mc.mangleName(clang::GlobalDecl{fd}, os);
+    if (auto* fn = mod.getFunction(name); fn && !fn->isDeclaration()) {
+        fn->removeFnAttr(llvm::Attribute::NoInline);
+        fn->addFnAttr(llvm::Attribute::AlwaysInline);
+    }
+}
+
+auto Inline_Visitor::TraverseDecl(clang::Decl* d) -> bool {
+    if (!d) return true;
+    if (d->getLocation().isValid() && sm.isInSystemHeader(d->getLocation())) return true;
+    return clang::RecursiveASTVisitor<Inline_Visitor>::TraverseDecl(d);
+}
+
+auto Inline_Visitor::VisitLambdaExpr(clang::LambdaExpr* e) -> bool {
+    if (auto* op = e->getCallOperator()) {
+        if (auto* ftd = op->getDescribedFunctionTemplate()) {
+            for (auto* spec : ftd->specializations()) {
+                mark(spec);
+                TraverseDecl(spec);
+            }
+        } else {
+            mark(op);
+        }
+    }
+    return true;
+}
+
+auto Inline_Visitor::VisitFunctionDecl(clang::FunctionDecl* fd) -> bool {
+    if (fd->isDependentContext() || !fd->hasBody()) return true;
+    for (auto* p : fd->parameters()) {
+        auto* rd = p->getType().getNonReferenceType()->getAsCXXRecordDecl();
+        if (rd && rd->isLambda()) {
+            mark(fd);
+            break;
+        }
+    }
+    return true;
+}
 
 Attributes::Attributes() {
     OptArgs = 0;
@@ -139,7 +202,7 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
     return AttributeApplied;
 }
 
-auto EmitAction::EndSourceFileAction() -> void {
+auto Emit_Action::EndSourceFileAction() -> void {
     clang::EmitLLVMOnlyAction::EndSourceFileAction();
     auto mod = takeModule();
     if (!mod) return;
@@ -156,14 +219,28 @@ auto EmitAction::EndSourceFileAction() -> void {
         fn->addFnAttr("mttr.key", key);
         if (dim) fn->addFnAttr("mttr.dim", std::to_string(dim));
     };
+
+    auto policy = ci.getASTContext().getPrintingPolicy();
     for (auto& [fd, kind, key, dim] : marked) {
         if (auto* ftd = fd->getDescribedFunctionTemplate()) {
-            for (auto* spec : ftd->specializations()) stamp(spec, kind, key, dim);
+            for (auto* spec : ftd->specializations()) {
+                if (kind == "builtin") {
+                    stamp(spec, kind, key, dim);
+                } else {
+                    auto full = key;
+                    auto os = llvm::raw_string_ostream{full};
+                    clang::printTemplateArgumentList(os, spec->getTemplateSpecializationArgs()->asArray(), policy);
+                    stamp(spec, kind, full, dim);
+                }
+            }
         } else {
             stamp(fd, kind, key, dim);
         }
     }
     marked.clear();
+
+    auto visitor = Inline_Visitor{*mod, *mc, ci.getSourceManager()};
+    visitor.TraverseDecl(ci.getASTContext().getTranslationUnitDecl());
 
     auto ec = std::error_code{};
     auto out = llvm::raw_fd_ostream{ci.getFrontendOpts().OutputFile, ec, llvm::sys::fs::OF_None};
@@ -194,6 +271,7 @@ auto compile(int argc, char* argv[]) -> int {
     auto res = resource_directory();
     auto args = std::vector<char const*>{
         "clang++",
+        "-nostdlibinc",
         "-resource-dir",
         res.c_str(),
         "-fno-exceptions",
@@ -231,7 +309,7 @@ auto compile(int argc, char* argv[]) -> int {
     ci.createDiagnostics();
     if (!ci.hasDiagnostics()) return 1;
 
-    auto action = EmitAction{};
+    auto action = Emit_Action{};
     return ci.ExecuteAction(action) ? 0 : 1;
 }
 
