@@ -9,14 +9,14 @@ namespace mttr::render {
 struct Sampler final : core::protocol<Independent_Sampler, Halton_Sampler, Z_Sobol_Sampler> {
     using protocol::protocol;
 
-    auto start(Sampler_Context& ctx) const noexcept -> void;
+    auto start(Sampler_Context& ctx, uv2 pixel, uv2 size, u32 idx, u32 spp) const noexcept -> void;
     auto generate_1d(Sampler_Context& ctx) const noexcept -> f32;
     auto generate_2d(Sampler_Context& ctx) const noexcept -> fv2;
     auto generate_pixel_2d(Sampler_Context& ctx) const noexcept -> fv2;
 };
 
-auto inline Sampler::start(Sampler_Context& ctx) const noexcept -> void {
-    visit([&](auto* p) noexcept { p->start(ctx); });
+auto inline Sampler::start(Sampler_Context& ctx, uv2 pixel, uv2 size, u32 idx, u32 spp) const noexcept -> void {
+    visit([&](auto* p) noexcept { p->start(ctx, pixel, size, idx, spp); });
 }
 
 auto inline Sampler::generate_1d(Sampler_Context& ctx) const noexcept -> f32 {
@@ -34,13 +34,13 @@ auto inline Sampler::generate_pixel_2d(Sampler_Context& ctx) const noexcept -> f
 struct Generator final {
     Sampler sampler;
     Sampler_Context ctx;
-    auto start() noexcept -> void;
+    auto start(uv2 pixel, uv2 size, u32 idx, u32 spp) noexcept -> void;
     auto generate_1d() noexcept -> f32;
     auto generate_2d() noexcept -> fv2;
     auto generate_pixel_2d() noexcept -> fv2;
 };
 
-auto inline Generator::start() noexcept -> void { sampler.start(ctx); }
+auto inline Generator::start(uv2 pixel, uv2 size, u32 idx, u32 spp) noexcept -> void { sampler.start(ctx, pixel, size, idx, spp); }
 auto inline Generator::generate_1d() noexcept -> f32 { return sampler.generate_1d(ctx); }
 auto inline Generator::generate_2d() noexcept -> fv2 { return sampler.generate_2d(ctx); }
 auto inline Generator::generate_pixel_2d() noexcept -> fv2 { return sampler.generate_pixel_2d(ctx); }

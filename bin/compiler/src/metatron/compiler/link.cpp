@@ -1,6 +1,8 @@
+#include <metatron/compiler/alloca.hpp>
 #include <metatron/compiler/compile.hpp>
 #include <metatron/compiler/legalize.hpp>
 #include <metatron/compiler/memory.hpp>
+#include <metatron/compiler/shader.hpp>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
@@ -103,6 +105,11 @@ auto collect(Unit& unit) -> void {
         entries.push_back({*kind, std::move(key), &fn});
     }
     std::ranges::sort(entries, {}, &Entry::key);
+    auto visible_sbt = 0u;
+    auto hit_sbt = 1u;
+    for (auto& [kind, _, fn] : entries)
+        if (kind == Kind::visible) fn->addFnAttr("mttr.sbt", std::to_string(visible_sbt++));
+        else if (kind == Kind::anyhit || kind == Kind::intersection) fn->addFnAttr("mttr.sbt", std::to_string(hit_sbt++));
 }
 
 auto reach(std::span<llvm::Function* const> roots) -> llvm::SmallPtrSet<llvm::Constant*, 32> {
@@ -205,8 +212,10 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     pb.crossRegisterProxies(lam, fam, cgam, mam);
     auto mpm = pb.buildPerModuleDefaultPipeline(llvm::OptimizationLevel::O2);
     auto fpm = llvm::FunctionPassManager{};
+    fpm.addPass(Shader_Pass{});
     fpm.addPass(llvm::InferAddressSpacesPass{4u});
     fpm.addPass(Expand_Memory_Pass{});
+    fpm.addPass(llvm::InferAddressSpacesPass{4u});
     fpm.addPass(llvm::LoopUnrollPass{});
     fpm.addPass(llvm::SROAPass{llvm::SROAOptions::ModifyCFG});
     fpm.addPass(llvm::InstCombinePass{});
@@ -219,6 +228,8 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     fpm.addPass(llvm::FixIrreduciblePass{});
     fpm.addPass(llvm::StructurizeCFGPass{false});
     fpm.addPass(Shrink_Load_Pass{});
+    fpm.addPass(Alloca_Pass{});
+    fpm.addPass(llvm::InstCombinePass{});
     fpm.addPass(Legalize_Pass{});
     mpm.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(fpm)));
     mpm.run(*mod, mam);

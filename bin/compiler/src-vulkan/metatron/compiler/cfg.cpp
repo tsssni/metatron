@@ -1,5 +1,4 @@
 #include <metatron/compiler/cfg.hpp>
-#include <metatron/compiler/compile.hpp>
 #include <llvm/ADT/ArrayRef.h>
 #include <llvm/ADT/PostOrderIterator.h>
 #include <llvm/ADT/STLFunctionalExtras.h>
@@ -8,6 +7,7 @@
 #include <llvm/Analysis/PostDominators.h>
 #include <llvm/IR/Dominators.h>
 #include <llvm/IR/Instructions.h>
+#include <llvm/Support/ErrorHandling.h>
 #include <cstdint>
 
 namespace mttr::cfg {
@@ -57,7 +57,7 @@ auto merge(
     if (common) return common;
     if (!in_body(t) && in_body(f)) return f;
     if (!in_body(f) && in_body(t)) return t;
-    fatal(br, "selection header has no in-loop merge block");
+    llvm::report_fatal_error("selection header has no in-loop merge block");
 }
 
 }
@@ -74,7 +74,7 @@ auto plan(llvm::Function& fn) -> Plan {
         auto* hdr = loop->getHeader();
         auto* ex = loop->getUniqueExitBlock();
         auto* la = loop->getLoopLatch();
-        if (!ex || !la) fatal(hdr->getTerminator(), "failed to normalize loop structure");
+        if (!ex || !la) llvm::report_fatal_error("failed to normalize loop structure");
         res.loops[hdr] = {ex, la};
         loop_list.push_back({hdr, ex, la});
         if (auto* br = llvm::dyn_cast<llvm::CondBrInst>(la->getTerminator())) {

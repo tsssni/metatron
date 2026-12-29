@@ -22,6 +22,8 @@ struct cartesian final {
     constexpr cartesian(Ts... tags) noexcept : tags(tags...) {}
 
     auto index() const noexcept -> usize;
+    template<typename F>
+    auto table() const noexcept -> auto const&;
     template<typename F, typename... Args>
     auto operator()(F&& f, Args&&... args) const noexcept -> void;
 };
@@ -47,8 +49,8 @@ auto cartesian<Ts...>::index() const noexcept -> usize {
 }
 
 template<polymorphic... Ts>
-template<typename F, typename... Args>
-auto cartesian<Ts...>::operator()(F&& f, Args&&... args) const noexcept -> void {
+template<typename F>
+auto cartesian<Ts...>::table() const noexcept -> auto const& {
     auto static constexpr sizes = std::array<usize, sizeof...(Ts)>{Ts::ts::size...};
     auto static constexpr strides = [] {
         auto s = std::array<usize, sizeof...(Ts)>{};
@@ -60,7 +62,7 @@ auto cartesian<Ts...>::operator()(F&& f, Args&&... args) const noexcept -> void 
         return s;
     }();
 
-    auto static constexpr table = []<usize... Is>(std::index_sequence<Is...>) {
+    auto static constexpr entries = []<usize... Is>(std::index_sequence<Is...>) {
         using Fn = std::remove_cvref_t<F>;
         auto entry = []<usize I>() {
             return []<usize... Js>(std::index_sequence<Js...>) {
@@ -69,8 +71,7 @@ auto cartesian<Ts...>::operator()(F&& f, Args&&... args) const noexcept -> void 
         };
         return std::array{entry.template operator()<Is>()...};
     }(std::make_index_sequence<total>{});
-
-    table[index()](std::forward<Args>(args)...);
+    return entries;
 }
 
 template<auto F, typename C, typename D>

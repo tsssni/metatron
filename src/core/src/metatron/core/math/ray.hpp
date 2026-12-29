@@ -9,7 +9,6 @@ struct Ray final {
 };
 
 struct Ray_Differential final {
-    Ray r;
     Ray rx;
     Ray ry;
 };

@@ -1,16 +1,13 @@
 #pragma once
 #include <metatron/core/infra/vector.hpp>
+#include <array>
 
 namespace mttr::render {
 
 struct Sampler_Context final {
-    uv4 data;
-    uv2 pixel;
-    uv2 size;
-    u32 idx;
-    u32 spp;
-    u32 dim;
-    u32 seed;
+    std::array<u32, 4> data{};
+    u32 dim = 0;
+    u32 seed = 0;
 };
 
 }

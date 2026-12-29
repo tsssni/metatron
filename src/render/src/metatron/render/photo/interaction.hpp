@@ -9,7 +9,8 @@ struct Lens_Interaction final {
 };
 
 struct Camera_Interaction final {
-    core::Ray_Differential ray_differential;
+    core::Ray r;
+    core::Ray_Differential diff;
     f32 pdf;
 };
 

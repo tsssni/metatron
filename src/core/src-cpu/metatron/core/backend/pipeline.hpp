@@ -3,6 +3,12 @@
 
 namespace mttr::core {
 
+template<polymorphic... Ts>
+template<typename F, typename... Args>
+auto cartesian<Ts...>::operator()(F&&, Args&&... args) const noexcept -> void {
+    table<F>()[index()](std::forward<Args>(args)...);
+}
+
 struct pipenc::contents final {
     recorder* r;
 };

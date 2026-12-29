@@ -53,7 +53,6 @@ auto constexpr operator|(T&& lhs, Transform const& rhs) noexcept {
         return r;
     } else if constexpr (std::same_as<Type, Ray_Differential>) {
         auto ray = lhs;
-        ray.r = lhs.r | rhs;
         ray.rx = lhs.rx | rhs;
         ray.ry = lhs.ry | rhs;
         return ray;
@@ -73,7 +72,6 @@ auto constexpr operator^(T&& lhs, Transform const& rhs) noexcept {
         return r;
     } else if constexpr (std::same_as<Type, Ray_Differential>) {
         auto ray = lhs;
-        ray.r = lhs.r ^ rhs;
         ray.rx = lhs.rx ^ rhs;
         ray.ry = lhs.ry ^ rhs;
         return ray;

@@ -19,12 +19,12 @@ Z_Sobol_Sampler::Z_Sobol_Sampler() noexcept {
     file.close();
 }
 
-auto Z_Sobol_Sampler::start(Sampler_Context& ctx) const noexcept -> void {
-    auto log2_spp = u32(core::log2i(std::bit_ceil(core::max(1u, ctx.spp))));
-    auto res = std::bit_ceil(u32(core::max(ctx.size)));
+auto Z_Sobol_Sampler::start(Sampler_Context& ctx, uv2 pixel, uv2 size, u32 idx, u32 spp) const noexcept -> void {
+    auto log2_spp = u32(core::log2i(std::bit_ceil(core::max(1u, spp))));
+    auto res = std::bit_ceil(u32(core::max(size)));
     auto log4_spp = (log2_spp + 1) / 2;
     auto base4_digits = core::log2i(res) + log4_spp;
-    auto morton_idx = (u64(core::morton_encode(ctx.pixel)) << log2_spp) | u64(ctx.idx);
+    auto morton_idx = (u64(core::morton_encode(pixel)) << log2_spp) | u64(idx);
 
     ctx.data[0] = log2_spp;
     ctx.data[1] = base4_digits;

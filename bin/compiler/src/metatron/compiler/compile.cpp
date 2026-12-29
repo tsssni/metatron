@@ -141,7 +141,18 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
             return AttributeNotApplied;
         }
     }
-    if (kind == "visible") fd->addAttr(clang::NoInlineAttr::CreateImplicit(s.Context, attr));
+    if (kind == "visible") {
+        auto ok = fd->getReturnType()->isVoidType()
+            && fd->getNumParams() == 1
+            && fd->getParamDecl(0)->getType()->isLValueReferenceType()
+            && !fd->getParamDecl(0)->getType().getNonReferenceType().isConstQualified();
+        if (!ok) {
+            auto id = s.Diags.getCustomDiagID(clang::DiagnosticsEngine::Error, "'mttr::visible' expects signature (P&) -> void");
+            s.Diag(fd->getLocation(), id);
+            return AttributeNotApplied;
+        }
+        fd->addAttr(clang::NoInlineAttr::CreateImplicit(s.Context, attr));
+    }
     if (kind != "builtin") {
         if (fd->isInAnonymousNamespace()) deferred.push_back(fd);
         else fd->addAttr(clang::SYCLExternalAttr::CreateImplicit(s.Context, attr));
@@ -190,6 +201,7 @@ auto Emit_Action::EndSourceFileAction() -> void {
     auto& ci = getCompilerInstance();
     auto mc = std::unique_ptr<clang::MangleContext>{ci.getASTContext().createMangleContext()};
     auto used = std::vector<llvm::GlobalValue*>{};
+
     auto stamp = [&](clang::FunctionDecl* fd, std::string_view kind, std::string_view key, std::uint32_t dim) {
         auto name = std::string{};
         auto os = llvm::raw_string_ostream{name};
@@ -199,11 +211,15 @@ auto Emit_Action::EndSourceFileAction() -> void {
         fn->addFnAttr("mttr.kind", kind);
         fn->addFnAttr("mttr.key", key);
         if (dim) fn->addFnAttr("mttr.dim", std::to_string(dim));
+        if (kind == "visible") {
+            auto pt = fd->getParamDecl(0)->getType().getNonReferenceType();
+            fn->addFnAttr("mttr.payload", std::to_string(ci.getASTContext().getTypeSizeInChars(pt).getQuantity()));
+        }
         if (kind != "builtin" && fn->hasLocalLinkage()) used.push_back(fn);
     };
 
     auto policy = ci.getASTContext().getPrintingPolicy();
-    for (auto& [fd, kind, key, dim] : marked) {
+    for (auto& [fd, kind, key, dim] : marked)
         if (auto* ftd = fd->getDescribedFunctionTemplate()) {
             for (auto* spec : ftd->specializations()) {
                 if (kind == "builtin") {
@@ -218,7 +234,6 @@ auto Emit_Action::EndSourceFileAction() -> void {
         } else {
             stamp(fd, kind, key, dim);
         }
-    }
     if (!used.empty()) llvm::appendToCompilerUsed(*mod, used);
     marked.clear();
     deferred.clear();
@@ -283,21 +298,6 @@ auto Dumper::write(llvm::StringRef key, llvm::StringRef ext, llvm::Module const&
     auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_Text};
     if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
     mod.print(os, nullptr);
-}
-
-[[noreturn]] auto fatal(llvm::Instruction const* inst, llvm::Twine msg, llvm::StringRef hint) -> void {
-    auto out = std::string{};
-    auto os = llvm::raw_string_ostream{out};
-    auto key = inst->getFunction()->getFnAttribute("mttr.key").getValueAsString();
-    os << msg << " in '" << (key.empty() ? inst->getFunction()->getName() : key) << "'";
-    if (auto dl = inst->getDebugLoc()) {
-        os << "\n  at ";
-        dl.print(os);
-    }
-    os << "\n  ir:";
-    inst->print(os);
-    if (!hint.empty()) os << "\n  hint: " << hint;
-    llvm::report_fatal_error(llvm::Twine{out});
 }
 
 auto compile(int argc, char* argv[]) -> int {

@@ -122,7 +122,6 @@ function(mttr_compile target)
     endif()
     set(compile_flags
         -std=c++${cxx_std}
-        -gline-tables-only
         -fmacro-prefix-map=${CMAKE_SOURCE_DIR}=${target}
     )
     if(APPLE AND CMAKE_OSX_SYSROOT)

@@ -1,5 +1,5 @@
-#include <metatron/compiler/compile.hpp>
 #include <metatron/compiler/cfg.hpp>
+#include <metatron/compiler/compile.hpp>
 #include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/PointerIntPair.h>
 #include <llvm/ADT/SmallVector.h>
@@ -7,6 +7,7 @@
 #include <llvm/IR/DataLayout.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
+#include <llvm/IR/GlobalVariable.h>
 #include <llvm/IR/Instructions.h>
 #include <llvm/IR/Module.h>
 #include <llvm/Support/ErrorHandling.h>
@@ -34,6 +35,11 @@ struct Heap final {
     std::uint32_t tlas = 0;
     std::uint32_t sampler = 0;
     std::uint32_t push_ctx = 0;
+    std::uint32_t hit_attr = 0;
+    std::uint32_t shader_record = 0;
+    std::uint32_t ray_payload = 0;
+    std::uint32_t incoming_callable = 0;
+    llvm::DenseMap<llvm::GlobalVariable*, std::uint32_t> globals{};
 };
 
 struct Builder final {
@@ -76,6 +82,7 @@ struct Builder final {
     auto global_var(spv::StorageClass sc, std::uint32_t pointee_t) -> std::uint32_t;
     auto descriptor_array(std::uint32_t elem_t, std::uint32_t binding) -> std::uint32_t;
     auto init_heap() -> void;
+    auto init_rt(llvm::Module& mod, Kind kind) -> void;
     auto builtin_var(spv::BuiltIn bi, std::uint32_t ty) -> std::uint32_t;
 
     auto emit_entry(llvm::Function& entry, Kind kind, std::uint32_t fn_id) -> void;
@@ -240,6 +247,42 @@ auto Builder::init_heap() -> void {
     heap.push_ctx = global_var(spv::StorageClass::PushConstant, pc_t);
 }
 
+auto Builder::init_rt(llvm::Module& mod, Kind kind) -> void {
+    auto f32_t = intern_type(spv::Op::OpTypeFloat, 32u);
+    auto u32_t = intern_type(spv::Op::OpTypeInt, 32u, 0u);
+    auto u64_t = intern_type(spv::Op::OpTypeInt, 64u, 0u);
+    auto v2f_t = intern_type(spv::Op::OpTypeVector, f32_t, 2u);
+
+    for (auto& gv : mod.globals()) {
+        if (gv.getAddressSpace() != addrspace_callable) continue;
+        auto ty = type_of(gv.getValueType());
+        auto name = gv.getName();
+        if (name == "mttr.callable.in") {
+            heap.incoming_callable = global_var(spv::StorageClass::IncomingCallableDataKHR, ty);
+            heap.globals[&gv] = heap.incoming_callable;
+        } else if (name.consume_front("mttr.callable.out.")) {
+            auto loc = 0u;
+            if (name.getAsInteger(10, loc)) llvm::report_fatal_error("invalid callable payload location");
+            auto var = global_var(spv::StorageClass::CallableDataKHR, ty);
+            inst(annotations, spv::Op::OpDecorate, var, spv::Decoration::Location, loc);
+            heap.globals[&gv] = var;
+        }
+    }
+
+    if (kind == Kind::raygen) {
+        heap.ray_payload = global_var(spv::StorageClass::RayPayloadKHR, u32_t);
+        inst(annotations, spv::Op::OpDecorate, heap.ray_payload, spv::Decoration::Location, 0u);
+        heap.hit_attr = global_var(spv::StorageClass::HitObjectAttributeEXT, v2f_t);
+    } else if (kind == Kind::anyhit || kind == Kind::intersection) {
+        heap.hit_attr = global_var(spv::StorageClass::HitAttributeKHR, v2f_t);
+        auto srb_t = id();
+        inst(types, spv::Op::OpTypeStruct, srb_t, u64_t);
+        inst(annotations, spv::Op::OpDecorate, srb_t, spv::Decoration::Block);
+        inst(annotations, spv::Op::OpMemberDecorate, srb_t, 0u, spv::Decoration::Offset, 0u);
+        heap.shader_record = global_var(spv::StorageClass::ShaderRecordBufferKHR, srb_t);
+    }
+}
+
 auto Builder::builtin_var(spv::BuiltIn bi, std::uint32_t ty) -> std::uint32_t {
     auto key = std::uint32_t(bi);
     if (auto it = builtin_vars.find(key); it != builtin_vars.end()) return it->second;
@@ -320,9 +363,7 @@ auto Builder::finish(llvm::StringRef key) const -> llvm::SmallVector<char, 0> {
     return out;
 }
 
-}
-
-auto emit(llvm::Module& mod, llvm::Function& entry, Kind kind) -> llvm::SmallVector<char, 0> {
+auto init_module(Builder& b) -> void {
     auto constexpr caps = std::array{
         spv::Capability::Shader,
         spv::Capability::Int8,
@@ -358,15 +399,21 @@ auto emit(llvm::Module& mod, llvm::Function& entry, Kind kind) -> llvm::SmallVec
         "SPV_EXT_shader_atomic_float_min_max",
     };
 
-    auto plan = cfg::plan(entry);
-    auto b = Builder{mod.getDataLayout()};
     for (auto c : caps) b.inst(b.capabilities, spv::Op::OpCapability, c);
     for (auto e : exts) b.inst(b.extensions, spv::Op::OpExtension, e);
-
     b.glsl_ext = b.id();
     b.inst(b.imports, spv::Op::OpExtInstImport, b.glsl_ext, "GLSL.std.450");
     b.inst(b.memory_model, spv::Op::OpMemoryModel, spv::AddressingModel::PhysicalStorageBuffer64, spv::MemoryModel::Vulkan);
+}
+
+}
+
+auto emit(llvm::Module& mod, llvm::Function& entry, Kind kind) -> llvm::SmallVector<char, 0> {
+    auto plan = cfg::plan(entry);
+    auto b = Builder{mod.getDataLayout()};
+    init_module(b);
     b.init_heap();
+    b.init_rt(mod, kind);
 
     auto void_t = b.intern_type(spv::Op::OpTypeVoid);
     auto bool_t = b.intern_type(spv::Op::OpTypeBool);

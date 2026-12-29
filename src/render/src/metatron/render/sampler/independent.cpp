@@ -3,9 +3,9 @@
 
 namespace mttr::render {
 
-auto Independent_Sampler::start(Sampler_Context& ctx) const noexcept -> void {
-    auto seed = core::murmur_hash(ctx.pixel, ctx.idx, ctx.seed);
-    auto inc = (core::murmur_hash(ctx.seed, ctx.pixel) << 1) | 1ull;
+auto Independent_Sampler::start(Sampler_Context& ctx, uv2 pixel, uv2, u32 idx, u32) const noexcept -> void {
+    auto seed = core::murmur_hash(pixel, idx, ctx.seed);
+    auto inc = (core::murmur_hash(ctx.seed, pixel) << 1) | 1ull;
     auto state = 0ull;
     state = state * 6364136223846793005ull + inc;
     state += seed;
