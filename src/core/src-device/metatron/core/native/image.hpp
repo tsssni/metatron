@@ -31,7 +31,7 @@ namespace storage {
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 image<R, dims, usage, unique>::pixel::operator R() const noexcept {
-    auto coord = device::pack(uv4{xyzw});
+    auto coord = device::pack(xyzw);
     if constexpr ((usage & storage) == 0) return device::unpack(device::image::sampled::load(idx, u32(dims), coord));
     else if constexpr (std::same_as<R, fv4>) return device::unpack(device::image::storage::fload(idx, u32(dims), coord));
     else if constexpr (std::same_as<R, iv4>) return device::unpack(device::image::storage::sload(idx, u32(dims), coord));
@@ -41,7 +41,7 @@ image<R, dims, usage, unique>::pixel::operator R() const noexcept {
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::pixel::operator=(R const& v) noexcept -> pixel& requires((usage & storage) != 0) {
-    auto coord = device::pack(uv4{xyzw});
+    auto coord = device::pack(xyzw);
     if constexpr (std::same_as<R, fv4>) device::image::storage::fstore(idx, u32(dims), coord, device::pack(v));
     else if constexpr (std::same_as<R, iv4>) device::image::storage::sstore(idx, u32(dims), coord, device::pack(v));
     else device::image::storage::ustore(idx, u32(dims), coord, device::pack(v));
@@ -50,12 +50,12 @@ auto image<R, dims, usage, unique>::pixel::operator=(R const& v) noexcept -> pix
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::size(i32 mip) const noexcept -> uzv3 {
+auto image<R, dims, usage, unique>::size(i32 mip) const noexcept -> uv3 {
     auto s = [&] {
         if constexpr ((usage & sampled) != 0) return device::image::sampled::size(idx, u32(dims), mip);
         else return device::image::storage::size(idx, u32(dims));
     }();
-    return {usize(s[0]), usize(s[1]), usize(s[2])};
+    return device::unpack(s);
 }
 
 template<typename R, usize dims, usize usage, bool unique>
@@ -72,8 +72,8 @@ auto image<R, dims, usage, unique>::operator[](fv3 uvw) const noexcept -> R requ
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::operator[](uzv3 xyz) const noexcept -> R {
-    auto xyzw = dims == 2 ? uzv4{xyz[0], xyz[1], 0, xyz[2]} : uzv4{xyz[0], xyz[1], xyz[2], 0};
+auto image<R, dims, usage, unique>::operator[](uv3 xyz) const noexcept -> R {
+    auto xyzw = dims == 2 ? uv4{xyz[0], xyz[1], 0, xyz[2]} : uv4{xyz[0], xyz[1], xyz[2], 0};
     return R{pixel{idx, xyzw}};
 }
 

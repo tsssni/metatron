@@ -15,9 +15,9 @@ struct Ray_Differential final {
 };
 
 struct Ray_Context final {
+    fv4 lambda{};
     Ray r{};
     fv3 n{};
-    fv4 lambda{};
     bool inside{};
 };
 

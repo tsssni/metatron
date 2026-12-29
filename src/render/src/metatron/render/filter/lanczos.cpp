@@ -15,7 +15,7 @@ struct Context final {
 [[mttr::kernel]] auto weight(Context& ctx, uv2 px, uv2) noexcept -> void {
     auto p = (fv2{px} + 0.5f) / fv2{ctx.weights.size()} * (2.f * ctx.radius) - ctx.radius;
     auto w = core::windowed_sinc(p[0], ctx.tau) * core::windowed_sinc(p[1], ctx.tau);
-    ctx.weights[uzv3{px, 0}] = fv4{core::abs(w), 0.f, 0.f, 0.f};
+    ctx.weights[uv3{px, 0}] = fv4{core::abs(w), 0.f, 0.f, 0.f};
 }
 
 }

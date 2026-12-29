@@ -37,6 +37,10 @@
 #include <llvm/Transforms/Scalar/LoopUnrollPass.h>
 #include <llvm/Transforms/Scalar/SROA.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
+#include <llvm/Transforms/Scalar/StructurizeCFG.h>
+#include <llvm/Transforms/Utils/FixIrreducible.h>
+#include <llvm/Transforms/Utils/LowerSwitch.h>
+#include <llvm/Transforms/Vectorize/LoadStoreVectorizer.h>
 #include <magic_enum/magic_enum.hpp>
 #include <getopt.h>
 #include <algorithm>
@@ -217,6 +221,11 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     fpm.addPass(llvm::DSEPass{});
     fpm.addPass(llvm::SimplifyCFGPass{});
     fpm.addPass(llvm::InferAddressSpacesPass{4u});
+    fpm.addPass(llvm::LoadStoreVectorizerPass{});
+    fpm.addPass(llvm::LowerSwitchPass{});
+    fpm.addPass(llvm::FixIrreduciblePass{});
+    fpm.addPass(llvm::StructurizeCFGPass{false});
+    fpm.addPass(Shrink_Load_Pass{});
     mpm.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(fpm)));
     mpm.run(*mod, mam);
 

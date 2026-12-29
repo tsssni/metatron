@@ -74,12 +74,12 @@ auto memonc::generate_mipmap(filterable auto const& img) noexcept -> void {
                             auto sy = min(p[1] * 2 + dy, ph - 1);
                             auto sz = min(p[2] * 2 + dz, pd - 1);
                             auto v = fv4{};
-                            d->load(*d, {sx, sy, sz, m - 1}, (void*)&v);
+                            d->load(*d, {u32(sx), u32(sy), u32(sz), u32(m - 1)}, (void*)&v);
                             sum += v;
                             cnt += 1.f;
                         }
                 auto avg = sum / cnt;
-                d->store(*d, {p[0], p[1], p[2], m}, (void const*)&avg);
+                d->store(*d, {u32(p[0]), u32(p[1]), u32(p[2]), u32(m)}, (void const*)&avg);
             });
         }
     });

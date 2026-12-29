@@ -100,7 +100,7 @@ auto Nanovdb_Volume::to_index(fv3 const& pos) const noexcept -> iv3 {
     return core::floor(from_pnanovdb(pnanovdb_grid_world_to_indexf(buf, grid, &v)));
 }
 
-auto Nanovdb_Volume::dimensions() const noexcept -> uzv3 {
+auto Nanovdb_Volume::dimensions() const noexcept -> uv3 {
     auto b = index_bbox(make_buf(storage));
     return (b.p_max - b.p_min) + 1;
 }

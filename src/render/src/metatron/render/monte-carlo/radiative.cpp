@@ -21,11 +21,12 @@ struct Path final {
 };
 
 struct Shadow final {
-    core::Ray ray;
     Medium medium;
     core::Transform const* medium_to_render;
 
+    core::Ray ray;
     f32 t{0.f};
+
     fv4 gamma{0.f};
     fv4 mis_d{0.f};
     fv4 mis_l{0.f};
@@ -97,7 +98,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
 
     auto vpdf = [&](auto const& med, fv3 const& p) noexcept -> f32 {
         auto dims = med.power.dimensions();
-        if (path.mis_e == fv4{0.f} || !path.ctx.inside || div->emitter_idx == ~0u || core::prod(dims) == 0uz)
+        if (path.mis_e == fv4{0.f} || !path.ctx.inside || div->emitter_idx == ~0u || core::prod(dims) == 0u)
             return 0.f;
         auto ijk = med.power.to_index(p);
         if (!med.power.inside(ijk)) return 0.f;
@@ -290,7 +291,7 @@ template<Intersectable Shape, Participating Medium>
     intr.n = core::normalize(intr.n | *lt);
     intr.gn = core::normalize(intr.gn | *lt);
 
-    auto l_ctx = core::Ray_Context{r, n, lambda, !acc.front};
+    auto l_ctx = core::Ray_Context{lambda, r, n, !acc.front};
     auto& medium = *sh.medium.template data<Medium>();
     auto seg = core::min(intr.t, sh.t);
     auto iter = medium.begin(l_ctx ^ *sh.medium_to_render, seg);
@@ -339,7 +340,7 @@ template<Intersectable Shape, Participating Medium>
 
     auto sp = Generator{ctx.sampler, {{}, px, size, ctx.sample_index, ctx.film->spp, 0, ctx.seed}};
     sp.start();
-    auto fixel = (*ctx.film)(ctx.filter, uzv2{px}, sp.generate_pixel_2d());
+    auto fixel = (*ctx.film)(ctx.filter, px, sp.generate_pixel_2d());
     auto s = Camera{}.sample(ctx.lens, fixel.position, fixel.dxdy, sp.generate_2d());
     s.ray_differential = s.ray_differential ^ *ctx.camera;
     auto spec = Stochastic_Spectrum{sp.generate_1d()};

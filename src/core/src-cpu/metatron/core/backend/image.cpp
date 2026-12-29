@@ -16,7 +16,7 @@ auto extent(img::data const& data, usize mip) noexcept -> uzv3 {
 
 auto fetch(img::data const& data, usize mip, usize x, usize y, usize z) noexcept -> fv4 {
     auto v = fv4{};
-    data.load(data, {x, y, z, mip}, (void*)&v);
+    data.load(data, {u32(x), u32(y), u32(z), u32(mip)}, (void*)&v);
     return v;
 }
 
@@ -296,10 +296,10 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
 
 namespace img {
 
-auto data::size(i32 mip) const noexcept -> uzv3 {
+auto data::size(i32 mip) const noexcept -> uv3 {
     auto e = mip < 0 ? uzv3{extent[0], extent[1], extent[2]} : core::extent(*this, usize(mip));
-    if (dims == 2) return {e[0], e[1], extent[3]};
-    return e;
+    if (dims == 2) return {u32(e[0]), u32(e[1]), u32(extent[3])};
+    return uv3{e};
 }
 
 auto data::sample(fv2 uv, fv4 duvdxy) const noexcept -> fv4 {

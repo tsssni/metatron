@@ -10,7 +10,7 @@ struct Volume final : core::protocol<Uniform_Volume, Nanovdb_Volume> {
 
     auto to_local(iv3 const& ijk) const noexcept -> fv3;
     auto to_index(fv3 const& pos) const noexcept -> iv3;
-    auto dimensions() const noexcept -> uzv3;
+    auto dimensions() const noexcept -> uv3;
     auto inside(iv3 const& pos) const noexcept -> bool;
     auto inside(fv3 const& pos) const noexcept -> bool;
     auto bounding_box() const noexcept -> core::Bounding_Box;
@@ -28,7 +28,7 @@ auto inline Volume::to_index(fv3 const& pos) const noexcept -> iv3 {
     return visit([&](auto* p) noexcept { return p->to_index(pos); });
 }
 
-auto inline Volume::dimensions() const noexcept -> uzv3 {
+auto inline Volume::dimensions() const noexcept -> uv3 {
     return visit([&](auto* p) noexcept { return p->dimensions(); });
 }
 

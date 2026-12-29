@@ -5,9 +5,9 @@ namespace mttr::render {
 Uniform_Volume::Uniform_Volume(Descriptor const& d) noexcept
 : bbox(d.bbox),
   dims(d.dimensions),
-  voxel_size(core::prod(d.dimensions) > 0uz ? (d.bbox.p_max - d.bbox.p_min) / d.dimensions : fv3{0.f}),
+  voxel_size(core::prod(d.dimensions) > 0u ? (d.bbox.p_max - d.bbox.p_min) / d.dimensions : fv3{0.f}),
   scale(d.scale) {
-    if (core::prod(d.dimensions) > 0uz)
+    if (core::prod(d.dimensions) > 0u)
         storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
 }
 
@@ -22,7 +22,7 @@ auto Uniform_Volume::to_coord(usize idx) const noexcept -> iv3 {
 
 auto Uniform_Volume::to_local(iv3 const& ijk) const noexcept -> fv3 { return bbox.p_min + ijk * voxel_size; }
 auto Uniform_Volume::to_index(fv3 const& pos) const noexcept -> iv3 { return core::floor((pos - bbox.p_min) / voxel_size); }
-auto Uniform_Volume::dimensions() const noexcept -> uzv3 { return dims; }
+auto Uniform_Volume::dimensions() const noexcept -> uv3 { return dims; }
 
 auto Uniform_Volume::inside(iv3 const& pos) const noexcept -> bool {
     return core::all([](i32 p, i32 q, auto) { return p >= 0 && p < q; }, pos, dims);
@@ -44,7 +44,7 @@ auto Uniform_Volume::operator()(fv3 const& pos) const noexcept -> f32 {
 }
 auto Uniform_Volume::operator[](iv3 const& ijk) const noexcept -> f32 {
     if (!inside(ijk)) return 0.f;
-    return scale * storage[uzv3{ijk}][0];
+    return scale * storage[uv3{ijk}][0];
 }
 
 }

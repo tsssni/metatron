@@ -42,8 +42,8 @@ struct Atmosphere_Light final {
         Spectrum CIE_Y{};
     };
 
-    fv3 d;
     fm44 t;
+    fv3 d;
     f32 turbidity;
     f32 albedo;
     f32 cos_sun;

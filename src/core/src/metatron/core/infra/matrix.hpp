@@ -20,7 +20,15 @@ template<typename T, usize... dims>
 struct matrix;
 
 template<typename T, usize dim0, usize... rest>
-struct matrix<T, dim0, rest...> final {
+auto consteval matalign() noexcept -> usize {
+    using E = std::conditional_t<sizeof...(rest) == 0, T, matrix<T, rest...>>;
+    auto bytes = sizeof(E) * dim0;
+    auto natural = bytes & (~bytes + 1uz);
+    return max(alignof(E), min(natural, 16uz));
+}
+
+template<typename T, usize dim0, usize... rest>
+struct alignas(matalign<T, dim0, rest...>()) matrix<T, dim0, rest...> final {
     using element = std::conditional_t<sizeof...(rest) == 0, T, matrix<T, rest...>>;
     auto constexpr static dimensions = std::array<usize, 1 + sizeof...(rest)>{dim0, rest...};
 

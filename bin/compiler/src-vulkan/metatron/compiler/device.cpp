@@ -153,6 +153,7 @@ auto Builder::type_of(llvm::Type* ty, bool layout) -> std::uint32_t {
     if (auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty)) {
         auto n = vt->getNumElements();
         auto elem_t = type_of(vt->getElementType(), layout);
+        if (n == 1) return elem_t;
         if (n >= 2 && n <= 4) return intern_type(spv::Op::OpTypeVector, elem_t, n);
         auto stride = layout ? std::uint32_t(dl.getTypeAllocSize(vt->getElementType())) : 0u;
         return type_array(elem_t, n, stride);

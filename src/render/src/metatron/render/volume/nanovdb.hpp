@@ -20,7 +20,7 @@ struct Nanovdb_Volume final {
 
     [[mttr::device]] auto to_local(iv3 const& ijk) const noexcept -> fv3;
     [[mttr::device]] auto to_index(fv3 const& pos) const noexcept -> iv3;
-    [[mttr::device]] auto dimensions() const noexcept -> uzv3;
+    [[mttr::device]] auto dimensions() const noexcept -> uv3;
 
     [[mttr::device]] auto inside(iv3 const& pos) const noexcept -> bool;
     [[mttr::device]] auto inside(fv3 const& pos) const noexcept -> bool;

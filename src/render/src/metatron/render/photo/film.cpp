@@ -38,7 +38,7 @@ Film::Film(Descriptor const& d, core::recorder& recorder) noexcept
     core::memonc{recorder}.synchronize(core::span{image, count});
 }
 
-auto Film::operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel {
+auto Film::operator()(Filter filter, uv2 const& pixel, fv2 const& u) noexcept -> Fixel {
     auto intr = filter.sample(u);
     auto pxpos = fv2{pixel} + 0.5f + intr.p;
     auto uv = pxpos / fv2{image_size};

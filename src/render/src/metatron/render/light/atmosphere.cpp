@@ -290,8 +290,8 @@ auto hosek(Atmosphere_Light const& light, f32 lambda, State const& s) noexcept -
 }
 
 struct Integral_Context final {
-    fv3 d;
     fm44 t;
+    fv3 d;
     f32 cos_sun;
     f32 area;
     f32 const* sky_params;
@@ -354,7 +354,6 @@ struct Integral_Context final {
 
 Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recorder) noexcept
 : d(core::unit_spherical_to_cartesian(desc.direction)),
-  t(fq::from_rotation_between({0.f, 1.f, 0.f}, d)),
   turbidity(desc.turbidity),
   albedo(desc.albedo),
   cos_sun(core::cos(desc.aperture * 0.5f)),
@@ -365,6 +364,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     auto temperature = desc.temperature;
     auto intensity = desc.intensity;
     auto CIE_Y = desc.CIE_Y;
+    t = fm44{fq::from_rotation_between({0.f, 1.f, 0.f}, d)};
     w_sky = 1uz;
     sky_params = atmo_num_lambda * sky_num_params;
     sky_radiance = atmo_num_lambda;
@@ -434,8 +434,8 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     integral_nodes.unmap();
 
     auto ctx = Integral_Context{
-        d,
         t,
+        d,
         cos_sun,
         area,
         sky_params.ptr,

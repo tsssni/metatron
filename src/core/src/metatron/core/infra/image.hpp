@@ -112,7 +112,7 @@ struct image final {
 
     struct pixel final {
         u32 idx;
-        uzv4 xyzw;
+        uv4 xyzw;
 
         operator R() const noexcept;
         auto operator=(R const& v) noexcept -> pixel& requires((usage & storage) != 0);
@@ -134,13 +134,13 @@ struct image final {
     auto destroy() noexcept -> void requires(unique);
 
     template<typename S, encoding E>
-    auto update(uzv3 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique>;
+    auto update(uv3 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique>;
 
-    auto size(i32 mip = -1) const noexcept -> uzv3;
+    auto size(i32 mip = -1) const noexcept -> uv3;
     auto operator[](fv2 uv, fv4 duvdxy) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0 && dims == 2);
     auto operator[](fv3 uvw) const noexcept -> R requires(std::same_as<R, fv4> && (usage & sampled) != 0);
-    auto operator[](uzv3 xyz) noexcept -> pixel requires((usage & storage) != 0);
-    auto operator[](uzv3 xyz) const noexcept -> R;
+    auto operator[](uv3 xyz) noexcept -> pixel requires((usage & storage) != 0);
+    auto operator[](uv3 xyz) const noexcept -> R;
     operator u32() const noexcept;
     explicit operator bool() const noexcept;
 };
@@ -171,8 +171,8 @@ image<R, dims, usage, unique>::~image() noexcept requires(unique) { destroy(); }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::operator[](uzv3 xyz) noexcept -> pixel requires((usage & storage) != 0) {
-    auto xyzw = dims == 2 ? uzv4{xyz[0], xyz[1], 0, xyz[2]} : uzv4{xyz[0], xyz[1], xyz[2], 0};
+auto image<R, dims, usage, unique>::operator[](uv3 xyz) noexcept -> pixel requires((usage & storage) != 0) {
+    auto xyzw = dims == 2 ? uv4{xyz[0], xyz[1], 0, xyz[2]} : uv4{xyz[0], xyz[1], xyz[2], 0};
     return {idx, xyzw};
 }
 

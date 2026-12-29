@@ -33,7 +33,7 @@ auto inline unpack_uf(u32 bits, u32 m) noexcept -> f32 {
 }
 
 template<typename S, encoding E, typename R>
-auto load(auto const& d, uzv4 xyzw, void* out) noexcept -> void {
+auto load(auto const& d, uv4 xyzw, void* out) noexcept -> void {
     auto mip = xyzw[3];
     auto w = max(1uz, d.extent[0] >> mip);
     auto h = max(1uz, d.extent[1] >> mip);
@@ -127,7 +127,7 @@ auto load(auto const& d, uzv4 xyzw, void* out) noexcept -> void {
 }
 
 template<typename S, encoding E, typename R>
-auto store(auto& d, uzv4 xyzw, void const* in) noexcept -> void {
+auto store(auto& d, uv4 xyzw, void const* in) noexcept -> void {
     auto mip = xyzw[3];
     auto w = max(1uz, d.extent[0] >> mip);
     auto h = max(1uz, d.extent[1] >> mip);

@@ -9,7 +9,7 @@ struct Film;
 
 struct Fixel final {
     Film* film;
-    uzv2 pixel;
+    uv2 pixel;
     fv2 position;
     fv2 dxdy;
     f32 weight;
@@ -48,7 +48,7 @@ struct Film final {
 
     Film(Descriptor const& d, core::recorder& recorder) noexcept;
 
-    [[mttr::device]] auto operator()(Filter filter, uzv2 const& pixel, fv2 const& u) noexcept -> Fixel;
+    [[mttr::device]] auto operator()(Filter filter, uv2 const& pixel, fv2 const& u) noexcept -> Fixel;
 };
 
 }

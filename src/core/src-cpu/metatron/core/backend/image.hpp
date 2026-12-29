@@ -15,11 +15,11 @@ struct data final {
     usize dims = 2;
     std::vector<std::vector<byte>> mips;
 
-    auto (*load)(data const&, uzv4 xyzw, void* out) noexcept -> void = nullptr;
-    auto (*store)(data&, uzv4 xyzw, void const* in) noexcept -> void = nullptr;
+    auto (*load)(data const&, uv4 xyzw, void* out) noexcept -> void = nullptr;
+    auto (*store)(data&, uv4 xyzw, void const* in) noexcept -> void = nullptr;
     auto (*decode)(data&, byte const* src, usize mip) noexcept -> void = nullptr;
 
-    auto size(i32 mip) const noexcept -> uzv3;
+    auto size(i32 mip) const noexcept -> uv3;
     auto sample(fv2 uv, fv4 duvdxy) const noexcept -> fv4;
     auto sample(fv3 uvw, usize dims) const noexcept -> fv4;
 };
@@ -56,21 +56,21 @@ auto image<R, dims, usage, unique>::destroy() noexcept -> void requires(unique) 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 template<typename S, encoding E>
-auto image<R, dims, usage, unique>::update(uzv3 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique> {
+auto image<R, dims, usage, unique>::update(uv3 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique> {
     auto d = std::make_unique<img::data>();
-    auto w = max(1uz, size[0]);
-    auto h = max(1uz, size[1]);
-    auto dp = dims == 3 ? max(1uz, size[2]) : 1uz;
-    auto n = dims == 2 ? (size[2] == 0 ? usize(std::bit_width(max(w, h))) : size[2]) : 1uz;
+    auto w = max(1u, size[0]);
+    auto h = max(1u, size[1]);
+    auto dp = dims == 3 ? max(1u, size[2]) : 1u;
+    auto n = dims == 2 ? (size[2] == 0 ? u32(std::bit_width(max(w, h))) : size[2]) : 1u;
     d->extent = {w, h, dp, n};
     d->dims = dims;
 
     auto alloc = [&](usize pixel_bytes) {
         d->mips.resize(n);
-        for (auto m = 0uz; m < n; ++m) {
-            auto mw = max(1uz, w >> m);
-            auto mh = max(1uz, h >> m);
-            auto md = dims == 3 ? max(1uz, dp >> m) : 1uz;
+        for (auto m = 0u; m < n; ++m) {
+            auto mw = max(1uz, usize(w) >> m);
+            auto mh = max(1uz, usize(h) >> m);
+            auto md = dims == 3 ? max(1uz, usize(dp) >> m) : 1uz;
             d->mips[m].resize(mw * mh * md * pixel_bytes);
         }
     };
@@ -112,7 +112,7 @@ auto image<R, dims, usage, unique>::update(uzv3 size) noexcept -> void requires 
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::size(i32 mip) const noexcept -> uzv3 {
+auto image<R, dims, usage, unique>::size(i32 mip) const noexcept -> uv3 {
     return img::at(idx)->size(mip);
 }
 
@@ -130,10 +130,10 @@ auto image<R, dims, usage, unique>::operator[](fv3 uvw) const noexcept -> R requ
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::operator[](uzv3 xyz) const noexcept -> R {
+auto image<R, dims, usage, unique>::operator[](uv3 xyz) const noexcept -> R {
     auto v = R{};
     auto* d = img::at(idx);
-    auto xyzw = dims == 2 ? uzv4{xyz[0], xyz[1], 0, xyz[2]} : uzv4{xyz[0], xyz[1], xyz[2], 0};
+    auto xyzw = dims == 2 ? uv4{xyz[0], xyz[1], 0, xyz[2]} : uv4{xyz[0], xyz[1], xyz[2], 0};
     d->load(*d, xyzw, (void*)&v);
     return v;
 }

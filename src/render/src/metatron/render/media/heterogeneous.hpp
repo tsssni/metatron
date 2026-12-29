@@ -12,8 +12,8 @@ struct Heterogeneous_Medium final {
         Spectrum sigma_s{};
         Volume density{};
         Volume temperature{};
-        uzv3 dimensions{64};
-        uzv3 size{16};
+        uv3 dimensions{64};
+        uv3 size{16};
     };
 
     Henyey_Greenstein_Phase_Function phase;
@@ -27,14 +27,13 @@ struct Heterogeneous_Medium final {
     Heterogeneous_Medium(Descriptor const& d, core::recorder& recorder) noexcept;
 
     struct Iterator final {
-        Heterogeneous_Medium const* medium;
-
         fv4 lambda;
         fv4 sigma_a;
         fv4 sigma_s;
         fv4 sigma_maj;
         fv4 transmittance = {1.f};
 
+        Heterogeneous_Medium const* medium;
         core::Ray r;
 
         iv3 cell;
