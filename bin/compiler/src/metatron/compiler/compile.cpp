@@ -28,6 +28,7 @@
 #include <llvm/IR/Module.h>
 #include <llvm/Support/ErrorHandling.h>
 #include <llvm/Support/FileSystem.h>
+#include <llvm/Support/Path.h>
 #include <llvm/Support/VirtualFileSystem.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/TargetParser/Host.h>
@@ -35,6 +36,7 @@
 #include <dlfcn.h>
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -240,6 +242,62 @@ auto resource_directory() -> std::string {
     llvm::report_fatal_error("clang resource directory not found");
 }
 
+auto dump_path(llvm::StringRef dir, llvm::StringRef key, llvm::StringRef ext) -> llvm::SmallString<256> {
+    auto name = llvm::SmallString<128>{};
+    for (auto c : key)
+        name.push_back(std::isalnum((unsigned char)c) || c == '_' || c == '.' || c == '-' ? c : '_');
+    name.push_back('.');
+    name.append(ext);
+    auto path = llvm::SmallString<256>{dir};
+    llvm::sys::path::append(path, name);
+    return path;
+}
+
+}
+
+auto Dumper::instance() -> Dumper& {
+    auto static inst = Dumper{};
+    return inst;
+}
+
+auto Dumper::init(llvm::StringRef path) -> void {
+    dir = path;
+    if (dir.empty()) return;
+    if (auto ec = llvm::sys::fs::create_directories(dir))
+        llvm::report_fatal_error(llvm::Twine{"failed to create "} + dir + ": " + ec.message());
+}
+
+auto Dumper::write(llvm::StringRef key, llvm::StringRef ext, llvm::StringRef data) const -> void {
+    if (dir.empty()) return;
+    auto path = dump_path(dir, key, ext);
+    auto ec = std::error_code{};
+    auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_None};
+    if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
+    os.write(data.data(), data.size());
+}
+
+auto Dumper::write(llvm::StringRef key, llvm::StringRef ext, llvm::Module const& mod) const -> void {
+    if (dir.empty()) return;
+    auto path = dump_path(dir, key, ext);
+    auto ec = std::error_code{};
+    auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_Text};
+    if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
+    mod.print(os, nullptr);
+}
+
+[[noreturn]] auto fatal(llvm::Instruction const* inst, llvm::Twine msg, llvm::StringRef hint) -> void {
+    auto out = std::string{};
+    auto os = llvm::raw_string_ostream{out};
+    auto key = inst->getFunction()->getFnAttribute("mttr.key").getValueAsString();
+    os << msg << " in '" << (key.empty() ? inst->getFunction()->getName() : key) << "'";
+    if (auto dl = inst->getDebugLoc()) {
+        os << "\n  at ";
+        dl.print(os);
+    }
+    os << "\n  ir:";
+    inst->print(os);
+    if (!hint.empty()) os << "\n  hint: " << hint;
+    llvm::report_fatal_error(llvm::Twine{out});
 }
 
 auto compile(int argc, char* argv[]) -> int {

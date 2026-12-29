@@ -1,4 +1,5 @@
 #include <metatron/compiler/compile.hpp>
+#include <metatron/compiler/legalize.hpp>
 #include <metatron/compiler/memory.hpp>
 #include <llvm/ADT/STLExtras.h>
 #include <llvm/ADT/SmallPtrSet.h>
@@ -21,7 +22,6 @@
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/Error.h>
 #include <llvm/Support/ErrorHandling.h>
-#include <llvm/Support/FileSystem.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/Support/Process.h>
 #include <llvm/Support/TargetSelect.h>
@@ -46,13 +46,11 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
-#include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
 #include <mutex>
 #include <optional>
-#include <regex>
 #include <span>
 #include <string>
 #include <unordered_set>
@@ -153,12 +151,7 @@ auto prune(Unit& unit) -> void {
     sweep(*mod, reach(roots));
 }
 
-auto sanitize(llvm::StringRef key) -> std::string {
-    auto static const re = std::regex{"[^a-zA-Z0-9_.-]"};
-    return std::regex_replace(key.str(), re, "_");
-}
-
-auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, llvm::StringRef key, Kind kind, std::filesystem::path const& dump) -> llvm::SmallVector<char, 0> {
+auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, llvm::StringRef key, Kind kind) -> llvm::SmallVector<char, 0> {
     auto ctx = llvm::LLVMContext{};
     auto ref = llvm::MemoryBufferRef{llvm::StringRef{bc.data(), bc.size()}, key};
     auto mod = llvm::cantFail(llvm::parseBitcodeFile(ref, ctx));
@@ -226,6 +219,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     fpm.addPass(llvm::FixIrreduciblePass{});
     fpm.addPass(llvm::StructurizeCFGPass{false});
     fpm.addPass(Shrink_Load_Pass{});
+    fpm.addPass(Legalize_Pass{});
     mpm.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(fpm)));
     mpm.run(*mod, mam);
 
@@ -243,14 +237,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     if (failed) llvm::report_fatal_error("device link failed");
     if (llvm::verifyModule(*mod, &llvm::errs())) llvm::report_fatal_error(llvm::Twine{"invalid device IR in "} + key);
 
-    if (!dump.empty()) {
-        auto path = (dump / (sanitize(key) + ".ll")).string();
-        auto ec = std::error_code{};
-        auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_Text};
-        if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
-        mod->print(os, nullptr);
-    }
-
+    Dumper::instance().write(key, "ll", *mod);
     return emit(*mod, *entry, kind);
 }
 
@@ -263,7 +250,7 @@ auto link(int argc, char* argv[]) -> int {
 
     auto output = std::string{};
     auto embed = std::string{};
-    auto dump = std::filesystem::path{};
+    auto dump = std::string{};
 
     auto constexpr options = std::array<option, 4>{{
         {"output", required_argument, nullptr, 'o'},
@@ -308,7 +295,7 @@ auto link(int argc, char* argv[]) -> int {
     auto bc = llvm::SmallVector<char, 0>{};
     auto os = llvm::raw_svector_ostream{bc};
     llvm::WriteBitcodeToFile(*unit.module, os);
-    if (!dump.empty()) std::filesystem::create_directories(dump);
+    Dumper::instance().init(dump);
 
     auto n = unit.entries.size();
     auto names = std::vector<std::string>(n);
@@ -321,7 +308,7 @@ auto link(int argc, char* argv[]) -> int {
     auto pool = llvm::DefaultThreadPool{};
     for (auto i = 0uz; i < n; ++i)
         pool.async([&, i] {
-            results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind, dump);
+            results[i] = optimize(bc, names[i], unit.entries[i].key, unit.entries[i].kind);
             auto lock = std::scoped_lock{log_mu};
             auto line = std::format("[{}/{}] Building MTTR kernel {}", ++done, n, unit.entries[i].key);
             if (tty) {

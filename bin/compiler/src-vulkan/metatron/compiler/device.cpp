@@ -1,4 +1,5 @@
 #include <metatron/compiler/compile.hpp>
+#include <metatron/compiler/cfg.hpp>
 #include <llvm/ADT/DenseMap.h>
 #include <llvm/ADT/PointerIntPair.h>
 #include <llvm/ADT/SmallVector.h>
@@ -6,6 +7,7 @@
 #include <llvm/IR/DataLayout.h>
 #include <llvm/IR/DerivedTypes.h>
 #include <llvm/IR/Function.h>
+#include <llvm/IR/Instructions.h>
 #include <llvm/IR/Module.h>
 #include <llvm/Support/ErrorHandling.h>
 #include <llvm/Support/raw_ostream.h>
@@ -44,7 +46,6 @@ struct Builder final {
     std::map<std::vector<std::uint32_t>, std::uint32_t> const_cache{};
     std::map<std::array<std::uint32_t, 3>, std::uint32_t> arr_ts{};
     llvm::DenseMap<llvm::PointerIntPair<llvm::StructType*, 1, bool>, std::uint32_t> struct_ts{};
-    llvm::DenseMap<llvm::Type*, std::uint32_t> block_ts{};
     llvm::DenseMap<std::uint32_t, std::uint32_t> builtin_vars{};
     std::vector<std::uint32_t> interfaces{};
 
@@ -70,7 +71,6 @@ struct Builder final {
 
     auto type_array(std::uint32_t elem_t, std::uint32_t count, std::uint32_t stride = 0) -> std::uint32_t;
     auto type_of(llvm::Type* ty, bool layout = false) -> std::uint32_t;
-    auto block_type(llvm::Type* ty) -> std::uint32_t;
     auto spec_u32(std::uint32_t spec_id, std::uint32_t def) -> std::uint32_t;
 
     auto global_var(spv::StorageClass sc, std::uint32_t pointee_t) -> std::uint32_t;
@@ -79,7 +79,7 @@ struct Builder final {
     auto builtin_var(spv::BuiltIn bi, std::uint32_t ty) -> std::uint32_t;
 
     auto emit_entry(llvm::Function& entry, Kind kind, std::uint32_t fn_id) -> void;
-    auto finish() const -> llvm::SmallVector<char, 0>;
+    auto finish(llvm::StringRef key) const -> llvm::SmallVector<char, 0>;
 };
 
 auto Builder::id() -> std::uint32_t { return next_id++; }
@@ -184,16 +184,6 @@ auto Builder::type_of(llvm::Type* ty, bool layout) -> std::uint32_t {
     llvm::report_fatal_error("unsupported LLVM type in Vulkan SPIR-V emitter");
 }
 
-auto Builder::block_type(llvm::Type* ty) -> std::uint32_t {
-    if (auto it = block_ts.find(ty); it != block_ts.end()) return it->second;
-    auto member_t = type_of(ty, true);
-    auto t = id();
-    inst(types, spv::Op::OpTypeStruct, t, member_t);
-    inst(annotations, spv::Op::OpDecorate, t, spv::Decoration::Block);
-    inst(annotations, spv::Op::OpMemberDecorate, t, 0u, spv::Decoration::Offset, 0u);
-    return block_ts[ty] = t;
-}
-
 auto Builder::spec_u32(std::uint32_t spec_id, std::uint32_t def) -> std::uint32_t {
     auto c = id();
     inst(types, spv::Op::OpSpecConstant, intern_type(spv::Op::OpTypeInt, 32u, 0u), c, def);
@@ -295,7 +285,7 @@ auto Builder::emit_entry(llvm::Function& entry, Kind kind, std::uint32_t fn_id) 
     }
 }
 
-auto Builder::finish() const -> llvm::SmallVector<char, 0> {
+auto Builder::finish(llvm::StringRef key) const -> llvm::SmallVector<char, 0> {
     auto words = std::vector<std::uint32_t>{
         spv::MagicNumber,
         spv::Version,
@@ -316,12 +306,13 @@ auto Builder::finish() const -> llvm::SmallVector<char, 0> {
     append(types);
     append(functions);
 
+    Dumper::instance().write(key, "spv", {(char const*)words.data(), words.size() * sizeof(std::uint32_t)});
     auto tools = spvtools::SpirvTools{SPV_ENV_VULKAN_1_4};
-    tools.SetMessageConsumer([](spv_message_level_t, char const*, spv_position_t const& pos, char const* msg) {
-        llvm::errs() << "spirv-val [" << pos.index << "]: " << msg << "\n";
+    tools.SetMessageConsumer([&](spv_message_level_t, char const*, spv_position_t const& pos, char const* msg) {
+        llvm::errs() << "spirv-val (" << key << ") [" << pos.index << "]: " << msg << "\n";
     });
     if (!tools.Validate(words.data(), words.size()))
-        llvm::report_fatal_error("generated invalid Vulkan 1.4 SPIR-V");
+        llvm::report_fatal_error(llvm::Twine{"generated invalid Vulkan 1.4 SPIR-V in "} + key);
 
     auto out = llvm::SmallVector<char, 0>{};
     out.resize(words.size() * sizeof(std::uint32_t));
@@ -367,6 +358,7 @@ auto emit(llvm::Module& mod, llvm::Function& entry, Kind kind) -> llvm::SmallVec
         "SPV_EXT_shader_atomic_float_min_max",
     };
 
+    auto plan = cfg::plan(entry);
     auto b = Builder{mod.getDataLayout()};
     for (auto c : caps) b.inst(b.capabilities, spv::Op::OpCapability, c);
     for (auto e : exts) b.inst(b.extensions, spv::Op::OpExtension, e);
@@ -377,16 +369,41 @@ auto emit(llvm::Module& mod, llvm::Function& entry, Kind kind) -> llvm::SmallVec
     b.init_heap();
 
     auto void_t = b.intern_type(spv::Op::OpTypeVoid);
+    auto bool_t = b.intern_type(spv::Op::OpTypeBool);
     auto main_t = b.intern_type(spv::Op::OpTypeFunction, void_t);
     auto main_fn = b.id();
-    auto entry_bb = b.id();
+    auto dummy_cond = b.id();
+    b.inst(b.types, spv::Op::OpUndef, bool_t, dummy_cond);
+
+    auto labels = llvm::DenseMap<llvm::BasicBlock*, std::uint32_t>{};
+    for (auto* bb : plan.order) labels[bb] = b.id();
+
     b.inst(b.functions, spv::Op::OpFunction, void_t, main_fn, spv::FunctionControlMask::MaskNone, main_t);
-    b.inst(b.functions, spv::Op::OpLabel, entry_bb);
-    b.inst(b.functions, spv::Op::OpReturn);
+    for (auto* bb : plan.order) {
+        b.inst(b.functions, spv::Op::OpLabel, labels[bb]);
+        if (auto it = plan.loops.find(bb); it != plan.loops.end()) {
+            auto [merge, cont] = it->second;
+            b.inst(b.functions, spv::Op::OpLoopMerge, labels[merge], labels[cont], spv::LoopControlMask::MaskNone);
+        } else if (auto it = plan.selections.find(bb); it != plan.selections.end()) {
+            b.inst(b.functions, spv::Op::OpSelectionMerge, labels[it->second], spv::SelectionControlMask::MaskNone);
+        }
+        auto* term = bb->getTerminator();
+        if (auto* br = llvm::dyn_cast<llvm::UncondBrInst>(term)) {
+            b.inst(b.functions, spv::Op::OpBranch, labels[br->getSuccessor(0)]);
+        } else if (auto* br = llvm::dyn_cast<llvm::CondBrInst>(term)) {
+            b.inst(b.functions, spv::Op::OpBranchConditional, dummy_cond, labels[br->getSuccessor(0)], labels[br->getSuccessor(1)]);
+        } else if (llvm::isa<llvm::ReturnInst>(term)) {
+            b.inst(b.functions, spv::Op::OpReturn);
+        } else if (llvm::isa<llvm::UnreachableInst>(term)) {
+            b.inst(b.functions, spv::Op::OpUnreachable);
+        } else {
+            llvm::report_fatal_error("unsupported terminator in Vulkan SPIR-V emitter");
+        }
+    }
     b.inst(b.functions, spv::Op::OpFunctionEnd);
 
     b.emit_entry(entry, kind, main_fn);
-    return b.finish();
+    return b.finish(entry.getFnAttribute("mttr.key").getValueAsString());
 }
 
 }
