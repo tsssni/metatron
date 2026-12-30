@@ -15,6 +15,7 @@ context::contents::contents() noexcept {
     init_memory();
     init_heap();
     vkbuf::init(*this);
+    vkimg::init(*this);
     init_cache();
     init_pipelines();
 }
@@ -35,6 +36,7 @@ context::contents::~contents() noexcept {
         }
         for (auto& [_, p] : raygens) vkDestroyPipeline(device, p.pipeline, nullptr);
         for (auto& [_, p] : kernels) vkDestroyPipeline(device, p.pipeline, nullptr);
+        vkimg::clear(*this);
         vkbuf::clear(*this);
         if (allocator) vmaDestroyAllocator(allocator);
         if (pipeline_layout) vkDestroyPipelineLayout(device, pipeline_layout, nullptr);

@@ -2,6 +2,7 @@
 #include <metatron/core/backend/vulkan.hpp>
 #include <metatron/core/infra/buffer.hpp>
 #include <metatron/core/infra/command.hpp>
+#include <metatron/core/infra/image.hpp>
 #include <metatron/core/infra/lib.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/print.hpp>
@@ -53,6 +54,7 @@ struct context::contents final {
 
     VmaAllocator allocator = VK_NULL_HANDLE;
     vkbuf::pool* buffers = nullptr;
+    vkimg::pool* images = nullptr;
 
     std::unordered_map<std::string, u32> hit_groups{};
     std::unordered_map<std::string, kernel> kernels{};

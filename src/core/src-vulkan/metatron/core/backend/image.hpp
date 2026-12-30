@@ -1,7 +1,29 @@
 #pragma once
+#include <metatron/core/backend/vulkan.hpp>
+#include <metatron/core/infra/command.hpp>
 #include <metatron/core/stl/print.hpp>
 
 namespace mttr::core {
+
+namespace vkimg {
+
+struct pool;
+
+struct info final {
+    VkImage image = VK_NULL_HANDLE;
+    uv3 extent{};
+    u32 mips = 1;
+    u32 dims = 2;
+};
+
+auto init(vkctx& ctx) noexcept -> void;
+auto clear(vkctx& ctx) noexcept -> void;
+auto destroy(img::handle& idx) noexcept -> void;
+auto update(img::handle& idx, uv3 extent, u32 dims, u32 usage, VkFormat fmt, recorder& r) noexcept -> void;
+auto size(img::handle idx, i32 mip) noexcept -> uv3;
+auto get(img::handle idx) noexcept -> info;
+
+}
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
@@ -20,21 +42,19 @@ auto image<R, dims, usage, unique>::pixel::operator=(R const&) noexcept -> pixel
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
 auto image<R, dims, usage, unique>::destroy() noexcept -> void requires(unique) {
-    idx = maxv<u32>;
+    vkimg::destroy(idx);
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-template<typename S, encoding E>
-auto image<R, dims, usage, unique>::update(uv3) noexcept -> void requires encodable<S, E, R, dims, usage, unique> {
-    abort("vulkan image::update not implemented yet");
+auto image<R, dims, usage, unique>::update(VkFormat fmt, uv3 size, recorder& r) noexcept -> void requires(unique) {
+    vkimg::update(idx, size, u32(dims), u32(usage), fmt, r);
 }
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-auto image<R, dims, usage, unique>::size(i32) const noexcept -> uv3 {
-    abort("vulkan image::size not implemented yet");
-    return {};
+auto image<R, dims, usage, unique>::size(i32 mip) const noexcept -> uv3 {
+    return vkimg::size(idx, mip);
 }
 
 template<typename R, usize dims, usize usage, bool unique>
