@@ -88,17 +88,15 @@ Heterogeneous_Medium::Iterator::Iterator(Heterogeneous_Medium const& m, core::Ra
     lambda = ctx.lambda;
     sigma_a = (ctx.lambda & medium->sigma_a);
     sigma_s = (ctx.lambda & medium->sigma_s);
-    sigma_maj = fv4{0.f};
 
-    transmittance = fv4{1.f};
     r = ctx.r;
     cell = medium->majorant.to_index(r.o);
     offset = iv3{0};
 
+    majorant = 0.f;
     t_max = t;
     t_cell = t_max;
     t_boundary = t_max;
-    t_transmitted = 0.f;
 
     if (!medium->majorant.inside(cell)) {
         auto [t_enter, t_exit] = core::hit(r, medium->majorant.bounding_box());
@@ -109,28 +107,36 @@ Heterogeneous_Medium::Iterator::Iterator(Heterogeneous_Medium const& m, core::Ra
         t_cell = t_boundary;
         cell = core::clamp<i32, 3>(medium->majorant.to_index(r.o), iv3{0}, medium->majorant.dimensions() - 1);
     }
-    update_majorant(t_max);
+    update_majorant();
 }
 
-auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
-    transmittance = {1.f};
-    t_transmitted = 0.f;
-    u = uu;
+auto Heterogeneous_Medium::Iterator::march(f32 u) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
+    auto transmittance = fv4{1.f};
+    auto t_transmitted = 0.f;
+    auto sigma_t = sigma_a + sigma_s;
+
+    auto advance = [&](f32 t, fv4 const& sigma_maj) {
+        t_transmitted += t;
+        t_boundary -= t;
+        t_cell -= t;
+        r.o += t * r.d;
+        auto exp = core::exp(-sigma_maj * t);
+        u = core::saturate<true>(1.f - (1.f - u) / exp[0]);
+        transmittance *= exp;
+    };
 
     while (true) {
-        auto sigma_t = sigma_a + sigma_s;
+        auto sigma_maj = majorant * sigma_t;
         auto t_u = core::Exponential_Distribution{sigma_maj[0]}.sample(u);
         if (t_boundary <= t_cell && t_u >= t_boundary) {
-            update_transmittance(t_boundary);
+            advance(t_boundary, sigma_maj);
             return {medium->phase, r.o, t_max, transmittance};
         } else if (t_boundary > t_cell && t_u >= t_cell) {
-            update_transmittance(t_cell);
-            update_majorant(t_boundary);
+            advance(t_cell, sigma_maj);
+            update_majorant();
         } else {
-            update_transmittance(t_u);
+            advance(t_u, sigma_maj);
             auto density = std::as_const(medium->density)(r.o);
-            auto temperature = medium->temperature ? std::as_const(medium->temperature)(r.o) : 0.f;
-            auto sigma_e = lambda & Blackbody_Spectrum{temperature};
             return {
                 medium->phase,
                 r.o,
@@ -140,19 +146,19 @@ auto Heterogeneous_Medium::Iterator::march(f32 uu) noexcept -> Medium_Interactio
                 density * sigma_s,
                 core::max(sigma_maj - density * sigma_t, fv4{0.f}),
                 sigma_maj,
-                sigma_e,
+                fv4{0.f},
             };
         }
     }
 }
 
-auto Heterogeneous_Medium::Iterator::update_majorant(f32 t) noexcept -> void {
+auto Heterogeneous_Medium::Iterator::update_majorant() noexcept -> void {
     auto inside = medium->majorant.inside(cell);
     auto sign = core::sign(r.d);
     auto next_inside = medium->majorant.inside(cell + offset);
     if (inside && !next_inside) {
         t_cell = t_boundary;
-        sigma_maj = fv4{0.f};
+        majorant = 0.f;
         return;
     }
 
@@ -166,17 +172,7 @@ auto Heterogeneous_Medium::Iterator::update_majorant(f32 t) noexcept -> void {
     t_cell = core::max(0.f, t_next);
     cell += offset;
     offset = sign * iv3{i_next == 0, i_next == 1, i_next == 2};
-    sigma_maj = medium->majorant[cell] * (sigma_a + sigma_s);
-}
-
-auto Heterogeneous_Medium::Iterator::update_transmittance(f32 t) noexcept -> void {
-    t_transmitted += t;
-    t_boundary -= t;
-    t_cell -= t;
-    r.o += t * r.d;
-    auto exp = core::exp(-sigma_maj * t);
-    u = core::saturate<true>(1.f - (1.f - u) / exp[0]);
-    transmittance *= exp;
+    majorant = medium->majorant[cell];
 }
 
 Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& recorder) noexcept
@@ -184,50 +180,61 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
   sigma_a(d.sigma_a),
   sigma_s(d.sigma_s),
   density(d.density),
-  temperature(d.temperature),
   majorant({
       d.density.visit([](auto* ptr) noexcept {
           using V = std::remove_pointer_t<decltype(ptr)>;
           return twinv<V>{ptr}.host()->bounding_box();
       }),
       d.dimensions,
-  }),
-  power({
-      majorant.bbox,
-      d.temperature ? d.size : uv3{0},
   }) {
     auto maj = frw3{};
     maj.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
-    auto ctx = Context{density, temperature, sigma_a, majorant.bbox, maj};
+    auto ctx = Context{density, {}, sigma_a, majorant.bbox, maj};
     core::pipenc{recorder}.dispatch<major>(ctx, core::prod(d.dimensions) * core::subgroup::size());
     core::memonc{recorder}.copy(maj, majorant.storage);
     recorder.retain(std::move(maj));
-    if (!d.temperature || core::prod(d.size) == 0u) return;
-
-    auto pw = frw3{};
-    pw.update<core::ordinary<32>, core::encoding::sf>(d.size);
-    ctx.storage = pw;
-    core::pipenc{recorder}.dispatch<radiant>(ctx, core::prod(d.size) * core::subgroup::size());
-    core::memonc{recorder}.copy(pw, power.storage);
-    recorder.retain(std::move(pw));
 }
 
 auto Heterogeneous_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator {
     return {*this, ctx, t_max};
 }
 
-auto Heterogeneous_Medium::sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
+Blackbody_Medium::Blackbody_Medium(Descriptor const& d, core::recorder& recorder) noexcept
+: base({d.phase, d.sigma_a, d.sigma_s, d.density, d.dimensions}, recorder),
+  temperature(d.temperature),
+  power({base.majorant.bbox, d.size}) {
+    if (core::prod(d.size) == 0u) return;
+    auto pw = frw3{};
+    pw.update<core::ordinary<32>, core::encoding::sf>(d.size);
+    auto ctx = Context{base.density, temperature, base.sigma_a, base.majorant.bbox, pw};
+    core::pipenc{recorder}.dispatch<radiant>(ctx, core::prod(d.size) * core::subgroup::size());
+    core::memonc{recorder}.copy(pw, power.storage);
+    recorder.retain(std::move(pw));
+}
+
+auto Blackbody_Medium::Iterator::march(f32 u) noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
+    auto intr = base.march(u);
+    if (intr.t < base.t_max)
+        intr.sigma_e = base.lambda & Blackbody_Spectrum{(*temperature)(intr.p)};
+    return intr;
+}
+
+auto Blackbody_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const noexcept -> Iterator {
+    return {base.begin(ctx, t_max), &temperature};
+}
+
+auto Blackbody_Medium::sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
     auto bbox = power.bounding_box(power.to_coord(idx));
     auto p = core::lerp(bbox.p_min, bbox.p_max, u);
     auto t = core::length(p - ctx.r.o);
-    auto d = std::as_const(density)(p);
-    auto temp = temperature ? std::as_const(temperature)(p) : 0.f;
-    auto sigma_a = ctx.lambda & this->sigma_a;
-    auto sigma_s = ctx.lambda & this->sigma_s;
+    auto d = std::as_const(base.density)(p);
+    auto temp = std::as_const(temperature)(p);
+    auto sigma_a = ctx.lambda & base.sigma_a;
+    auto sigma_s = ctx.lambda & base.sigma_s;
     auto sigma_e = ctx.lambda & Blackbody_Spectrum{temp};
-    auto cell = core::clamp<i32, 3>(majorant.to_index(p), iv3{0}, majorant.dimensions() - 1);
-    auto sigma_maj = majorant[cell] * (sigma_a + sigma_s);
-    return {phase, p, t, fv4{1.f}, sigma_a * d, sigma_s * d, {}, sigma_maj, sigma_e};
+    auto cell = core::clamp<i32, 3>(base.majorant.to_index(p), iv3{0}, base.majorant.dimensions() - 1);
+    auto sigma_maj = base.majorant[cell] * (sigma_a + sigma_s);
+    return {base.phase, p, t, fv4{1.f}, sigma_a * d, sigma_s * d, {}, sigma_maj, sigma_e};
 }
 
 }

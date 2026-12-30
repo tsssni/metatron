@@ -8,9 +8,9 @@ auto emit(Spectrum_Texture emission, core::Ray_Context const& ctx, fv2 const& uv
 
 auto perturb(Vector_Texture bump, Vector_Texture normal, core::Ray_Context const& ctx, Shape_Interaction const& intr, fv4 const& duvdxy) noexcept -> fv3 {
     if (bump) {
-        auto du = 0.5f * (core::abs(duvdxy[0]) + core::abs(duvdxy[1]));
+        auto du = 0.5f * (core::abs(duvdxy[0]) + core::abs(duvdxy[2]));
         if (du == 0.f) du = 0.0005f;
-        auto dv = 0.5f * (core::abs(duvdxy[2]) + core::abs(duvdxy[3]));
+        auto dv = 0.5f * (core::abs(duvdxy[1]) + core::abs(duvdxy[3]));
         if (dv == 0.f) dv = 0.0005f;
         auto h = bump(intr.uv, duvdxy)[0];
         auto hu = bump(intr.uv + fv2{du, 0.f}, duvdxy)[0];

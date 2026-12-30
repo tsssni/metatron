@@ -8,16 +8,7 @@
 
 namespace mttr::render {
 
-struct Shadow final {
-    Medium medium;
-    core::Transform const* medium_to_render;
-
-    core::Ray ray;
-    f32 t{0.f};
-
-    fv4 gamma{0.f};
-    fv4 mis{0.f};
-};
+namespace {
 
 struct Miss_Payload final {
     union {
@@ -51,9 +42,18 @@ struct Hit_Payload final {
             fv4 lambda;
             Emitter const* emitter;
             Accel_Interaction acc;
-            bool volumetric;
         } in;
-        Shadow out{};
+        struct {
+            Medium medium;
+            core::Transform const* medium_to_render;
+
+            core::Ray ray;
+            f32 t{0.f};
+            bool surface{false};
+
+            fv4 gamma{0.f};
+            fv4 mis{0.f};
+        } out{};
     };
 };
 
@@ -76,6 +76,74 @@ struct Track_Payload final {
     };
 };
 
+struct Light_Payload final {
+    union {
+        struct {
+            Light light;
+            core::Transform const* local_to_render;
+            core::Ray_Context ctx;
+            fv3 u;
+        } in;
+        struct {
+            Light_Interaction intr;
+            f32 jacobian;
+        } out{};
+    };
+};
+
+template<Luminous L>
+[[mttr::visible]] auto light(Light_Payload& p) noexcept -> void {
+    auto [light, et, ctx, u] = p.in;
+    auto& l = *light.template data<L>();
+    auto intr = l.sample(ctx ^ *et, u);
+    auto jacobian = 0.f;
+    if (intr.pdf != 0.f && intr.L != fv4{0.f}) {
+        if constexpr (std::same_as<L, Volume_Light>)
+            jacobian = flight_jacobian(*et, intr.wi);
+        else
+            jacobian = solid_angle_jacobian(*et, intr.wi);
+        intr.p = core::expand(intr.p, 1.f) | *et;
+        intr.wi = core::normalize(core::expand(intr.wi, 0.f) | *et);
+    }
+    p.out = {intr, jacobian};
+}
+
+auto nee(
+    Hit_Payload& p,
+    core::Ray_Context const& ctx,
+    Emitter const* emitter,
+    Divider const* div,
+    core::Ray_Context const& l_ctx,
+    fv3 const& sn, fv3 const& gn,
+    auto&& eval
+) noexcept -> void {
+    auto e_intr = emitter->sample(l_ctx, p.sampler.generate_1d());
+    if (e_intr.pdf == 0.f) return;
+
+    auto lu = p.sampler.generate_2d();
+    auto lv = p.sampler.generate_1d();
+    auto lp = Light_Payload{.in = {e_intr.light, e_intr.local_to_render, l_ctx, {lu[0], lu[1], lv}}};
+    core::cartesian{e_intr.light}([]<typename... Ts>() { return &light<Ts...>; }, lp);
+
+    auto [l_intr, jacobian] = lp.out;
+    if (l_intr.pdf == 0.f || l_intr.L == fv4{0.f}) return;
+    auto p_e = e_intr.pdf * l_intr.pdf * jacobian;
+    if (core::abs(p_e) < core::epsilon<f32>) return;
+
+    if (gn != fv3{0.f} && (core::dot(l_intr.wi, gn) > 0.f) != (core::dot(l_intr.wi, sn) > 0.f)) return;
+    auto s_intr = eval(l_intr.wi);
+    if (s_intr.pdf == 0.f) return;
+    auto side = core::dot(l_intr.wi, gn) < 0.f ? -1.f : 1.f;
+    auto inside = (side > 0.f) == ctx.inside;
+
+    p.out.medium = inside ? div->int_medium : div->ext_medium;
+    p.out.medium_to_render = inside ? div->int_to_render : div->ext_to_render;
+    p.out.ray = {l_ctx.r.o + 0.001f * side * gn, l_intr.wi};
+    p.out.t = !core::isvalid(l_intr.t) ? l_intr.t : core::length(l_intr.p - p.out.ray.o);
+    p.out.gamma = p.beta * s_intr.f * l_intr.L / p_e;
+    p.out.mis = p.mis_s * s_intr.pdf * l_intr.sigma_maj / p_e + p.mis_s;
+}
+
 [[mttr::visible]] auto miss(Miss_Payload& p) noexcept -> void {
     auto [lambda, d, u, emitter] = p.in;
     p.out = {};
@@ -89,55 +157,26 @@ struct Track_Payload final {
     }
 }
 
-template<Intersectable Shape, Surfaced Material, Participating Medium>
-[[mttr::visible]] auto hit(Hit_Payload& p) noexcept -> void {
-    auto [lambda, emitter, acc, volumetric] = p.in;
+template<std::same_as<Vaccum_Medium> Medium>
+[[mttr::visible]] auto march(Hit_Payload& p) noexcept -> void {
     p.out = {};
+    p.out.surface = true;
+}
+
+template<Participating Medium>
+[[mttr::visible]] auto march(Hit_Payload& p) noexcept -> void requires(!std::same_as<Medium, Vaccum_Medium>) {
+    auto [lambda, emitter, acc] = p.in;
     auto ctx = core::Ray_Context{lambda, p.r, p.n, !acc.front};
-
     auto div = acc.divider;
-    auto lt = div->local_to_render;
-    auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(ctx.r ^ *lt, ctx.n ^ *lt, acc.bary, acc.t, acc.primitive);
-    intr.p = core::expand(intr.p, 1.f) | *lt;
-    intr.n = core::normalize(intr.n | *lt);
-    intr.gn = core::normalize(intr.gn | *lt);
-
-    auto nee = [&](core::Ray_Context const& l_ctx, fv3 const& sn, fv3 const& gn, auto&& eval) {
-        auto e_intr = emitter->sample(l_ctx, p.sampler.generate_1d());
-        if (e_intr.pdf == 0.f) return;
-
-        auto et = e_intr.local_to_render;
-        auto lu = p.sampler.generate_2d();
-        auto lv = p.sampler.generate_1d();
-        auto l_intr = e_intr.light.sample(l_ctx ^ *et, {lu[0], lu[1], lv});
-        if (l_intr.pdf == 0.f || l_intr.L == fv4{0.f}) return;
-        auto jacobian = e_intr.light.is<Volume_Light>() ? flight_jacobian(*et, l_intr.wi) : solid_angle_jacobian(*et, l_intr.wi);
-        auto p_e = e_intr.pdf * l_intr.pdf * jacobian;
-        if (core::abs(p_e) < core::epsilon<f32>) return;
-
-        l_intr.p = core::expand(l_intr.p, 1.f) | *et;
-        l_intr.wi = core::normalize(core::expand(l_intr.wi, 0.f) | *et);
-        l_intr.pdf = p_e;
-
-        if (gn != fv3{0.f} && (core::dot(l_intr.wi, gn) > 0.f) != (core::dot(l_intr.wi, sn) > 0.f)) return;
-        auto s_intr = eval(l_intr.wi);
-        if (s_intr.pdf == 0.f) return;
-        auto side = core::dot(l_intr.wi, gn) < 0.f ? -1.f : 1.f;
-        auto inside = (side > 0.f) == ctx.inside;
-
-        p.out.medium = inside ? div->int_medium : div->ext_medium;
-        p.out.medium_to_render = inside ? div->int_to_render : div->ext_to_render;
-        p.out.ray = {l_ctx.r.o + 0.001f * side * gn, l_intr.wi};
-        p.out.t = !core::isvalid(l_intr.t) ? l_intr.t : core::length(l_intr.p - p.out.ray.o);
-        p.out.gamma = p.beta * s_intr.f * l_intr.L / p_e;
-        p.out.mis = p.mis_s * s_intr.pdf * l_intr.sigma_maj / p_e + p.mis_s;
-    };
-
     auto& medium = *(ctx.inside ? div->int_medium : div->ext_medium).template data<Medium>();
     auto medium_to_render = ctx.inside ? div->int_to_render : div->ext_to_render;
-    auto iter = medium.begin(ctx ^ *medium_to_render, intr.t);
+    auto det = 0.f;
+    if constexpr (std::same_as<Medium, Blackbody_Medium>)
+        det = core::abs(core::determinant(medium_to_render->transform));
+    auto iter = medium.begin(ctx ^ *medium_to_render, acc.t);
     auto surface = false;
+    auto scattered = false;
+    auto m_intr = decltype(iter.march(0.f)){};
 
     auto vpdf = [&](auto const& med, fv3 const& pos) noexcept -> f32 {
         auto dims = med.power.dimensions();
@@ -149,41 +188,39 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         auto stx = core::Ray_Context{ctx.lambda, {p.p_s, ctx.r.d}, ctx.n, false};
         auto p_e = emitter->pdf(stx, div->emitter_idx + prim).pdf;
         auto dp = fv3{core::expand(pos, 1.f) | *medium_to_render} - p.p_s;
-        auto det = core::abs(core::determinant(medium_to_render->transform));
         auto vol = core::prod(med.power.voxel_size) * det;
         return p_e * core::guarded_div(core::dot(dp, dp), vol);
     };
 
-    auto emit = [&](auto const& m_intr, f32 flight_pdf) {
+    auto emit = [&](f32 flight_pdf) {
         if (core::max(m_intr.sigma_a * m_intr.sigma_e) <= core::epsilon<f32>) return;
         auto p_l = 0.f;
-        if constexpr (std::same_as<Material, Interface_Material> && std::same_as<Medium, Heterogeneous_Medium>)
-            p_l = vpdf(medium, m_intr.p);
+        if constexpr (std::same_as<Medium, Blackbody_Medium>)
+            if (div->material.is<Interface_Material>()) p_l = vpdf(medium, m_intr.p);
         auto mis_l = p.mis_e * (m_intr.transmittance / flight_pdf) * p_l;
         auto mis_a = core::guarded_div(1.f, core::avg(p.mis_s + mis_l));
         p.emission += mis_a * p.beta * m_intr.sigma_a * m_intr.sigma_e;
     };
 
-    auto scatter = [&](auto const& m_intr, f32 p_s) -> bool {
+    auto scatter = [&]() -> void {
+        auto p_s = core::guarded_div(m_intr.sigma_s[0], m_intr.sigma_maj[0]);
         p.beta *= m_intr.sigma_s / p_s;
         p.mis_s *= core::guarded_div(m_intr.sigma_s, m_intr.sigma_maj) / p_s;
         auto point = fv3{core::expand(m_intr.p, 1.f) | *medium_to_render};
         auto l_ctx = ctx;
         l_ctx.r.o = point;
         l_ctx.n = {};
-        nee(l_ctx, fv3{0.f}, fv3{0.f}, [&](fv3 const& wi) {
+        nee(p, ctx, emitter, div, l_ctx, fv3{0.f}, fv3{0.f}, [&](fv3 const& wi) {
             auto p_intr = m_intr.phase(ctx.r.d, wi);
             return Bsdf_Interaction{p_intr.f, fv4{1.f}, wi, p_intr.pdf};
         });
 
-        auto pt = core::Transform{};
-        pt.transform = fm44{fq::from_rotation_between(-ctx.r.d, {0.f, 1.f, 0.f})};
-        pt.inv_transform = core::transpose(pt.transform);
-        auto p_intr = m_intr.phase.sample(ctx | pt, p.sampler.generate_2d());
-        p_intr.wi = core::normalize(core::expand(p_intr.wi, 0.f) ^ pt);
+        auto pq = fq::from_rotation_between(-ctx.r.d, {0.f, 1.f, 0.f});
+        auto p_intr = m_intr.phase.sample(core::rotate(ctx, pq), p.sampler.generate_2d());
+        p_intr.wi = core::normalize(core::rotate(p_intr.wi, core::conj(pq)));
         if (p_intr.pdf == 0.f) {
             p.beta = fv4{0.f};
-            return true;
+            return;
         }
         p.beta *= p_intr.f / p_intr.pdf;
         p.mis_e = p.mis_s / p_intr.pdf;
@@ -194,10 +231,9 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         p.r = {point, p_intr.wi};
         p.n = {};
         p.p_s = point;
-        return true;
     };
 
-    auto null = [&](auto const& m_intr, f32 flight_pdf, f32 p_n) -> bool {
+    auto null = [&](f32 flight_pdf, f32 p_n) -> bool {
         p.beta *= m_intr.sigma_n / p_n;
         p.mis_s *= core::guarded_div(m_intr.sigma_n, m_intr.sigma_maj) / p_n;
         p.mis_e *= m_intr.transmittance * m_intr.sigma_n / (flight_pdf * p_n);
@@ -213,9 +249,9 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         return false;
     };
 
-    auto march = [&] -> bool {
-        auto m_intr = iter.march(p.sampler.generate_1d());
-        surface = m_intr.t >= intr.t;
+    auto step = [&] -> bool {
+        m_intr = iter.march(p.sampler.generate_1d());
+        surface = m_intr.t >= acc.t;
         auto spectra_pdf = surface ? m_intr.transmittance : m_intr.sigma_maj * m_intr.transmittance;
         auto flight_pdf = spectra_pdf[0];
 
@@ -225,7 +261,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
             p.mis_e *= spectra_pdf / flight_pdf;
             return false;
         }
-        emit(m_intr, flight_pdf);
+        if constexpr (!std::same_as<Medium, Heterogeneous_Medium>) emit(flight_pdf);
 
         auto p_a = core::guarded_div(m_intr.sigma_a[0], m_intr.sigma_maj[0]);
         auto p_s = core::guarded_div(m_intr.sigma_s[0], m_intr.sigma_maj[0]);
@@ -236,13 +272,50 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
         if (mode == 0uz) {
             p.beta = fv4{0.f};
             return true;
-        } else if (mode == 1uz) return scatter(m_intr, p_s);
-        else return null(m_intr, flight_pdf, p_n);
+        } else if (mode == 1uz) {
+            scattered = true;
+            return true;
+        } else {
+            return null(flight_pdf, p_n);
+        }
     };
 
-    if (volumetric)
-        while (!surface)
-            if (march()) return;
+    while (!surface)
+        if (step()) break;
+    p.out = {};
+    if (scattered) scatter();
+    else if (surface) p.out.surface = true;
+}
+
+template<Intersectable Shape, std::same_as<Interface_Material> Material>
+[[mttr::visible]] auto hit(Hit_Payload& p) noexcept -> void {
+    auto [lambda, emitter, acc] = p.in;
+    p.out = {};
+    auto ctx = core::Ray_Context{lambda, p.r, p.n, !acc.front};
+
+    auto div = acc.divider;
+    auto lt = div->local_to_render;
+    auto& shape = *div->shape.template data<Shape>();
+    auto intr = shape(ctx.r ^ *lt, ctx.n ^ *lt, acc.bary, acc.t, acc.primitive);
+    intr.p = core::expand(intr.p, 1.f) | *lt;
+    intr.gn = core::normalize(intr.gn | *lt);
+    if (ctx.inside) ~intr;
+    p.r.o = intr.p - 0.001f * intr.gn;
+}
+
+template<Intersectable Shape, Surfaced Material>
+[[mttr::visible]] auto hit(Hit_Payload& p) noexcept -> void requires(!std::same_as<Material, Interface_Material>) {
+    auto [lambda, emitter, acc] = p.in;
+    p.out = {};
+    auto ctx = core::Ray_Context{lambda, p.r, p.n, !acc.front};
+
+    auto div = acc.divider;
+    auto lt = div->local_to_render;
+    auto& shape = *div->shape.template data<Shape>();
+    auto intr = shape(ctx.r ^ *lt, ctx.n ^ *lt, acc.bary, acc.t, acc.primitive);
+    intr.p = core::expand(intr.p, 1.f) | *lt;
+    intr.n = core::normalize(intr.n | *lt);
+    intr.gn = core::normalize(intr.gn | *lt);
 
     if (ctx.inside) ~intr;
     auto ldiff = p.diff ^ *lt;
@@ -264,10 +337,6 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
     }
 
     intr.n = core::normalize(mat_intr.normal | *lt);
-    if constexpr (std::same_as<Material, Interface_Material>) {
-        p.r.o = intr.p - 0.001f * intr.gn;
-        return;
-    }
 
     auto degrade = [&] {
         p.beta = {p.beta[0], 0.f, 0.f, 0.f};
@@ -276,25 +345,25 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
     };
     if (!!(mat_intr.flags & Bsdf_Flags::degraded)) degrade();
 
-    auto bt = core::Transform{};
-    bt.transform = fm44{fq::from_rotation_between(intr.n, {0.f, 1.f, 0.f})};
-    bt.inv_transform = core::transpose(bt.transform);
+    auto bq = fq::from_rotation_between(intr.n, {0.f, 1.f, 0.f});
 
     auto n_e = !!(mat_intr.flags & Bsdf_Flags::transmissive) ? fv3{0.f} : intr.n;
-    auto l_ctx = ctx;
-    l_ctx.r.o = intr.p;
-    l_ctx.n = n_e;
-    nee(l_ctx, intr.n, intr.gn, [&](fv3 const& wi) {
-        auto wo = core::normalize(core::expand(ctx.r.d, 0.f) | bt);
-        auto wl = core::normalize(core::expand(wi, 0.f) | bt);
-        auto b_intr = mat_intr.bsdf(wo, wl);
-        b_intr.f *= core::abs(core::dot(wi, intr.n));
-        return b_intr;
-    });
+    if constexpr (!std::same_as<Material, Dielectric_Material> && !std::same_as<Material, Conductor_Material>) {
+        auto l_ctx = ctx;
+        l_ctx.r.o = intr.p;
+        l_ctx.n = n_e;
+        nee(p, ctx, emitter, div, l_ctx, intr.n, intr.gn, [&](fv3 const& wi) {
+            auto wo = core::normalize(core::rotate(ctx.r.d, bq));
+            auto wl = core::normalize(core::rotate(wi, bq));
+            auto b_intr = mat_intr.bsdf(wo, wl);
+            b_intr.f *= core::abs(core::dot(wi, intr.n));
+            return b_intr;
+        });
+    }
 
     auto cu = p.sampler.generate_1d();
     auto du = p.sampler.generate_2d();
-    auto b_ctx = ctx | bt;
+    auto b_ctx = core::rotate(ctx, bq);
     b_ctx.r.d = core::normalize(b_ctx.r.d);
     auto b_intr = mat_intr.bsdf.sample(b_ctx, {cu, du[0], du[1]});
     if (b_intr.pdf == 0.f) {
@@ -305,7 +374,7 @@ template<Intersectable Shape, Surfaced Material, Participating Medium>
     auto crossed = b_intr.wi[1] < 0.f;
     auto trace_n = (crossed ? -1.f : 1.f) * intr.gn;
     b_intr.f *= core::abs(core::unit_to_cos_theta(b_intr.wi));
-    b_intr.wi = core::normalize(core::expand(b_intr.wi, 0.f) ^ bt);
+    b_intr.wi = core::normalize(core::rotate(b_intr.wi, core::conj(bq)));
     if ((core::dot(b_intr.wi, intr.gn) < 0.f) != crossed) {
         p.beta = fv4{0.f};
         return;
@@ -389,6 +458,7 @@ template<Intersectable Shape, Participating Medium>
     auto s = Camera{}.sample(ctx.lens, fixel.position, fixel.dxdy, sp.generate_2d());
     auto spec = Stochastic_Spectrum{sp.generate_1d()};
 
+    auto volumetric = ctx.integrator.data<Radiative_Integrator>()->volumetric;
     auto hp = Hit_Payload{};
     hp.sampler = sp;
     hp.r = s.r ^ *ctx.camera;
@@ -405,8 +475,19 @@ template<Intersectable Shape, Participating Medium>
         auto acc = (*ctx.accel)(hp.r, Accel_Flags(0), {0.f, core::high<f32>});
         auto div = acc.divider;
         auto medium = div ? (acc.front ? div->ext_medium : div->int_medium) : Medium{};
-        auto cart = div ? core::cartesian{div->shape, div->material, medium} : core::cartesian{};
-        core::ser::reorder(div ? u32(cart.index()) + 1u : 0u, u32(std::bit_width(cart.total)));
+        auto marching = volumetric && div && !medium.is<Vaccum_Medium>();
+        auto mcart = marching ? core::cartesian{medium} : core::cartesian{};
+        if (volumetric) core::ser::reorder(marching ? u32(mcart.index()) + 1u : 0u, u32(std::bit_width(mcart.total)));
+
+        auto surface = true;
+        if (marching) {
+            hp.in = {spec.lambda, ctx.emitter, acc};
+            mcart([]<typename... Ts>() { return &march<Ts...>; }, hp);
+            surface = hp.out.surface;
+        }
+
+        auto hcart = div && surface ? core::cartesian{div->shape, div->material} : core::cartesian{};
+        core::ser::reorder(div && surface ? u32(hcart.index()) + 1u : 0u, u32(std::bit_width(hcart.total)));
         if (!div) {
             auto mp = Miss_Payload{.in = {spec.lambda, hp.r.d, hp.sampler.generate_1d(), ctx.emitter}};
             miss(mp);
@@ -415,8 +496,10 @@ template<Intersectable Shape, Participating Medium>
             break;
         }
 
-        hp.in = {spec.lambda, ctx.emitter, acc, ctx.integrator.data<Radiative_Integrator>()->volumetric};
-        cart([]<typename... Ts>() { return &hit<Ts...>; }, hp);
+        if (surface) {
+            hp.in = {spec.lambda, ctx.emitter, acc};
+            hcart([]<typename... Ts>() { return &hit<Ts...>; }, hp);
+        }
         if (hp.out.gamma == fv4{0.f}) continue;
 
         if (auto q = core::max(hp.out.gamma * core::guarded_div(1.f, core::avg(hp.out.mis))); q < 0.05f) {
@@ -427,7 +510,6 @@ template<Intersectable Shape, Participating Medium>
         auto occlusion = Accel_Flags(Accel_Flags::hit_first | Accel_Flags::skip_interface);
         if (hp.out.t > 0.001f && (*ctx.accel)(hp.out.ray, occlusion, {0.f, hp.out.t - 0.001f}).divider) continue;
 
-        auto volumetric = ctx.integrator.data<Radiative_Integrator>()->volumetric;
         if (volumetric && hp.out.t > 0.001f && hp.out.gamma != fv4{0.f}) {
             auto tp = Track_Payload{
                 .sampler = hp.sampler,
@@ -456,6 +538,8 @@ template<Intersectable Shape, Participating Medium>
     auto Li = Stochastic_Spectrum{spec.lambda, hp.emission};
     Li.value /= s.pdf;
     fixel = Li;
+}
+
 }
 
 auto Radiative_Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) const noexcept -> void {

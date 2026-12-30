@@ -540,10 +540,10 @@ Emitter::Emitter(
     };
     auto vol_of = [](Divider const& div) noexcept -> usize {
         using IM = Interface_Material;
-        using HM = Heterogeneous_Medium;
-        if (!div.material.is<IM>() || !div.int_medium.is<HM>())
+        using BM = Blackbody_Medium;
+        if (!div.material.is<IM>() || !div.int_medium.is<BM>())
             return 0uz;
-        return core::prod(twinv<HM const>{div.int_medium.data<HM>()}.host()->power.dimensions());
+        return core::prod(twinv<BM const>{div.int_medium.data<BM>()}.host()->power.dimensions());
     };
 
     auto* hosts = dividers ? dividers.buffer.host() : nullptr;
@@ -576,7 +576,7 @@ Emitter::Emitter(
     };
     auto push_volume = [&](usize i, Divider const& div, usize count) {
         div_indices[i] = u32(all.size());
-        auto* med = div.int_medium.data<Heterogeneous_Medium>();
+        auto* med = div.int_medium.data<Blackbody_Medium>();
         for (auto p = 0uz; p < count; ++p) {
             volumes[vol_idx] = Volume_Light{med, u32(p)};
             all.push_back(Radiator{Light{volumes.buffer.ptr + vol_idx}, div.int_to_render});

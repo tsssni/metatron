@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/infra/quaternion.hpp>
 #include <metatron/core/math/ray.hpp>
 #include <metatron/core/stl/concept.hpp>
 #include <metatron/core/stl/ranges.hpp>
@@ -83,6 +84,17 @@ auto constexpr inverse(Transform const& t) noexcept -> Transform {
     inv_t.transform = t.inv_transform;
     inv_t.inv_transform = t.transform;
     return inv_t;
+}
+
+auto constexpr rotate(Ray const& r, quaternion<f32> const& q) noexcept -> Ray {
+    return {rotate(r.o, q), rotate(r.d, q)};
+}
+
+auto constexpr rotate(Ray_Context const& ctx, quaternion<f32> const& q) noexcept -> Ray_Context {
+    auto result = ctx;
+    result.r = rotate(result.r, q);
+    result.n = rotate(result.n, q);
+    return result;
 }
 
 }

@@ -130,6 +130,13 @@ template<floating_point T>
 auto constexpr conj(quaternion<T> const& q) noexcept -> quaternion<T> { return {-q[0], -q[1], -q[2], q[3]}; }
 
 template<floating_point T>
+auto constexpr rotate(vector<T, 3> const& v, quaternion<T> const& q) noexcept -> vector<T, 3> {
+    auto qv = vector<T, 3>{q[0], q[1], q[2]};
+    auto t = T(2) * cross(qv, v);
+    return v + q[3] * t + cross(qv, t);
+}
+
+template<floating_point T>
 auto constexpr rotate(vector<T, 4> const& x, quaternion<T> const& q) noexcept -> vector<T, 4> {
     auto p = quaternion{x[0], x[1], x[2], T(0)};
     auto r = q * p * conj(q);

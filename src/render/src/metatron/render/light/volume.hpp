@@ -5,7 +5,7 @@
 namespace mttr::render {
 
 struct Volume_Light final {
-    Heterogeneous_Medium const* medium;
+    Blackbody_Medium const* medium;
     u32 primitive;
 
     [[mttr::device]] auto operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction;

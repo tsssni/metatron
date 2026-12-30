@@ -1,5 +1,6 @@
 #include <metatron/render/material/bsdf.hpp>
 #include <metatron/render/spectra/spectrum.hpp>
+#include <metatron/core/distribution/sphere.hpp>
 #include <metatron/core/infra/complex.hpp>
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/concept.hpp>
@@ -12,6 +13,21 @@ auto lambert(f32 reflectance) noexcept -> f32 {
 
 auto lambert(fv4 const& reflectance) noexcept -> fv4 {
     return reflectance / core::pi;
+}
+
+auto fresnel(f32 cos_theta_i, f32 eta) noexcept -> f32 {
+    cos_theta_i = core::clamp(cos_theta_i, -1.f, 1.f);
+    auto sin2_theta_i = core::max(0.f, 1.f - cos_theta_i * cos_theta_i);
+    auto sin2_theta_t = sin2_theta_i / (eta * eta);
+    if (sin2_theta_t >= 1.f) return 1.f;
+    auto cos_theta_t = core::pow<1, 2>(1.f - sin2_theta_t);
+    auto r_parl = core::guarded_div(eta * cos_theta_i - cos_theta_t, eta * cos_theta_i + cos_theta_t);
+    auto r_perp = core::guarded_div(cos_theta_i - eta * cos_theta_t, cos_theta_i + eta * cos_theta_t);
+    return (core::pow<2>(r_parl) + core::pow<2>(r_perp)) / 2.f;
+}
+
+auto fresnel(f32 cos_theta_i, fv4 const& eta) noexcept -> fv4 {
+    return core::foreach([&](f32 e, auto) { return fresnel(cos_theta_i, e); }, eta);
 }
 
 auto fresnel(f32 cos_theta_i, f32 eta, f32 k) noexcept -> f32 {
@@ -84,6 +100,23 @@ auto visible_trowbridge_reitz(fv3 const& wo, fv3 const& wm, f32 alpha_u, f32 alp
         * smith_mask(-wo, alpha_u, alpha_v)
         * core::abs(core::dot(-wo, wm))
         / core::abs(core::unit_to_cos_theta(-wo));
+}
+
+auto sample_vndf(fv3 const& wo, fv2 const& alpha, fv2 const& u) noexcept -> fv3 {
+    auto wy = core::normalize(-wo * fv3{alpha[0], 1.f, alpha[1]});
+    auto wx = wy[1] < 1.f - core::epsilon<f32> ? core::normalize(core::cross(wy, fv3{0.f, 1.f, 0.f})) : fv3{1.f, 0.f, 0.f};
+    auto wz = core::cross(wx, wy);
+
+    // use polar disk distribution to fetch more samples near center
+    auto distr = core::Polar_Disk_Distribution{};
+    auto sample_p = distr.sample(u);
+    auto sample_h = core::pow<1, 2, true>(1.f - core::pow<2>(sample_p[0]));
+    sample_p[1] = (1.f + wy[1]) / 2.f * sample_p[1] + (1.f - wy[1]) * sample_h / 2.f;
+
+    auto sample_y = core::pow<1, 2, true>(1.f - core::dot(sample_p, sample_p));
+    auto wm = sample_p[0] * wx + sample_y * wy + sample_p[1] * wz;
+    // normal transformation with inverse transposed matrix
+    return core::normalize<true>(wm * fv3{alpha[0], 1.f, alpha[1]});
 }
 
 auto torrance_sparrow(

@@ -20,6 +20,6 @@ concept Participating = requires(
     { t.begin(ctx, t_max) } noexcept -> Marching;
 };
 
-using Medium = core::protocol<Homogeneous_Medium, Heterogeneous_Medium, Vaccum_Medium>;
+using Medium = core::protocol<Homogeneous_Medium, Heterogeneous_Medium, Blackbody_Medium, Vaccum_Medium>;
 
 }

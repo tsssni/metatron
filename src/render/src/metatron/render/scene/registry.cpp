@@ -8,8 +8,11 @@
 #include <metatron/render/light/atmosphere.hpp>
 #include <metatron/render/light/environment.hpp>
 #include <metatron/render/light/volume.hpp>
+#include <metatron/render/material/conductor.hpp>
+#include <metatron/render/material/dielectric.hpp>
 #include <metatron/render/material/interface.hpp>
-#include <metatron/render/material/physical.hpp>
+#include <metatron/render/material/lambertian.hpp>
+#include <metatron/render/material/plastic.hpp>
 #include <metatron/render/media/heterogeneous.hpp>
 #include <metatron/render/media/homogeneous.hpp>
 #include <metatron/render/media/vaccum.hpp>
@@ -71,11 +74,21 @@ Scene::Scene() noexcept {
         bind<Volume_Light>();
         bind<Atmosphere_Light>(std::tuple{&Atmosphere_Light::Descriptor::CIE_Y, "/spectra/CIE-Y"});
         bind<Environment_Light>();
+        bind<Lambertian_Material>();
+        bind<Dielectric_Material>();
+        bind<Rough_Dielectric_Material>();
+        bind<Conductor_Material>();
+        bind<Rough_Conductor_Material>();
+        bind<Plastic_Material>();
+        bind<Rough_Plastic_Material>();
         bind<Interface_Material>();
-        bind<Physical_Material>();
         bind<Heterogeneous_Medium>(
             std::tuple{&Heterogeneous_Medium::Descriptor::sigma_a, "/spectra/zero"},
             std::tuple{&Heterogeneous_Medium::Descriptor::sigma_s, "/spectra/zero"}
+        );
+        bind<Blackbody_Medium>(
+            std::tuple{&Blackbody_Medium::Descriptor::sigma_a, "/spectra/zero"},
+            std::tuple{&Blackbody_Medium::Descriptor::sigma_s, "/spectra/zero"}
         );
         bind<Homogeneous_Medium>(
             std::tuple{&Homogeneous_Medium::sigma_a, "/spectra/zero"},
