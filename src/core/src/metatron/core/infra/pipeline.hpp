@@ -87,13 +87,13 @@ struct pipenc final {
     pipenc(recorder& r) noexcept;
     ~pipenc() noexcept;
 
-    template<auto F, typename C>
+    template<auto F, typename... Ts, typename C>
     auto dispatch(C const& ctx, u32 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, u32>;
 
-    template<auto F, typename C>
+    template<auto F, typename... Ts, typename C>
     auto dispatch(C const& ctx, uv2 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, uv2>;
 
-    template<auto F, typename C>
+    template<auto F, typename... Ts, typename C>
     auto dispatch(C const& ctx, uv3 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, uv3>;
 };
 

@@ -2,7 +2,6 @@
 
 namespace mttr::core::subgroup {
 
-auto inline size() noexcept -> u32 { return 1u; }
 auto inline elect() noexcept -> bool { return true; }
 auto inline ballot(bool value) noexcept -> u64 { return u64(value); }
 

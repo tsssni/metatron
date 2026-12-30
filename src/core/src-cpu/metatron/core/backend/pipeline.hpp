@@ -13,7 +13,7 @@ struct pipenc::contents final {
     recorder* r;
 };
 
-template<auto F, typename C>
+template<auto F, typename... Ts, typename C>
 auto pipenc::dispatch(C const& ctx, u32 count, std::source_location) noexcept -> void requires dispatchable<F, C, u32> {
     impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
         scheduler::sync_parallel(uzv3{count, 1, 1}, [&ctx](uzv3 px) noexcept {
@@ -23,7 +23,7 @@ auto pipenc::dispatch(C const& ctx, u32 count, std::source_location) noexcept ->
     });
 }
 
-template<auto F, typename C>
+template<auto F, typename... Ts, typename C>
 auto pipenc::dispatch(C const& ctx, uv2 count, std::source_location) noexcept -> void requires dispatchable<F, C, uv2> {
     impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
         scheduler::sync_parallel(uzv3{count, 1}, [&ctx](uzv3 px) noexcept {
@@ -33,7 +33,7 @@ auto pipenc::dispatch(C const& ctx, uv2 count, std::source_location) noexcept ->
     });
 }
 
-template<auto F, typename C>
+template<auto F, typename... Ts, typename C>
 auto pipenc::dispatch(C const& ctx, uv3 count, std::source_location) noexcept -> void requires dispatchable<F, C, uv3> {
     impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
         scheduler::sync_parallel(uzv3{count}, [&ctx](uzv3 px) noexcept {

@@ -4,6 +4,7 @@
 #define MTTR_VK_DEVICE(X) \
     X(vkCmdBuildAccelerationStructuresKHR) \
     X(vkCmdBuildMicromapsEXT) \
+    X(vkCmdTraceRaysKHR) \
     X(vkCreateAccelerationStructureKHR) \
     X(vkCreateDeferredOperationKHR) \
     X(vkCreateMicromapEXT) \

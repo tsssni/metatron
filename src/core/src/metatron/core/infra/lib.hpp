@@ -33,27 +33,38 @@ struct archive final {
     auto operator=(archive const&) -> archive& = delete;
 
     auto static all() noexcept -> std::vector<archive const*>;
-    template<auto F>
+    template<auto F, typename... Ts>
     auto static key(std::source_location loc = std::source_location::current()) noexcept -> std::string;
 };
 
-template<auto F>
+template<auto F, typename... Ts>
 auto archive::key(std::source_location loc) noexcept -> std::string {
-    auto sig = std::string_view{__PRETTY_FUNCTION__};
+    auto full = std::string_view{__PRETTY_FUNCTION__};
+    auto sig = full;
     auto begin = sig.find("F = ");
     if (begin != std::string_view::npos) {
         begin += 4;
         if (begin < sig.size() && sig[begin] == '&') ++begin;
-        auto end = sig.find_first_of(";]", begin);
+        auto end = sig.find_first_of(";],", begin);
         sig = sig.substr(begin, end - begin);
+    }
+    auto args = std::string_view{};
+    if constexpr (sizeof...(Ts) > 0) {
+        if (sig.find('<') == std::string_view::npos) {
+            if (auto tb = full.find("Ts = <"); tb != std::string_view::npos) {
+                tb += 5;
+                if (auto te = full.rfind('>'); te != std::string_view::npos && te >= tb)
+                    args = full.substr(tb, te - tb + 1);
+            }
+        }
     }
     auto constexpr tag = std::string_view{"(anonymous namespace)::"};
     auto anon = sig.find(tag);
-    if (anon == std::string_view::npos) return std::string{sig};
+    if (anon == std::string_view::npos) return std::string{sig} + std::string{args};
     auto file = std::string{loc.file_name()};
     for (auto& c : file)
         if (c == '\\') c = '/';
-    return file + "::" + std::string{sig.substr(anon + tag.size())};
+    return file + "::" + std::string{sig.substr(anon + tag.size())} + std::string{args};
 }
 
 }

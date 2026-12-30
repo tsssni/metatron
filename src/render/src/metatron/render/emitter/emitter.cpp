@@ -560,6 +560,8 @@ Emitter::Emitter(
 
     areas = {buf<Area_Light>{num_areas}, num_areas};
     volumes = {buf<Volume_Light>{num_volumes}, num_volumes};
+    auto* abda = areas.buffer.ptr;
+    auto* vbda = volumes.buffer.ptr;
     if (num_areas > 0uz) areas.buffer.map();
     if (num_volumes > 0uz) volumes.buffer.map();
     auto div_indices = std::vector<u32>(dividers.size, ~0u);
@@ -570,7 +572,7 @@ Emitter::Emitter(
         auto count = size_of(div);
         for (auto p = 0uz; p < count; ++p) {
             areas[area_idx] = Area_Light{div.shape, u32(p), emission};
-            all.push_back(Radiator{Light{areas.buffer.ptr + area_idx}, div.local_to_render});
+            all.push_back(Radiator{Light{abda + area_idx}, div.local_to_render});
             ++area_idx;
         }
     };
@@ -579,7 +581,7 @@ Emitter::Emitter(
         auto* med = div.int_medium.data<Blackbody_Medium>();
         for (auto p = 0uz; p < count; ++p) {
             volumes[vol_idx] = Volume_Light{med, u32(p)};
-            all.push_back(Radiator{Light{volumes.buffer.ptr + vol_idx}, div.int_to_render});
+            all.push_back(Radiator{Light{vbda + vol_idx}, div.int_to_render});
             ++vol_idx;
         }
     };
