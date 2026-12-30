@@ -1,9 +1,8 @@
 {
-  astc-encoder,
-  bcdec,
   clangStdenv,
   cmake,
   cpptrace,
+  fetchFromGitHub,
   glaze,
   ktx-tools,
   lib,
@@ -16,8 +15,8 @@
   openvdb,
   spirv-headers,
   spirv-tools,
-  vulkan-loader,
   vulkan-headers,
+  vulkan-loader,
   vulkan-tools,
   zlib,
   zstd,
@@ -38,21 +37,27 @@ stdenv.mkDerivation {
   ];
 
   buildInputs = [
-    (astc-encoder.overrideAttrs (old: {
-      cmakeFlags = (old.cmakeFlags or [ ]) ++ [
-        "-DASTCENC_SHAREDLIB=ON"
-      ];
-      postInstall = (old.postInstall or "") + ''
-        install -Dm644 ../Source/astcenc.h $out/include/astcenc.h
-      '';
-    }))
-    bcdec
     cpptrace
     (glaze.override {
       enableSSL = false;
       enableInterop = false;
     })
-    ktx-tools
+    (ktx-tools.overrideAttrs (
+      old: rec {
+        version = "5.0.0-rc2";
+        src = fetchFromGitHub {
+          owner = "KhronosGroup";
+          repo = "KTX-Software";
+          rev = "v${version}";
+          hash = "sha256-Ib8Nnh0/TPwr6QlPewxFbkq/5ke1SRHLQsLcWWf4/Pc=";
+        };
+        cmakeFlags = [
+          "-DKTX_FEATURE_DOC=OFF"
+          "-DKTX_FEATURE_TESTS=OFF"
+          "-DKTX_FEATURE_TOOLS=ON"
+        ];
+      }
+    ))
     llvmPackages.llvm
     llvmPackages.clang-unwrapped
     magic-enum

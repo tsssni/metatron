@@ -1,9 +1,4 @@
 #pragma once
-#include <metatron/core/backend/astc.hpp>
-#include <metatron/core/backend/bc.hpp>
-#include <metatron/core/backend/ordinary.hpp>
-#include <bit>
-#include <memory>
 #include <vector>
 
 namespace mttr::core {
@@ -17,16 +12,15 @@ struct data final {
 
     auto (*load)(data const&, uv4 xyzw, void* out) noexcept -> void = nullptr;
     auto (*store)(data&, uv4 xyzw, void const* in) noexcept -> void = nullptr;
-    auto (*decode)(data&, byte const* src, usize mip) noexcept -> void = nullptr;
 
     auto size(i32 mip) const noexcept -> uv3;
     auto sample(fv2 uv, fv4 duvdxy) const noexcept -> fv4;
     auto sample(fv3 uvw, usize dims) const noexcept -> fv4;
 };
 
-auto at(u32 idx) noexcept -> data*;
-auto destroy(u32& idx) noexcept -> void;
-auto update(u32& idx, std::unique_ptr<data> next) noexcept -> void;
+auto at(handle idx) noexcept -> data*;
+auto destroy(handle& idx) noexcept -> void;
+auto update(handle& idx, VkFormat fmt, uv3 size, usize dims, u32 elem) noexcept -> void;
 
 }
 
@@ -55,59 +49,9 @@ auto image<R, dims, usage, unique>::destroy() noexcept -> void requires(unique) 
 
 template<typename R, usize dims, usize usage, bool unique>
 requires imagable<R, dims, usage>
-template<typename S, encoding E>
-auto image<R, dims, usage, unique>::update(uv3 size) noexcept -> void requires encodable<S, E, R, dims, usage, unique> {
-    auto d = std::make_unique<img::data>();
-    auto w = max(1u, size[0]);
-    auto h = max(1u, size[1]);
-    auto dp = dims == 3 ? max(1u, size[2]) : 1u;
-    auto n = dims == 2 ? (size[2] == 0 ? u32(std::bit_width(max(w, h))) : size[2]) : 1u;
-    d->extent = {w, h, dp, n};
-    d->dims = dims;
-
-    auto alloc = [&](usize pixel_bytes) {
-        d->mips.resize(n);
-        for (auto m = 0u; m < n; ++m) {
-            auto mw = max(1uz, usize(w) >> m);
-            auto mh = max(1uz, usize(h) >> m);
-            auto md = dims == 3 ? max(1uz, usize(dp) >> m) : 1uz;
-            d->mips[m].resize(mw * mh * md * pixel_bytes);
-        }
-    };
-
-    if constexpr (requires { S::channels; }) {
-        alloc(S::bytes);
-        d->load = &img::ordinary::load<S, E, R>;
-        d->store = &img::ordinary::store<S, E, R>;
-        d->decode = &img::ordinary::decode<img::data>;
-    } else if constexpr (requires { S::mode; }) {
-        if constexpr (S::mode == 4) {
-            alloc(1uz);
-            d->load = &img::ordinary::load<ordinary<8>, E, fv4>;
-        } else if constexpr (S::mode == 5) {
-            alloc(2uz);
-            d->load = &img::ordinary::load<ordinary<8, 8>, E, fv4>;
-        } else if constexpr (S::mode == 6) {
-            alloc(8uz);
-            d->load = &img::ordinary::load<ordinary<16, 16, 16, 16>, encoding::sf, fv4>;
-        } else {
-            alloc(4uz);
-            d->load = &img::ordinary::load<ordinary<8, 8, 8, 8>, E, fv4>;
-        }
-        d->decode = &img::bc::decode<S, E, img::data>;
-    } else {
-        if constexpr (E == encoding::hdr) {
-            alloc(8uz);
-            d->load = &img::ordinary::load<ordinary<16, 16, 16, 16>, encoding::sf, fv4>;
-        } else {
-            alloc(4uz);
-            auto constexpr enc_out = E == encoding::srgb ? encoding::srgb : encoding::un;
-            d->load = &img::ordinary::load<ordinary<8, 8, 8, 8>, enc_out, fv4>;
-        }
-        d->decode = &img::astc::decode<S, E, img::data>;
-    }
-
-    img::update(idx, std::move(d));
+auto image<R, dims, usage, unique>::update(VkFormat fmt, uv3 size, recorder&) noexcept -> void requires(unique) {
+    auto constexpr elem = std::same_as<R, iv4> ? 1u : (std::same_as<R, uv4> ? 2u : 0u);
+    img::update(idx, fmt, size, dims, elem);
 }
 
 template<typename R, usize dims, usize usage, bool unique>

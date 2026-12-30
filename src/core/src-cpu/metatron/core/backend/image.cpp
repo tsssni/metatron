@@ -1,7 +1,10 @@
 #include <metatron/core/infra/image.hpp>
 #include <metatron/core/backend/context.hpp>
+#include <metatron/core/backend/ordinary.hpp>
 #include <metatron/core/infra/cmath.hpp>
 #include <array>
+#include <bit>
+#include <type_traits>
 
 namespace mttr::core {
 
@@ -296,6 +299,60 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
 
 namespace img {
 
+auto support(VkFormat fmt) noexcept -> bool {
+    switch (fmt) {
+    case VK_FORMAT_R8_UNORM:
+    case VK_FORMAT_R8_SNORM:
+    case VK_FORMAT_R8_UINT:
+    case VK_FORMAT_R8_SINT:
+    case VK_FORMAT_R8_SRGB:
+    case VK_FORMAT_R8G8_UNORM:
+    case VK_FORMAT_R8G8_SNORM:
+    case VK_FORMAT_R8G8_UINT:
+    case VK_FORMAT_R8G8_SINT:
+    case VK_FORMAT_R8G8_SRGB:
+    case VK_FORMAT_R8G8B8A8_UNORM:
+    case VK_FORMAT_R8G8B8A8_SNORM:
+    case VK_FORMAT_R8G8B8A8_UINT:
+    case VK_FORMAT_R8G8B8A8_SINT:
+    case VK_FORMAT_R8G8B8A8_SRGB:
+    case VK_FORMAT_R16_UNORM:
+    case VK_FORMAT_R16_SNORM:
+    case VK_FORMAT_R16_UINT:
+    case VK_FORMAT_R16_SINT:
+    case VK_FORMAT_R16_SFLOAT:
+    case VK_FORMAT_R16G16_UNORM:
+    case VK_FORMAT_R16G16_SNORM:
+    case VK_FORMAT_R16G16_UINT:
+    case VK_FORMAT_R16G16_SINT:
+    case VK_FORMAT_R16G16_SFLOAT:
+    case VK_FORMAT_R16G16B16A16_UNORM:
+    case VK_FORMAT_R16G16B16A16_SNORM:
+    case VK_FORMAT_R16G16B16A16_UINT:
+    case VK_FORMAT_R16G16B16A16_SINT:
+    case VK_FORMAT_R16G16B16A16_SFLOAT:
+    case VK_FORMAT_R32_UINT:
+    case VK_FORMAT_R32_SINT:
+    case VK_FORMAT_R32_SFLOAT:
+    case VK_FORMAT_R32G32_UINT:
+    case VK_FORMAT_R32G32_SINT:
+    case VK_FORMAT_R32G32_SFLOAT:
+    case VK_FORMAT_R32G32B32A32_UINT:
+    case VK_FORMAT_R32G32B32A32_SINT:
+    case VK_FORMAT_R32G32B32A32_SFLOAT:
+    case VK_FORMAT_R5G6B5_UNORM_PACK16:
+    case VK_FORMAT_R4G4B4A4_UNORM_PACK16:
+    case VK_FORMAT_R5G5B5A1_UNORM_PACK16:
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
+    case VK_FORMAT_A2B10G10R10_UINT_PACK32:
+    case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
+    case VK_FORMAT_E5B9G9R9_UFLOAT_PACK32:
+        return true;
+    default:
+        return false;
+    }
+}
+
 auto data::size(i32 mip) const noexcept -> uv3 {
     auto e = mip < 0 ? uzv3{extent[0], extent[1], extent[2]} : core::extent(*this, usize(mip));
     if (dims == 2) return {u32(e[0]), u32(e[1]), u32(extent[3])};
@@ -312,16 +369,188 @@ auto data::sample(fv3 uvw, usize d) const noexcept -> fv4 {
     return core::sample(*this, 0, uvw);
 }
 
-auto at(u32 idx) noexcept -> data* {
-    return context::instance().impl->image_pool[idx];
+auto at(handle idx) noexcept -> data* {
+    return context::instance().impl->image_pool[u32(idx.sampled)];
 }
 
-auto destroy(u32& idx) noexcept -> void {
-    context::instance().impl->image_pool.destroy(idx);
+auto destroy(handle& idx) noexcept -> void {
+    if (!idx) return;
+    auto id = u32(idx.sampled);
+    context::instance().impl->image_pool.destroy(id);
+    idx = {};
 }
 
-auto update(u32& idx, std::unique_ptr<data> next) noexcept -> void {
-    context::instance().impl->image_pool.update(idx, std::move(next));
+auto update(handle& idx, VkFormat fmt, uv3 size, usize dims, u32 elem) noexcept -> void {
+    auto setup = [&]<typename S, ordinary::enc E>() {
+        auto constexpr expected = E == ordinary::enc::si ? 1u : (E == ordinary::enc::ui ? 2u : 0u);
+        if (elem != expected) abort("incompatible cpu image element type for format {}", u32(fmt));
+        using R = std::conditional_t<expected == 1u, iv4, std::conditional_t<expected == 2u, uv4, fv4>>;
+        auto d = std::make_unique<data>();
+        auto w = max(1u, size[0]);
+        auto h = max(1u, size[1]);
+        auto dp = dims == 3 ? max(1u, size[2]) : 1u;
+        auto n = dims == 2 ? (size[2] == 0 ? u32(std::bit_width(max(w, h))) : size[2]) : 1u;
+        d->extent = {w, h, dp, n};
+        d->dims = dims;
+        d->mips.resize(n);
+        for (auto m = 0u; m < n; ++m) {
+            auto mw = max(1uz, usize(w) >> m);
+            auto mh = max(1uz, usize(h) >> m);
+            auto md = dims == 3 ? max(1uz, usize(dp) >> m) : 1uz;
+            d->mips[m].resize(mw * mh * md * S::bytes);
+        }
+        d->load = &ordinary::load<S, E, R>;
+        d->store = &ordinary::store<S, E, R>;
+        auto id = idx ? u32(idx.sampled) : maxv<u32>;
+        context::instance().impl->image_pool.update(id, std::move(d));
+        if (id >= maxv<u16>) abort("cpu image capacity exceeded");
+        idx = {u16(id), u16(id)};
+    };
+
+    using ordinary::enc;
+    using ordinary::layout;
+    switch (fmt) {
+    case VK_FORMAT_R8_UNORM:
+        setup.template operator()<layout<8>, enc::un>();
+        break;
+    case VK_FORMAT_R8_SNORM:
+        setup.template operator()<layout<8>, enc::sn>();
+        break;
+    case VK_FORMAT_R8_UINT:
+        setup.template operator()<layout<8>, enc::ui>();
+        break;
+    case VK_FORMAT_R8_SINT:
+        setup.template operator()<layout<8>, enc::si>();
+        break;
+    case VK_FORMAT_R8_SRGB:
+        setup.template operator()<layout<8>, enc::srgb>();
+        break;
+    case VK_FORMAT_R8G8_UNORM:
+        setup.template operator()<layout<8, 8>, enc::un>();
+        break;
+    case VK_FORMAT_R8G8_SNORM:
+        setup.template operator()<layout<8, 8>, enc::sn>();
+        break;
+    case VK_FORMAT_R8G8_UINT:
+        setup.template operator()<layout<8, 8>, enc::ui>();
+        break;
+    case VK_FORMAT_R8G8_SINT:
+        setup.template operator()<layout<8, 8>, enc::si>();
+        break;
+    case VK_FORMAT_R8G8_SRGB:
+        setup.template operator()<layout<8, 8>, enc::srgb>();
+        break;
+    case VK_FORMAT_R8G8B8A8_UNORM:
+        setup.template operator()<layout<8, 8, 8, 8>, enc::un>();
+        break;
+    case VK_FORMAT_R8G8B8A8_SNORM:
+        setup.template operator()<layout<8, 8, 8, 8>, enc::sn>();
+        break;
+    case VK_FORMAT_R8G8B8A8_UINT:
+        setup.template operator()<layout<8, 8, 8, 8>, enc::ui>();
+        break;
+    case VK_FORMAT_R8G8B8A8_SINT:
+        setup.template operator()<layout<8, 8, 8, 8>, enc::si>();
+        break;
+    case VK_FORMAT_R8G8B8A8_SRGB:
+        setup.template operator()<layout<8, 8, 8, 8>, enc::srgb>();
+        break;
+    case VK_FORMAT_R16_UNORM:
+        setup.template operator()<layout<16>, enc::un>();
+        break;
+    case VK_FORMAT_R16_SNORM:
+        setup.template operator()<layout<16>, enc::sn>();
+        break;
+    case VK_FORMAT_R16_UINT:
+        setup.template operator()<layout<16>, enc::ui>();
+        break;
+    case VK_FORMAT_R16_SINT:
+        setup.template operator()<layout<16>, enc::si>();
+        break;
+    case VK_FORMAT_R16_SFLOAT:
+        setup.template operator()<layout<16>, enc::sf>();
+        break;
+    case VK_FORMAT_R16G16_UNORM:
+        setup.template operator()<layout<16, 16>, enc::un>();
+        break;
+    case VK_FORMAT_R16G16_SNORM:
+        setup.template operator()<layout<16, 16>, enc::sn>();
+        break;
+    case VK_FORMAT_R16G16_UINT:
+        setup.template operator()<layout<16, 16>, enc::ui>();
+        break;
+    case VK_FORMAT_R16G16_SINT:
+        setup.template operator()<layout<16, 16>, enc::si>();
+        break;
+    case VK_FORMAT_R16G16_SFLOAT:
+        setup.template operator()<layout<16, 16>, enc::sf>();
+        break;
+    case VK_FORMAT_R16G16B16A16_UNORM:
+        setup.template operator()<layout<16, 16, 16, 16>, enc::un>();
+        break;
+    case VK_FORMAT_R16G16B16A16_SNORM:
+        setup.template operator()<layout<16, 16, 16, 16>, enc::sn>();
+        break;
+    case VK_FORMAT_R16G16B16A16_UINT:
+        setup.template operator()<layout<16, 16, 16, 16>, enc::ui>();
+        break;
+    case VK_FORMAT_R16G16B16A16_SINT:
+        setup.template operator()<layout<16, 16, 16, 16>, enc::si>();
+        break;
+    case VK_FORMAT_R16G16B16A16_SFLOAT:
+        setup.template operator()<layout<16, 16, 16, 16>, enc::sf>();
+        break;
+    case VK_FORMAT_R32_UINT:
+        setup.template operator()<layout<32>, enc::ui>();
+        break;
+    case VK_FORMAT_R32_SINT:
+        setup.template operator()<layout<32>, enc::si>();
+        break;
+    case VK_FORMAT_R32_SFLOAT:
+        setup.template operator()<layout<32>, enc::sf>();
+        break;
+    case VK_FORMAT_R32G32_UINT:
+        setup.template operator()<layout<32, 32>, enc::ui>();
+        break;
+    case VK_FORMAT_R32G32_SINT:
+        setup.template operator()<layout<32, 32>, enc::si>();
+        break;
+    case VK_FORMAT_R32G32_SFLOAT:
+        setup.template operator()<layout<32, 32>, enc::sf>();
+        break;
+    case VK_FORMAT_R32G32B32A32_UINT:
+        setup.template operator()<layout<32, 32, 32, 32>, enc::ui>();
+        break;
+    case VK_FORMAT_R32G32B32A32_SINT:
+        setup.template operator()<layout<32, 32, 32, 32>, enc::si>();
+        break;
+    case VK_FORMAT_R32G32B32A32_SFLOAT:
+        setup.template operator()<layout<32, 32, 32, 32>, enc::sf>();
+        break;
+    case VK_FORMAT_R5G6B5_UNORM_PACK16:
+        setup.template operator()<layout<5, 6, 5>, enc::un>();
+        break;
+    case VK_FORMAT_R4G4B4A4_UNORM_PACK16:
+        setup.template operator()<layout<4, 4, 4, 4>, enc::un>();
+        break;
+    case VK_FORMAT_R5G5B5A1_UNORM_PACK16:
+        setup.template operator()<layout<5, 5, 5, 1>, enc::un>();
+        break;
+    case VK_FORMAT_A2B10G10R10_UNORM_PACK32:
+        setup.template operator()<layout<10, 10, 10, 2>, enc::un>();
+        break;
+    case VK_FORMAT_A2B10G10R10_UINT_PACK32:
+        setup.template operator()<layout<10, 10, 10, 2>, enc::ui>();
+        break;
+    case VK_FORMAT_B10G11R11_UFLOAT_PACK32:
+        setup.template operator()<layout<11, 11, 10>, enc::uf>();
+        break;
+    case VK_FORMAT_E5B9G9R9_UFLOAT_PACK32:
+        setup.template operator()<layout<9, 9, 9, 5>, enc::uf>();
+        break;
+    default:
+        abort("unsupported cpu image format: {}", u32(fmt));
+    }
 }
 
 }

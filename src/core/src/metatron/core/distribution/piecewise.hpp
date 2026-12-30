@@ -14,7 +14,7 @@ struct Piecewise_Distribution final {
 auto inline Piecewise_Distribution::update(recorder& recorder, ftw2v weights) noexcept -> void {
     auto size = weights.size();
     size[2] = 0;
-    distr.update<ordinary<32>, encoding::sf>(size);
+    distr.update(VK_FORMAT_R32_SFLOAT, size, recorder);
     auto encoder = memonc{recorder};
     encoder.copy(weights, distr);
     encoder.generate_mipmap(distr);

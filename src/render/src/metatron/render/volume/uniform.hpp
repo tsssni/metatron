@@ -1,4 +1,5 @@
 #pragma once
+#include <metatron/core/infra/command.hpp>
 #include <metatron/core/infra/image.hpp>
 #include <metatron/core/math/bounding-box.hpp>
 
@@ -17,7 +18,7 @@ struct Uniform_Volume final {
     f32 scale;
     ft3 storage;
 
-    Uniform_Volume(Descriptor const& d) noexcept;
+    Uniform_Volume(Descriptor const& d, core::recorder& recorder) noexcept;
 
     [[mttr::device]] auto to_linear(iv3 const& ijk) const noexcept -> usize;
     [[mttr::device]] auto to_coord(usize idx) const noexcept -> iv3;

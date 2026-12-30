@@ -181,14 +181,15 @@ Heterogeneous_Medium::Heterogeneous_Medium(Descriptor const& d, core::recorder& 
   sigma_s(d.sigma_s),
   density(d.density),
   majorant({
-      d.density.visit([](auto* ptr) noexcept {
-          using V = std::remove_pointer_t<decltype(ptr)>;
-          return twinv<V>{ptr}.host()->bounding_box();
-      }),
-      d.dimensions,
-  }) {
+               d.density.visit([](auto* ptr) noexcept {
+                   using V = std::remove_pointer_t<decltype(ptr)>;
+                   return twinv<V>{ptr}.host()->bounding_box();
+               }),
+               d.dimensions,
+           },
+           recorder) {
     auto maj = frw3{};
-    maj.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
+    maj.update(VK_FORMAT_R32_SFLOAT, d.dimensions, recorder);
     auto ctx = Context{density, {}, sigma_a, majorant.bbox, maj};
     core::pipenc{recorder}.dispatch<major>(ctx, core::prod(d.dimensions) * core::subgroup::size());
     core::memonc{recorder}.copy(maj, majorant.storage);
@@ -202,10 +203,10 @@ auto Heterogeneous_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const 
 Blackbody_Medium::Blackbody_Medium(Descriptor const& d, core::recorder& recorder) noexcept
 : base({d.phase, d.sigma_a, d.sigma_s, d.density, d.dimensions}, recorder),
   temperature(d.temperature),
-  power({base.majorant.bbox, d.size}) {
+  power({base.majorant.bbox, d.size}, recorder) {
     if (core::prod(d.size) == 0u) return;
     auto pw = frw3{};
-    pw.update<core::ordinary<32>, core::encoding::sf>(d.size);
+    pw.update(VK_FORMAT_R32_SFLOAT, d.size, recorder);
     auto ctx = Context{base.density, temperature, base.sigma_a, base.majorant.bbox, pw};
     core::pipenc{recorder}.dispatch<radiant>(ctx, core::prod(d.size) * core::subgroup::size());
     core::memonc{recorder}.copy(pw, power.storage);

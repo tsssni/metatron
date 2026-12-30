@@ -5,7 +5,6 @@
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
-#include <vulkan/vulkan_core.h>
 #include <ktx.h>
 #include <bit>
 #include <memory>
@@ -34,43 +33,33 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
     auto err = ktxTexture2_CreateFromNamedFile(abs.c_str(), KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT, &tex);
     if (err != KTX_SUCCESS || !tex) core::abort("cannot open ktx2 image {}", path);
 
-    auto extent = uv3{tex->baseWidth, tex->baseHeight, tex->numLevels};
-    auto init = [&]<typename S, core::encoding E>() {
-        if constexpr (requires { dst.template update<S, E>(extent); }) dst.template update<S, E>(extent);
-    };
-
-    switch (tex->vkFormat) {
-    case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:
-        init.template operator()<core::astc<4, 4>, core::encoding::ldr>();
-        break;
-    case VK_FORMAT_ASTC_4x4_SRGB_BLOCK:
-        init.template operator()<core::astc<4, 4>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_ASTC_4x4_SFLOAT_BLOCK:
-        init.template operator()<core::astc<4, 4>, core::encoding::hdr>();
-        break;
-    case VK_FORMAT_ASTC_6x6_UNORM_BLOCK:
-        init.template operator()<core::astc<6, 6>, core::encoding::ldr>();
-        break;
-    case VK_FORMAT_ASTC_6x6_SRGB_BLOCK:
-        init.template operator()<core::astc<6, 6>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_ASTC_6x6_SFLOAT_BLOCK:
-        init.template operator()<core::astc<6, 6>, core::encoding::hdr>();
-        break;
-    case VK_FORMAT_ASTC_8x8_UNORM_BLOCK:
-        init.template operator()<core::astc<8, 8>, core::encoding::ldr>();
-        break;
-    case VK_FORMAT_ASTC_8x8_SRGB_BLOCK:
-        init.template operator()<core::astc<8, 8>, core::encoding::srgb>();
-        break;
-    case VK_FORMAT_ASTC_8x8_SFLOAT_BLOCK:
-        init.template operator()<core::astc<8, 8>, core::encoding::hdr>();
-        break;
-    default:
-        core::abort("unsupported ktx2 format {} in {}", u32(tex->vkFormat), path);
+    if (ktxTexture2_IsTranscodable(tex)) {
+        auto target = KTX_TTF_NOSELECTION;
+        if (ktxTexture2_IsHDR(tex)) {
+            auto model = ktxTexture2_GetColorModel_e(tex);
+            if (model == KHR_DF_MODEL_UASTC_HDR_6x6 && core::img::support(VK_FORMAT_ASTC_6x6_SFLOAT_BLOCK))
+                target = KTX_TTF_ASTC_HDR_6x6_RGBA;
+            else if (core::img::support(VK_FORMAT_ASTC_4x4_SFLOAT_BLOCK))
+                target = KTX_TTF_ASTC_HDR_4x4_RGBA;
+            else if (core::img::support(VK_FORMAT_BC6H_UFLOAT_BLOCK))
+                target = KTX_TTF_BC6HU_RGB;
+            else
+                target = KTX_TTF_RGBA_HALF;
+        } else {
+            if (core::img::support(VK_FORMAT_ASTC_4x4_UNORM_BLOCK))
+                target = KTX_TTF_ASTC_LDR_4x4_RGBA;
+            else if (core::img::support(VK_FORMAT_BC7_UNORM_BLOCK))
+                target = KTX_TTF_BC7_RGBA;
+            else
+                target = KTX_TTF_RGBA32;
+        }
+        err = ktxTexture2_TranscodeBasis(tex, target, 0);
+        if (err != KTX_SUCCESS) core::abort("cannot transcode ktx2 image {}: {}", path, ktxErrorString(err));
     }
 
+    if (!core::img::support(VkFormat(tex->vkFormat)))
+        core::abort("unsupported ktx2 format {} in {}", u32(tex->vkFormat), path);
+    dst.update(VkFormat(tex->vkFormat), uv3{tex->baseWidth, tex->baseHeight, tex->numLevels}, r);
     auto enc = core::memonc{r};
     for (auto m = 0u; m < tex->numLevels; ++m) {
         auto offset = usize{0};
@@ -78,7 +67,6 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
         auto sz = ktxTexture_GetImageSize(ktxTexture(tex), m) * core::max(1u, tex->baseDepth >> m);
         enc.copy(core::span{bufv<byte>{(byte*)tex->pData + offset}, sz}, dst, m);
     }
-
     r.retain(std::unique_ptr<ktxTexture2, auto (*)(ktxTexture2*)->void>(tex, [](ktxTexture2* p) { ktxTexture_Destroy(ktxTexture(p)); }));
 }
 
@@ -99,7 +87,7 @@ Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::record
     auto extent = image.texture.size();
     auto size = uv2{std::bit_ceil(extent[0]), std::bit_ceil(extent[1])};
     auto weights = ftw2{};
-    weights.update<core::ordinary<32>, core::encoding::sf>({size, 1});
+    weights.update(VK_FORMAT_R32_SFLOAT, {size, 1}, recorder);
     auto ctx = Context{image.texture, weights, d.distribution};
     core::pipenc{recorder}.dispatch<weight>(ctx, size);
     distr.update(recorder, weights);

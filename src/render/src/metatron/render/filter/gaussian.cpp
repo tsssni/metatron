@@ -24,7 +24,7 @@ struct Context final {
 Gaussian_Filter::Gaussian_Filter(Descriptor const& d, core::recorder& recorder) noexcept
 : radius(d.radius), sigma(d.sigma) {
     auto weights = ftw2{};
-    weights.update<core::ordinary<32>, core::encoding::sf>({64, 64, 1});
+    weights.update(VK_FORMAT_R32_SFLOAT, {64, 64, 1}, recorder);
     auto ctx = Context{radius, sigma, weights};
     core::pipenc{recorder}.dispatch<weight>(ctx, {64, 64});
     distr.update(recorder, weights);

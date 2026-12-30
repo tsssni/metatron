@@ -1,7 +1,1 @@
-list(APPEND deps glaze cpptrace)
-if(MTTR_CORE_CPU)
-    list(APPEND deps astcenc bcdec)
-endif()
-if(MTTR_CORE_VULKAN)
-    list(APPEND deps vulkan)
-endif()
+list(APPEND deps glaze cpptrace vulkan)

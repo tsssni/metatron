@@ -20,11 +20,14 @@ auto memonc::copy(contiguous auto src, contiguous auto dst) noexcept -> void {
 }
 
 auto memonc::copy(contiguous auto src, tiled auto const& dst, u32 mip) noexcept -> void {
-    auto* s = (byte const*)src.buffer.ptr;
+    using T = std::remove_pointer_t<decltype(src.buffer.ptr)>;
+    auto* s = (void const*)src.buffer.ptr;
+    auto cap = src.size * sizeof(T);
     auto idx = dst.idx;
-    impl->r->impl->commands.emplace_back([s, idx, mip]() noexcept {
+    impl->r->impl->commands.emplace_back([s, cap, idx, mip]() noexcept {
         auto* d = img::at(idx);
-        d->decode(*d, s, mip);
+        auto bytes = min(cap, d->mips[mip].size());
+        if (bytes > 0) std::memcpy((void*)d->mips[mip].data(), s, bytes);
     });
 }
 

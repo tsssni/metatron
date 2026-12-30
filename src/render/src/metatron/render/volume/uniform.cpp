@@ -2,13 +2,13 @@
 
 namespace mttr::render {
 
-Uniform_Volume::Uniform_Volume(Descriptor const& d) noexcept
+Uniform_Volume::Uniform_Volume(Descriptor const& d, core::recorder& recorder) noexcept
 : bbox(d.bbox),
   dims(d.dimensions),
   voxel_size(core::prod(d.dimensions) > 0u ? (d.bbox.p_max - d.bbox.p_min) / d.dimensions : fv3{0.f}),
   scale(d.scale) {
     if (core::prod(d.dimensions) > 0u)
-        storage.update<core::ordinary<32>, core::encoding::sf>(d.dimensions);
+        storage.update(VK_FORMAT_R32_SFLOAT, d.dimensions, recorder);
 }
 
 auto Uniform_Volume::to_linear(iv3 const& ijk) const noexcept -> usize {
