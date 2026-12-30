@@ -5,6 +5,7 @@
 #include <metatron/core/stl/thread.hpp>
 #include <algorithm>
 #include <array>
+#include <cstring>
 #include <string_view>
 
 namespace mttr::core {
@@ -16,6 +17,7 @@ context::contents::contents() noexcept {
     init_heap();
     vkbuf::init(*this);
     vkimg::init(*this);
+    vkacc::init(*this);
     init_cache();
     init_pipelines();
 }
@@ -34,8 +36,12 @@ context::contents::~contents() noexcept {
                 filesystem::store(dir / "pipeline.bin", data, std::ios::binary);
             }
         }
-        for (auto& [_, p] : raygens) vkDestroyPipeline(device, p.pipeline, nullptr);
+        for (auto& [_, p] : raygens) {
+            if (p.sbt_bda) vkbuf::free(p.sbt_bda);
+            vkDestroyPipeline(device, p.pipeline, nullptr);
+        }
         for (auto& [_, p] : kernels) vkDestroyPipeline(device, p.pipeline, nullptr);
+        vkacc::clear(*this);
         vkimg::clear(*this);
         vkbuf::clear(*this);
         if (allocator) vmaDestroyAllocator(allocator);
@@ -337,11 +343,12 @@ auto context::contents::init_heap() noexcept -> void {
         {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, storage_cap, VK_SHADER_STAGE_ALL, nullptr},
         {2, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, tlas_cap, VK_SHADER_STAGE_ALL, nullptr},
         {3, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_ALL, &sampler},
+        {4, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1, VK_SHADER_STAGE_ALL, nullptr},
     });
     auto constexpr uab = VkDescriptorBindingFlags{0}
         | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT
         | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
-    auto flags = std::to_array<VkDescriptorBindingFlags>({uab, uab, uab, 0});
+    auto flags = std::to_array<VkDescriptorBindingFlags>({uab, uab, uab, 0, 0});
     auto fi = VkDescriptorSetLayoutBindingFlagsCreateInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
         .bindingCount = u32(flags.size()),
@@ -361,6 +368,7 @@ auto context::contents::init_heap() noexcept -> void {
         {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, storage_cap},
         {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, tlas_cap},
         {VK_DESCRIPTOR_TYPE_SAMPLER, 1},
+        {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1},
     });
     auto pi = VkDescriptorPoolCreateInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
@@ -492,7 +500,7 @@ auto context::contents::init_pipelines() noexcept -> void {
             };
             check(vkCreateComputePipelines(device, cache, 1, &ci, nullptr, &built[i]));
             vkDestroyShaderModule(device, mod, nullptr);
-            log("Compiling Vulkan pipeline {}", e->key);
+            log("Building Vulkan pipeline {}", e->key);
         });
         for (auto i = 0uz; i < comp_entries.size(); ++i) {
             auto dim = comp_entries[i]->dim;
@@ -558,10 +566,37 @@ auto context::contents::init_pipelines() noexcept -> void {
         vkDestroyDeferredOperationKHR(device, op, nullptr);
         vkDestroyShaderModule(device, rgm, nullptr);
 
-        auto handles = std::vector<byte>(usize(groups.size()) * rt_props.shaderGroupHandleSize);
+        auto handle_size = usize(rt_props.shaderGroupHandleSize);
+        auto handle_align = usize(rt_props.shaderGroupHandleAlignment);
+        auto base_align = usize(rt_props.shaderGroupBaseAlignment);
+        auto align_up = [](usize v, usize a) noexcept { return (v + a - 1) / a * a; };
+
+        auto handles = std::vector<byte>(usize(groups.size()) * handle_size);
         check(vkGetRayTracingShaderGroupHandlesKHR(device, ppl, 0, u32(groups.size()), handles.size(), handles.data()));
-        raygens[std::string{rg->key}] = {ppl, u32(1 + hit_total), u32(vmods.size()), std::move(handles)};
-        log("Compiling Vulkan pipeline {}", rg->key);
+
+        auto hit_count = 1uz + hit_total;
+        auto stride = align_up(handle_size, handle_align);
+        auto sbt_size = 0uz
+            + align_up(stride, base_align)
+            + align_up(stride * hit_count, base_align)
+            + align_up(stride * vmods.size(), base_align);
+        auto sbt_mem = vkbuf::create(*this, sbt_size, base_align, heap::coherent);
+
+        auto off = 0uz;
+        auto region = [&](usize base, usize count) noexcept -> VkStridedDeviceAddressRegionKHR {
+            if (count == 0) return {};
+            auto cur = off;
+            off += align_up(stride * count, base_align);
+            for (auto i = 0uz; i < count; ++i)
+                std::memcpy(sbt_mem.mapped + cur + i * stride, handles.data() + (base + i) * handle_size, handle_size);
+            return {sbt_mem.bda + cur, stride, stride * count};
+        };
+
+        auto rg_sbt = region(0uz, 1uz);
+        auto hit_sbt = region(1uz, hit_count);
+        auto call_sbt = region(1uz + hit_count, vmods.size());
+        raygens[std::string{rg->key}] = {ppl, rg_sbt, hit_sbt, call_sbt, sbt_mem.bda};
+        log("Building Vulkan pipeline {}", rg->key);
     };
 
     build_kernels();

@@ -6,6 +6,7 @@
 #include <metatron/core/math/ray.hpp>
 #include <array>
 #include <source_location>
+#include <span>
 
 namespace mttr::core {
 
@@ -84,7 +85,7 @@ struct tlas final {
         explicit operator bool() const noexcept;
     };
 
-    auto update(span<bufv<instance>> instances) noexcept -> void;
+    auto update(std::span<instance const> instances) noexcept -> void;
     auto operator()(Ray const& r, fv2 const& range, u8 mask = 0xffu, bool any_hit = false) const noexcept -> hit;
 };
 

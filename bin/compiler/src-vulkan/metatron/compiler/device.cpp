@@ -46,11 +46,11 @@ struct Heap final {
     std::array<std::array<std::uint32_t, 3>, 2> storage_t{};
     std::uint32_t tlas = 0;
     std::uint32_t tlas_t = 0;
+    std::uint32_t records = 0;
     std::uint32_t sampler = 0;
     std::uint32_t sampler_t = 0;
     std::uint32_t push_ctx = 0;
     std::uint32_t hit_attr = 0;
-    std::uint32_t shader_record = 0;
     std::uint32_t ray_payload = 0;
     std::uint32_t hit_object = 0;
     std::uint32_t local_x = 0;
@@ -473,6 +473,18 @@ auto Builder::resources() -> void {
     inst(annotations, spv::Op::OpDecorate, heap.sampler, spv::Decoration::DescriptorSet, 0u);
     inst(annotations, spv::Op::OpDecorate, heap.sampler, spv::Decoration::Binding, 3u);
 
+    auto rec_arr_t = id();
+    inst(types, spv::Op::OpTypeRuntimeArray, rec_arr_t, type<std::uint64_t>());
+    inst(annotations, spv::Op::OpDecorate, rec_arr_t, spv::Decoration::ArrayStride, 8u);
+    auto rec_blk_t = id();
+    inst(types, spv::Op::OpTypeStruct, rec_blk_t, rec_arr_t);
+    inst(annotations, spv::Op::OpDecorate, rec_blk_t, spv::Decoration::Block);
+    inst(annotations, spv::Op::OpMemberDecorate, rec_blk_t, 0u, spv::Decoration::Offset, 0u);
+    inst(annotations, spv::Op::OpMemberDecorate, rec_blk_t, 0u, spv::Decoration::NonWritable);
+    heap.records = global(spv::StorageClass::StorageBuffer, rec_blk_t);
+    inst(annotations, spv::Op::OpDecorate, heap.records, spv::Decoration::DescriptorSet, 0u);
+    inst(annotations, spv::Op::OpDecorate, heap.records, spv::Decoration::Binding, 4u);
+
     auto pc_t = id();
     inst(types, spv::Op::OpTypeStruct, pc_t, type<std::uint64_t>());
     inst(annotations, spv::Op::OpDecorate, pc_t, spv::Decoration::Block);
@@ -534,11 +546,6 @@ auto Builder::rt(llvm::Function& fn, Kind kind) -> void {
         heap.hit_attr = global(spv::StorageClass::HitObjectAttributeEXT, type<float, 2>());
     } else if (kind == Kind::anyhit || kind == Kind::intersection) {
         heap.hit_attr = global(spv::StorageClass::HitAttributeKHR, type<float, 2>());
-        auto srb_t = id();
-        inst(types, spv::Op::OpTypeStruct, srb_t, type<std::uint64_t>());
-        inst(annotations, spv::Op::OpDecorate, srb_t, spv::Decoration::Block);
-        inst(annotations, spv::Op::OpMemberDecorate, srb_t, 0u, spv::Decoration::Offset, 0u);
-        heap.shader_record = global(spv::StorageClass::ShaderRecordBufferKHR, srb_t);
     }
 }
 
@@ -771,8 +778,21 @@ auto Builder::shader(llvm::CallInst* call, llvm::StringRef key) -> std::uint32_t
         return op(spv::Op::OpLoad, type<std::uint64_t>(), op(spv::Op::OpAccessChain, ptr_t, heap.push_ctx, constant(0u)));
     }
     if (key == "shader_record") {
-        auto ptr_t = type(spv::Op::OpTypePointer, spv::StorageClass::ShaderRecordBufferKHR, type<std::uint64_t>());
-        return op(spv::Op::OpLoad, type<std::uint64_t>(), op(spv::Op::OpAccessChain, ptr_t, heap.shader_record, constant(0u)));
+        auto u32_t = type<std::uint32_t>();
+        auto u64_t = type<std::uint64_t>();
+        auto tlas_idx = op(spv::Op::OpLoad, u32_t, intrinsic(spv::BuiltIn::InstanceCustomIndexKHR, u32_t));
+        auto inst_id = op(spv::Op::OpLoad, u32_t, intrinsic(spv::BuiltIn::InstanceId, u32_t));
+        auto sb_ptr_t = type(spv::Op::OpTypePointer, spv::StorageClass::StorageBuffer, u64_t);
+        auto table_ptr = op(spv::Op::OpAccessChain, sb_ptr_t, heap.records, constant(0u), tlas_idx);
+        auto base = op(spv::Op::OpLoad, u64_t, table_ptr, spv::MemoryAccessMask::NonPrivatePointer);
+        auto off = op(spv::Op::OpIMul, u64_t, op(spv::Op::OpUConvert, u64_t, inst_id), constant(std::uint64_t{8}));
+        auto addr = op(spv::Op::OpIAdd, u64_t, base, off);
+        auto psb_ptr_t = type(spv::Op::OpTypePointer, spv::StorageClass::PhysicalStorageBuffer, u64_t);
+        auto elem_ptr = op(spv::Op::OpConvertUToPtr, psb_ptr_t, addr);
+        auto flags = spv::MemoryAccessMask::MaskNone
+            | spv::MemoryAccessMask::Aligned
+            | spv::MemoryAccessMask::NonPrivatePointer;
+        return op(spv::Op::OpLoad, u64_t, elem_ptr, flags, 8u);
     }
     if (key == "workgroup_size") return heap.local_size;
     if (key == "hit_attribute") return op(spv::Op::OpLoad, type<float, 2>(), heap.hit_attr);
@@ -1554,15 +1574,15 @@ auto Builder::entry(llvm::Function& fn, Kind kind, std::uint32_t fn_id) -> void 
     }
 
     inst(entry_points, spv::Op::OpEntryPoint, model, fn_id, "main", interfaces);
-    auto fast = constant(spv::FPFastMathModeMask::MaskNone
+    auto mask = spv::FPFastMathModeMask::MaskNone
         | spv::FPFastMathModeMask::NotNaN
         | spv::FPFastMathModeMask::NotInf
         | spv::FPFastMathModeMask::NSZ
         | spv::FPFastMathModeMask::AllowRecip
         | spv::FPFastMathModeMask::AllowContract
         | spv::FPFastMathModeMask::AllowReassoc
-        | spv::FPFastMathModeMask::AllowTransform
-    );
+        | spv::FPFastMathModeMask::AllowTransform;
+    auto fast = constant(mask);
     for (auto bits : {16u, 32u, 64u})
         inst(execution_modes, spv::Op::OpExecutionModeId, fn_id, spv::ExecutionMode::FPFastMathDefault, type(spv::Op::OpTypeFloat, bits), fast);
     if (kind == Kind::kernel) {

@@ -58,10 +58,8 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
     }
 
     if (!instances.empty()) {
-        auto ibuf = buf<core::tlas::instance>{std::span<core::tlas::instance>{instances}};
-        tlas.update({ibuf, instances.size()});
+        tlas.update(instances);
         enc.build(tlas);
-        recorder.retain(std::move(ibuf));
     }
 
     this->blas = {buf<core::blas>{std::span<core::blas>{blases}}, blases.size()};

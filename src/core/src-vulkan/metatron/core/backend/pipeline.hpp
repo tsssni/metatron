@@ -1,7 +1,6 @@
 #pragma once
 #include <metatron/core/backend/vulkan.hpp>
 #include <metatron/core/stl/print.hpp>
-#include <vector>
 
 namespace mttr::core {
 
@@ -13,9 +12,10 @@ struct kernel final {
 
 struct raygen final {
     VkPipeline pipeline = VK_NULL_HANDLE;
-    u32 hit_count = 0;
-    u32 callable_count = 0;
-    std::vector<byte> handles{};
+    VkStridedDeviceAddressRegionKHR rg_sbt{};
+    VkStridedDeviceAddressRegionKHR hit_sbt{};
+    VkStridedDeviceAddressRegionKHR call_sbt{};
+    u64 sbt_bda = 0;
 };
 
 template<polymorphic... Ts>

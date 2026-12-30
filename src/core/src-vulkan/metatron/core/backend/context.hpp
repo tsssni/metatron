@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/core/backend/vulkan.hpp>
+#include <metatron/core/infra/accel.hpp>
 #include <metatron/core/infra/buffer.hpp>
 #include <metatron/core/infra/command.hpp>
 #include <metatron/core/infra/image.hpp>
@@ -55,6 +56,7 @@ struct context::contents final {
     VmaAllocator allocator = VK_NULL_HANDLE;
     vkbuf::pool* buffers = nullptr;
     vkimg::pool* images = nullptr;
+    vkacc::pool* accels = nullptr;
 
     std::unordered_map<std::string, u32> hit_groups{};
     std::unordered_map<std::string, kernel> kernels{};

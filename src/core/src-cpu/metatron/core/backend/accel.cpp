@@ -307,9 +307,9 @@ auto tlas::destroy() noexcept -> void {
     context::instance().impl->tlas_pool.destroy(idx);
 }
 
-auto tlas::update(span<bufv<instance>> instances) noexcept -> void {
+auto tlas::update(std::span<instance const> instances) noexcept -> void {
     auto* data = context::instance().impl->tlas_pool.ensure(idx);
-    data->instances.assign(instances.buffer.ptr, instances.buffer.ptr + instances.size);
+    data->instances.assign(instances.begin(), instances.end());
     data->inv_transforms.resize(data->instances.size());
     for (auto i = 0uz; i < data->instances.size(); ++i)
         data->inv_transforms[i] = inverse(data->instances[i].transform);

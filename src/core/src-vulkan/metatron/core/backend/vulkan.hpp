@@ -2,12 +2,21 @@
 #include <vulkan/vulkan.h>
 
 #define MTTR_VK_DEVICE(X) \
+    X(vkCmdBuildAccelerationStructuresKHR) \
+    X(vkCmdBuildMicromapsEXT) \
+    X(vkCreateAccelerationStructureKHR) \
     X(vkCreateDeferredOperationKHR) \
+    X(vkCreateMicromapEXT) \
     X(vkCreateRayTracingPipelinesKHR) \
     X(vkDeferredOperationJoinKHR) \
+    X(vkDestroyAccelerationStructureKHR) \
     X(vkDestroyDeferredOperationKHR) \
+    X(vkDestroyMicromapEXT) \
+    X(vkGetAccelerationStructureBuildSizesKHR) \
+    X(vkGetAccelerationStructureDeviceAddressKHR) \
     X(vkGetDeferredOperationMaxConcurrencyKHR) \
     X(vkGetDeferredOperationResultKHR) \
+    X(vkGetMicromapBuildSizesEXT) \
     X(vkGetRayTracingShaderGroupHandlesKHR)
 
 namespace mttr::core {
