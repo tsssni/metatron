@@ -3,6 +3,7 @@
 #include <llvm/ADT/SmallPtrSet.h>
 #include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/Twine.h>
+#include <llvm/Analysis/ValueTracking.h>
 #include <llvm/IR/Constants.h>
 #include <llvm/IR/DataLayout.h>
 #include <llvm/IR/DerivedTypes.h>
@@ -17,10 +18,12 @@
 #include <llvm/IR/Operator.h>
 #include <llvm/Support/Alignment.h>
 #include <llvm/Support/ErrorHandling.h>
+#include <llvm/Support/KnownBits.h>
 #include <llvm/Support/raw_ostream.h>
 #include <llvm/Transforms/Utils/PromoteMemToReg.h>
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -79,14 +82,19 @@ auto word_index(llvm::IRBuilder<>& b, llvm::Value* ptr, llvm::Value* root, llvm:
             return;
         }
         auto stride = std::int64_t(dl.getTypeAllocSize(gti.getIndexedType()).getFixedValue());
+        if (stride == 0) return;
         if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(idx)) {
             const_bytes += ci->getSExtValue() * stride;
             return;
         }
         auto* v = as_i32(b, idx);
-        if (stride % 4 == 0) {
-            auto words = stride / 4;
-            add_term(dyn_words, words == 1 ? v : b.CreateMul(v, b.getInt32(std::uint32_t(words))));
+        auto shift = 2u;
+        if (stride % 4 == 0) shift = 0u;
+        else if (stride % 2 == 0) shift = 1u;
+        if (shift == 0u || llvm::computeKnownBits(idx, dl).countMinTrailingZeros() >= shift) {
+            auto* w = shift ? b.CreateAShr(v, shift, "", true) : v;
+            auto words = stride >> (2u - shift);
+            add_term(dyn_words, words == 1 ? w : b.CreateMul(w, b.getInt32(std::uint32_t(words))));
         } else {
             add_term(dyn_bytes, stride == 1 ? v : b.CreateMul(v, b.getInt32(std::uint32_t(stride))));
         }
@@ -164,7 +172,8 @@ auto rewrite_storage(Storage const& s, Uses const& uses, llvm::DataLayout const&
 
     auto can_whole = [&](llvm::Type* ty, llvm::Value* wi, llvm::Value* rem) -> bool {
         auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty);
-        return s.promotable
+        return true
+            && s.promotable
             && !ty->isPointerTy() && !ty->isAggregateType() && is_zero(wi) && is_zero(rem)
             && (!vt || vt->getNumElements() <= 4)
             && dl.getTypeSizeInBits(ty).getFixedValue() == s.num_words * 32;
@@ -322,8 +331,42 @@ auto rewrite_storage(Storage const& s, Uses const& uses, llvm::DataLayout const&
         }
     };
 
+    auto read_bits = [&](llvm::IRBuilder<>& b, llvm::FixedVectorType* vt, llvm::Value* wi, llvm::Value* rem) -> llvm::Value* {
+        auto n = vt->getNumElements();
+        auto* res = (llvm::Value*)llvm::PoisonValue::get(vt);
+        for (auto byte_i = 0u; byte_i < (n + 7u) / 8u; ++byte_i) {
+            auto [ew, er] = elem_loc(b, wi, rem, byte_i);
+            auto* byte = read_scalar(b, b.getInt8Ty(), ew, er);
+            for (auto bit = 0u; bit < 8u && byte_i * 8u + bit < n; ++bit) {
+                auto* shifted = bit ? b.CreateLShr(byte, b.getInt8(std::uint8_t(bit))) : byte;
+                res = b.CreateInsertElement(res, b.CreateTrunc(shifted, b.getInt1Ty()), b.getInt32(byte_i * 8u + bit));
+            }
+        }
+        return res;
+    };
+
+    auto write_bits = [&](llvm::IRBuilder<>& b, llvm::Value* val, llvm::FixedVectorType* vt, llvm::Value* wi, llvm::Value* rem) {
+        auto n = vt->getNumElements();
+        for (auto byte_i = 0u; byte_i < (n + 7u) / 8u; ++byte_i) {
+            auto [ew, er] = elem_loc(b, wi, rem, byte_i);
+            auto bits = std::min(8u, n - byte_i * 8u);
+            auto* acc = (llvm::Value*)b.getInt8(0);
+            for (auto bit = 0u; bit < bits; ++bit) {
+                auto* elem = b.CreateZExt(b.CreateExtractElement(val, b.getInt32(byte_i * 8u + bit)), b.getInt8Ty());
+                if (bit) elem = b.CreateShl(elem, b.getInt8(std::uint8_t(bit)));
+                acc = bit ? b.CreateOr(acc, elem) : elem;
+            }
+            if (bits < 8u) {
+                auto* cur = read_scalar(b, b.getInt8Ty(), ew, er);
+                acc = b.CreateOr(b.CreateAnd(cur, b.getInt8(std::uint8_t(~((1u << bits) - 1u)))), acc);
+            }
+            write_scalar(b, acc, ew, er);
+        }
+    };
+
     auto read_value = [&](this auto&& self, llvm::IRBuilder<>& b, llvm::Type* ty, llvm::Value* wi, llvm::Value* rem) -> llvm::Value* {
         if (auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty)) {
+            if (vt->getElementType()->isIntegerTy(1)) return read_bits(b, vt, wi, rem);
             auto stride = std::uint32_t(dl.getTypeAllocSize(vt->getElementType()).getFixedValue());
             auto* res = (llvm::Value*)llvm::PoisonValue::get(vt);
             for (auto i = 0u; i < vt->getNumElements(); ++i) {
@@ -356,6 +399,10 @@ auto rewrite_storage(Storage const& s, Uses const& uses, llvm::DataLayout const&
     auto write_value = [&](this auto&& self, llvm::IRBuilder<>& b, llvm::Value* val, llvm::Value* wi, llvm::Value* rem) -> void {
         auto* ty = val->getType();
         if (auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty)) {
+            if (vt->getElementType()->isIntegerTy(1)) {
+                write_bits(b, val, vt, wi, rem);
+                return;
+            }
             auto stride = std::uint32_t(dl.getTypeAllocSize(vt->getElementType()).getFixedValue());
             for (auto i = 0u; i < vt->getNumElements(); ++i) {
                 auto [ew, er] = elem_loc(b, wi, rem, i * stride);
@@ -422,7 +469,8 @@ auto rewrite_alloca(llvm::AllocaInst* ai, llvm::Function& fn, llvm::DataLayout c
     auto* i32_ty = llvm::Type::getInt32Ty(ai->getContext());
     auto* elem_ty = uses->loads.empty() ? i32_ty : uses->loads[0]->getType()->getScalarType();
     auto same = [&](llvm::Type* ty) { return ty->getScalarType() == elem_ty; };
-    auto uniform = !elem_ty->isPointerTy()
+    auto uniform = true
+        && !elem_ty->isPointerTy()
         && dl.getTypeSizeInBits(elem_ty).getFixedValue() == 32
         && std::ranges::all_of(uses->loads, [&](auto* inst) { return same(inst->getType()); })
         && std::ranges::all_of(uses->stores, [&](auto* inst) { return same(inst->getValueOperand()->getType()); });
@@ -436,12 +484,100 @@ auto rewrite_alloca(llvm::AllocaInst* ai, llvm::Function& fn, llvm::DataLayout c
         if (num_words <= 4) return {llvm::FixedVectorType::get(elem_ty, std::uint32_t(num_words)), llvm::Align{16}};
         return {llvm::ArrayType::get(elem_ty, num_words), llvm::Align{4}};
     }();
-    auto* rep = llvm::IRBuilder<>{ai}.CreateAlloca(rep_ty, 0, nullptr, ai->getName() + ".slot");
-    rep->setAlignment(rep_align);
+
+    auto* rep = ai;
+    if (ai->getAllocatedType() != rep_ty || ai->getAlign() < rep_align) {
+        rep = llvm::IRBuilder<>{ai}.CreateAlloca(rep_ty, 0, nullptr, ai->getName() + ".slot");
+        rep->setAlignment(rep_align);
+    }
 
     rewrite_storage({ai, rep, rep_ty, elem_ty, rep_align, num_words, promotable}, *uses, dl);
-    ai->eraseFromParent();
+    if (rep != ai) ai->eraseFromParent();
     return promotable ? rep : nullptr;
+}
+
+auto pack_bytes(llvm::Constant* c, std::uint8_t* dst, std::uint64_t off, llvm::DataLayout const& dl) -> void {
+    if (llvm::isa<llvm::ConstantAggregateZero>(c) || llvm::isa<llvm::UndefValue>(c)) return;
+    if (auto* ci = llvm::dyn_cast<llvm::ConstantInt>(c)) {
+        auto v = ci->getZExtValue();
+        auto n = dl.getTypeStoreSize(ci->getType()).getFixedValue();
+        std::memcpy(dst + off, &v, n);
+        return;
+    }
+    if (auto* cf = llvm::dyn_cast<llvm::ConstantFP>(c)) {
+        auto v = cf->getValueAPF().bitcastToAPInt().getZExtValue();
+        auto n = dl.getTypeStoreSize(cf->getType()).getFixedValue();
+        std::memcpy(dst + off, &v, n);
+        return;
+    }
+    if (auto* cds = llvm::dyn_cast<llvm::ConstantDataSequential>(c)) {
+        auto raw = cds->getRawDataValues();
+        std::memcpy(dst + off, raw.data(), raw.size());
+        return;
+    }
+    if (auto* cs = llvm::dyn_cast<llvm::ConstantStruct>(c)) {
+        auto* layout = dl.getStructLayout(cs->getType());
+        for (auto i = 0u; i < cs->getNumOperands(); ++i)
+            pack_bytes(cs->getOperand(i), dst, off + layout->getElementOffset(i), dl);
+        return;
+    }
+    if (auto* ca = llvm::dyn_cast<llvm::ConstantAggregate>(c)) {
+        auto* elem_ty = (llvm::Type*)nullptr;
+        if (auto* at = llvm::dyn_cast<llvm::ArrayType>(ca->getType())) elem_ty = at->getElementType();
+        else elem_ty = llvm::cast<llvm::FixedVectorType>(ca->getType())->getElementType();
+        auto stride = dl.getTypeAllocSize(elem_ty).getFixedValue();
+        for (auto i = 0u; i < ca->getNumOperands(); ++i)
+            pack_bytes(ca->getOperand(i), dst, off + i * stride, dl);
+        return;
+    }
+    llvm::report_fatal_error("unsupported constant initializer in addrspace(1)");
+}
+
+auto rewrite_const(llvm::GlobalVariable& gv, llvm::Function& fn, llvm::DataLayout const& dl) -> void {
+    gv.removeDeadConstantUsers();
+    if (!gv.isConstant() || !gv.hasInitializer())
+        llvm::report_fatal_error("unsupported non-constant addrspace(1) global");
+    auto uses = collect_uses(&gv, fn);
+    if (!uses || (uses->loads.empty() && uses->stores.empty())) return;
+
+    auto& ctx = gv.getContext();
+    auto* i32_ty = llvm::Type::getInt32Ty(ctx);
+    auto* elem_ty = uses->loads.empty() ? i32_ty : uses->loads[0]->getType()->getScalarType();
+    auto same = [&](llvm::Type* ty) { return ty->getScalarType() == elem_ty; };
+    auto uniform = true
+        && !elem_ty->isPointerTy()
+        && dl.getTypeSizeInBits(elem_ty).getFixedValue() == 32
+        && std::ranges::all_of(uses->loads, [&](auto* inst) { return same(inst->getType()); });
+    if (!uniform) elem_ty = i32_ty;
+
+    auto total_bytes = dl.getTypeAllocSize(gv.getValueType()).getFixedValue();
+    auto num_words = std::max<std::uint64_t>(1, (total_bytes + 3) / 4);
+    auto* rep_ty = llvm::ArrayType::get(elem_ty, num_words);
+    auto* rep = &gv;
+    if (gv.getValueType() != rep_ty) {
+        auto bytes = llvm::SmallVector<std::uint8_t, 0>(num_words * 4, 0u);
+        pack_bytes(gv.getInitializer(), bytes.data(), 0, dl);
+        auto* init = (llvm::Constant*)nullptr;
+        if (elem_ty->isFloatTy()) {
+            auto vals = llvm::SmallVector<float, 0>(num_words);
+            std::memcpy(vals.data(), bytes.data(), num_words * 4);
+            init = llvm::ConstantDataArray::get(ctx, llvm::ArrayRef<float>{vals});
+        } else {
+            auto vals = llvm::SmallVector<std::uint32_t, 0>(num_words);
+            std::memcpy(vals.data(), bytes.data(), num_words * 4);
+            init = llvm::ConstantDataArray::get(ctx, llvm::ArrayRef<std::uint32_t>{vals});
+        }
+        rep = new llvm::GlobalVariable{
+            *gv.getParent(), rep_ty, true, llvm::GlobalValue::InternalLinkage,
+            init, gv.getName() + ".flat", nullptr, llvm::GlobalValue::NotThreadLocal, 1u
+        };
+        rep->setAlignment(llvm::Align{4});
+        rep->setUnnamedAddr(llvm::GlobalValue::UnnamedAddr::Global);
+    }
+
+    rewrite_storage({&gv, rep, rep_ty, elem_ty, llvm::Align{4}, num_words, false}, *uses, dl);
+    gv.removeDeadConstantUsers();
+    if (rep != &gv && gv.use_empty()) gv.eraseFromParent();
 }
 
 auto rewrite_payload(llvm::GlobalVariable& gv, llvm::Function& fn, llvm::DataLayout const& dl) -> void {
@@ -460,7 +596,7 @@ auto Alloca_Pass::run(llvm::Function& fn, llvm::FunctionAnalysisManager&) -> llv
         auto* ty = llvm::dyn_cast<llvm::PointerType>(cur.getType());
         if (!ty) continue;
         auto as = ty->getAddressSpace();
-        if (as != 0 && as != addrspace_callable) continue;
+        if (as != 0 && as != 1 && as != addrspace_callable) continue;
         if (llvm::isa<llvm::PHINode>(&cur) || llvm::isa<llvm::SelectInst>(&cur))
             llvm::report_fatal_error("unsupported local pointer phi/select");
     }
@@ -478,8 +614,12 @@ auto Alloca_Pass::run(llvm::Function& fn, llvm::FunctionAnalysisManager&) -> llv
         llvm::PromoteMemToReg(promotable, dt);
     }
 
-    for (auto& gv : fn.getParent()->globals())
-        if (gv.getAddressSpace() == addrspace_callable) rewrite_payload(gv, fn, dl);
+    auto globals = llvm::SmallVector<llvm::GlobalVariable*, 16>{};
+    for (auto& gv : fn.getParent()->globals()) globals.push_back(&gv);
+    for (auto* gv : globals) {
+        if (gv->getAddressSpace() == 1) rewrite_const(*gv, fn, dl);
+        else if (gv->getAddressSpace() == addrspace_callable) rewrite_payload(*gv, fn, dl);
+    }
     return llvm::PreservedAnalyses::none();
 }
 

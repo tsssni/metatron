@@ -142,7 +142,8 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
         }
     }
     if (kind == "visible") {
-        auto ok = fd->getReturnType()->isVoidType()
+        auto ok = true
+            && fd->getReturnType()->isVoidType()
             && fd->getNumParams() == 1
             && fd->getParamDecl(0)->getType()->isLValueReferenceType()
             && !fd->getParamDecl(0)->getType().getNonReferenceType().isConstQualified();

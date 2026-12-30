@@ -320,7 +320,7 @@ auto fuse(Build_Context& ctx, u32 lane, u32& num, u32& ci, Light_Bounds& b) noex
     auto count = core::subgroup::sum(u32(merged));
     auto rank = core::subgroup::prefix(u32(merged));
     auto base = 0u;
-    if (lane == 0u) base = core::atomic::sub(ctx.counter[0], count, std::memory_order::relaxed);
+    if (lane == 0u) base = core::atomic::add(ctx.counter[0], -count, std::memory_order::relaxed);
     base = core::subgroup::broadcast(base, 0u);
 
     auto r_ci = core::subgroup::shuffle(ci, partner);
@@ -414,7 +414,7 @@ auto fuse(Build_Context& ctx, u32& num, std::array<u32, 32>& ci, std::array<Ligh
         auto j = u32(best[i]);
         if (i < j && u32(best[j]) == i) ++count;
     }
-    auto base = core::atomic::sub(ctx.counter[0], count, std::memory_order::relaxed);
+    auto base = core::atomic::add(ctx.counter[0], -count, std::memory_order::relaxed);
 
     auto write = 0u;
     auto rank = 0u;

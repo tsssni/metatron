@@ -1,6 +1,7 @@
 #pragma once
 #include <metatron/core/infra/type.hpp>
 #include <atomic>
+#include <concepts>
 
 namespace mttr::core::atomic {
 
@@ -13,12 +14,10 @@ auto store(T& dst, T value, std::memory_order o = std::memory_order::relaxed) no
 template<typename T>
 auto exchange(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
 template<typename T>
-auto compare_exchange(T& dst, T expected, T desired, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
+auto compare_exchange(T& dst, T expected, T desired, std::memory_order o = std::memory_order::relaxed) noexcept -> T requires(std::integral<T>);
 
 template<typename T>
 auto add(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
-template<typename T>
-auto sub(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
 template<typename T>
 auto min(T& dst, T value) noexcept -> T;
 template<typename T>

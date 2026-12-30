@@ -37,10 +37,12 @@
 #include <llvm/Transforms/Scalar/EarlyCSE.h>
 #include <llvm/Transforms/Scalar/InferAddressSpaces.h>
 #include <llvm/Transforms/Scalar/LoopUnrollPass.h>
+#include <llvm/Transforms/Scalar/LowerMatrixIntrinsics.h>
 #include <llvm/Transforms/Scalar/SROA.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <llvm/Transforms/Scalar/StructurizeCFG.h>
 #include <llvm/Transforms/Utils/FixIrreducible.h>
+#include <llvm/Transforms/Utils/LoopSimplify.h>
 #include <llvm/Transforms/Utils/LowerSwitch.h>
 #include <llvm/Transforms/Vectorize/LoadStoreVectorizer.h>
 #include <magic_enum/magic_enum.hpp>
@@ -217,6 +219,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     fpm.addPass(Expand_Memory_Pass{});
     fpm.addPass(llvm::InferAddressSpacesPass{4u});
     fpm.addPass(llvm::LoopUnrollPass{});
+    fpm.addPass(llvm::LowerMatrixIntrinsicsPass{});
     fpm.addPass(llvm::SROAPass{llvm::SROAOptions::ModifyCFG});
     fpm.addPass(llvm::InstCombinePass{});
     fpm.addPass(llvm::EarlyCSEPass{true});
@@ -226,10 +229,12 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     fpm.addPass(llvm::LoadStoreVectorizerPass{});
     fpm.addPass(llvm::LowerSwitchPass{});
     fpm.addPass(llvm::FixIrreduciblePass{});
+    fpm.addPass(llvm::LoopSimplifyPass{});
     fpm.addPass(llvm::StructurizeCFGPass{false});
     fpm.addPass(Shrink_Load_Pass{});
     fpm.addPass(Alloca_Pass{});
     fpm.addPass(llvm::InstCombinePass{});
+    fpm.addPass(Alloca_Pass{});
     fpm.addPass(Legalize_Pass{});
     mpm.addPass(llvm::createModuleToFunctionPassAdaptor(std::move(fpm)));
     mpm.run(*mod, mam);

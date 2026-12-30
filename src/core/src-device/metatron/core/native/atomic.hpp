@@ -15,9 +15,9 @@ template<typename T>
 template<typename T>
 [[mttr::builtin]] auto cas(T* dst, T expected, T desired, u32 order) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto add(T* dst, T value, u32 order) noexcept -> T;
+[[mttr::builtin]] auto fadd(T* dst, T value, u32 order) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto sub(T* dst, T value, u32 order) noexcept -> T;
+[[mttr::builtin]] auto iadd(T* dst, T value, u32 order) noexcept -> T;
 template<typename T>
 [[mttr::builtin]] auto fmin(T* dst, T value) noexcept -> T;
 template<typename T>
@@ -35,7 +35,9 @@ template<typename T>
 
 namespace atomic {
 
-auto inline fence(std::memory_order o) noexcept -> void { device::atomic::fence(u32(o)); }
+auto inline fence(std::memory_order o) noexcept -> void {
+    if (o != std::memory_order::relaxed) device::atomic::fence(u32(o));
+}
 
 template<typename T>
 auto load(T const& dst, std::memory_order o) noexcept -> T { return device::atomic::load(&dst, u32(o)); }
@@ -47,15 +49,15 @@ template<typename T>
 auto exchange(T& dst, T value, std::memory_order o) noexcept -> T { return device::atomic::exchange(&dst, value, u32(o)); }
 
 template<typename T>
-auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T {
+auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T requires(std::integral<T>) {
     return device::atomic::cas(&dst, expected, desired, u32(o));
 }
 
 template<typename T>
-auto add(T& dst, T value, std::memory_order o) noexcept -> T { return device::atomic::add(&dst, value, u32(o)); }
-
-template<typename T>
-auto sub(T& dst, T value, std::memory_order o) noexcept -> T { return device::atomic::sub(&dst, value, u32(o)); }
+auto add(T& dst, T value, std::memory_order o) noexcept -> T {
+    if constexpr (floating_point<T>) return device::atomic::fadd(&dst, value, u32(o));
+    else return device::atomic::iadd(&dst, value, u32(o));
+}
 
 template<typename T>
 auto min(T& dst, T value) noexcept -> T {

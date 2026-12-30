@@ -389,7 +389,7 @@ auto tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) con
                 for (auto j = bnode->prim; j < bnode->prim + u32(bnode->num_prims); ++j) {
                     auto prim_idx = bd->prims[j];
                     auto h = ifn ? ifn(lray, prim_idx, inst.data) : (*bd)(lray, prim_idx);
-                    if (!(h.t >= range[0] && h.t < best.t)) continue;
+                    if (!(h.t >= range[0] && h.t <= best.t)) continue;
                     if (afn && !afn(lray, prim_idx, h.bary, inst.data)) continue;
                     best = {.instance = inst_idx, .primitive = prim_idx, .bary = h.bary, .t = h.t, .front = h.front};
                     if (any_hit) return best;

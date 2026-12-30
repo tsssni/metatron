@@ -40,8 +40,9 @@ struct blas final {
     struct data;
     struct hit final {
         fv2 bary{};
-        f32 t = high<f32>;
+        f32 t = -1.f;
         bool front = true;
+        explicit operator bool() const noexcept;
     };
 
     u32 idx = maxv<u32>;
@@ -58,6 +59,7 @@ template<auto F>
 auto intersect(std::source_location loc = std::source_location::current()) noexcept -> uptr requires std::same_as<decltype(F), intrfn> || std::same_as<decltype(F), anyfn>;
 
 inline blas::operator bool() const noexcept { return idx != maxv<u32>; }
+inline blas::hit::operator bool() const noexcept { return t >= 0.f; }
 
 struct tlas final {
     struct data;

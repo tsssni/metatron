@@ -22,7 +22,7 @@ auto exchange(T& dst, T value, std::memory_order o) noexcept -> T {
 }
 
 template<typename T>
-auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T {
+auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T requires(std::integral<T>) {
     std::atomic_ref<T>{dst}.compare_exchange_strong(expected, desired, o);
     return expected;
 }
@@ -30,11 +30,6 @@ auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexce
 template<typename T>
 auto add(T& dst, T value, std::memory_order o) noexcept -> T {
     return std::atomic_ref<T>{dst}.fetch_add(value, o);
-}
-
-template<typename T>
-auto sub(T& dst, T value, std::memory_order o) noexcept -> T {
-    return std::atomic_ref<T>{dst}.fetch_sub(value, o);
 }
 
 template<typename T>

@@ -198,12 +198,29 @@ auto apply(llvm::LoadInst* ld, llvm::DataLayout const& dl) -> bool {
     auto k = hi - lo + 1;
     if (k >= n) return false;
 
-    auto* elem_ty = vt->getElementType();
-    auto* new_ty = k == 1 ? elem_ty : (llvm::Type*)llvm::FixedVectorType::get(elem_ty, k);
-    auto b = llvm::IRBuilder<>{ld};
-    auto off = std::uint64_t(lo) * dl.getTypeAllocSize(elem_ty).getFixedValue();
-    auto* rep = b.CreateAlignedLoad(new_ty, offset(b, ld->getPointerOperand(), off), llvm::commonAlignment(ld->getAlign(), off));
-    rep->copyMetadata(*ld);
+    auto load = [&]() -> llvm::Value* {
+        auto b = llvm::IRBuilder<>{ld};
+        auto emit = [&](llvm::Type* ty, std::uint64_t off) {
+            auto* inst = b.CreateAlignedLoad(ty, offset(b, ld->getPointerOperand(), off), llvm::commonAlignment(ld->getAlign(), off));
+            inst->copyMetadata(*ld);
+            return inst;
+        };
+        auto* elem_ty = vt->getElementType();
+        auto elem_bits = dl.getTypeSizeInBits(elem_ty).getFixedValue();
+        auto alloc_bits = dl.getTypeAllocSizeInBits(elem_ty).getFixedValue();
+        if (elem_bits == 1 && k == 1) {
+            auto* v = (llvm::Value*)emit(b.getInt8Ty(), std::uint64_t(lo / 8));
+            if (auto bit = lo % 8) v = b.CreateLShr(v, b.getInt8(std::uint8_t(bit)));
+            return b.CreateTrunc(v, elem_ty);
+        }
+        if (elem_bits != alloc_bits && ((lo * elem_bits) % 8 != 0 || (k * elem_bits) % 8 != 0)) return nullptr;
+        auto* new_ty = k == 1 ? elem_ty : (llvm::Type*)llvm::FixedVectorType::get(elem_ty, k);
+        auto off = elem_bits == alloc_bits ? std::uint64_t(lo) * (alloc_bits / 8) : std::uint64_t(lo * elem_bits) / 8;
+        return emit(new_ty, off);
+    };
+
+    auto* rep = load();
+    if (!rep) return false;
 
     auto widen = [&](llvm::IRBuilder<>& ub) -> llvm::Value* {
         if (k == 1) return ub.CreateInsertElement(llvm::PoisonValue::get(vt), rep, ub.getInt32(lo));
@@ -214,7 +231,7 @@ auto apply(llvm::LoadInst* ld, llvm::DataLayout const& dl) -> bool {
 
     auto extract = [&](llvm::IRBuilder<>& ub, llvm::ExtractElementInst* inst) {
         auto idx = std::uint32_t(llvm::cast<llvm::ConstantInt>(inst->getIndexOperand())->getZExtValue()) - lo;
-        inst->replaceAllUsesWith(k == 1 ? (llvm::Value*)rep : ub.CreateExtractElement(rep, ub.getInt32(idx)));
+        inst->replaceAllUsesWith(k == 1 ? rep : ub.CreateExtractElement(rep, ub.getInt32(idx)));
         inst->eraseFromParent();
     };
 

@@ -86,7 +86,7 @@ auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const
     sdir = core::rotate(core::expand(sdir, 0.f), rot);
     auto r = core::Ray{ctx.r.o, sdir};
     auto h = hit(r);
-    if (!core::isvalid(h.t)) return {};
+    if (!h) return {};
     return (*this)(r, ctx.n, h.bary, h.t);
 }
 

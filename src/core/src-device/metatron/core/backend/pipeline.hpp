@@ -4,15 +4,14 @@ namespace mttr::core {
 
 namespace device::pipeline {
 
-template<typename... Ps>
-[[mttr::builtin]] auto invoke(void (*const* table)(Ps...) noexcept, u32 idx, std::type_identity_t<Ps>... args) noexcept -> void;
+[[mttr::builtin]] auto invoke(void const* table, u32 idx, void* payload) noexcept -> void;
 
 }
 
 template<polymorphic... Ts>
 template<typename F, typename... Args>
 auto cartesian<Ts...>::operator()(F&&, Args&&... args) const noexcept -> void {
-    device::pipeline::invoke(table<F>().data(), u32(index()), std::forward<Args>(args)...);
+    device::pipeline::invoke(table<F>().data(), u32(index()), &args...);
 }
 
 struct pipenc::contents final {};

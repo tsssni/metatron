@@ -5,7 +5,7 @@ namespace mttr::core {
 
 namespace device {
 
-template<typename T, usize N>
+template<floating_point T, usize N>
 [[mttr::builtin, gnu::const]] auto dot(vec<T, N> x, vec<T, N> y) noexcept -> T;
 template<typename T, usize N>
 [[mttr::builtin, gnu::const]] auto length(vec<T, N> x) noexcept -> T;
@@ -22,7 +22,12 @@ template<typename T>
 
 template<typename T, usize size>
 auto constexpr dot(vector<T, size> const& x, vector<T, size> const& y) noexcept -> T {
-    return device::dot(device::pack(x), device::pack(y));
+    if constexpr (floating_point<T> && size >= 2 && size <= 4) {
+        if !consteval { return device::dot(device::pack(x), device::pack(y)); }
+    }
+    auto acc = x[0] * y[0];
+    for (auto i = 1uz; i < size; ++i) acc += x[i] * y[i];
+    return acc;
 }
 
 template<typename T>

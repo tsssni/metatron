@@ -15,7 +15,7 @@ auto grad(core::Ray_Differential const& diff, Shape_Interaction const& intr) noe
     auto duvdx = core::least_squares(dpduv, dpdx);
     auto duvdy = core::least_squares(dpduv, dpdy);
 
-    return {duvdx[0], duvdy[0], duvdx[1], duvdy[1]};
+    return {duvdx[0], duvdx[1], duvdy[0], duvdy[1]};
 }
 
 auto propagate(
@@ -30,10 +30,10 @@ auto propagate(
     n = core::dot(n, wo) < 0.f ? -n : n;
 
     auto p = intr.p;
-    auto dpdx = intr.dpdu * duvdxy[0] + intr.dpdv * duvdxy[2];
-    auto dpdy = intr.dpdu * duvdxy[1] + intr.dpdv * duvdxy[3];
-    auto dndx = intr.dndu * duvdxy[0] + intr.dndv * duvdxy[2];
-    auto dndy = intr.dndu * duvdxy[1] + intr.dndv * duvdxy[3];
+    auto dpdx = intr.dpdu * duvdxy[0] + intr.dpdv * duvdxy[1];
+    auto dpdy = intr.dpdu * duvdxy[2] + intr.dpdv * duvdxy[3];
+    auto dndx = intr.dndu * duvdxy[0] + intr.dndv * duvdxy[1];
+    auto dndy = intr.dndu * duvdxy[2] + intr.dndv * duvdxy[3];
 
     auto derive = [&](core::Ray const& r, fv3 const& dpdx, fv3 const& dndx) -> core::Ray {
         auto d = core::normalize(r.d);

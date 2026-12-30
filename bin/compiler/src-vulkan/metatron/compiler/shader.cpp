@@ -199,7 +199,7 @@ auto intersection(llvm::Function& fn) -> void {
     auto* v2_ty = llvm::FixedVectorType::get(f32_ty, 2);
     auto* i1_ty = llvm::Type::getInt1Ty(ctx);
     auto* tmin_fn = builtin(mod, "mttr.rt.ray_tmin", f32_ty, {}, true);
-    auto* tmax_fn = builtin(mod, "mttr.rt.ray_tmax", f32_ty, {}, true);
+    auto* tmax_fn = builtin(mod, "mttr.rt.ray_tmax", f32_ty, {}, false);
     auto* report_fn = builtin(mod, "mttr.rt.report_intersection", llvm::Type::getVoidTy(ctx), {v2_ty, f32_ty, i1_ty});
 
     for (auto* ret : rets) {
@@ -290,6 +290,7 @@ auto Shader_Pass::run(llvm::Function& fn, llvm::FunctionAnalysisManager&) -> llv
         lower::calls(fn);
     } else if (kind == "visible") {
         lower::visible(fn);
+        lower::calls(fn);
     } else if (kind == "anyhit") {
         lower::anyhit(fn);
     } else if (kind == "intersection") {

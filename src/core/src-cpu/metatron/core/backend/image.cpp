@@ -80,8 +80,8 @@ auto sample(img::data const& data, fv2 uv, fv4 duvdxy) noexcept -> fv4 {
     auto width = data.extent[0];
     auto height = data.extent[1];
     auto size = fv2{f32(width), f32(height)};
-    auto dst0 = fv2{duvdxy[0], duvdxy[2]};
-    auto dst1 = fv2{duvdxy[1], duvdxy[3]};
+    auto dst0 = fv2{duvdxy[0], duvdxy[1]};
+    auto dst1 = fv2{duvdxy[2], duvdxy[3]};
     auto l0 = length(dst0 * size);
     auto l1 = length(dst1 * size);
     auto sl = min(l0, l1);

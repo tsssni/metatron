@@ -7,8 +7,8 @@ namespace device::accel {
 
 [[mttr::builtin]] auto trace(
     u32 idx,
-    vec<f32, 3> o, vec<f32, 3> d, vec<f32, 2> range,
-    u8 mask, bool any_hit
+    vec<f32, 3> o, vec<f32, 3> d, f32 tmin, f32 tmax,
+    u32 mask, bool any_hit
 ) noexcept -> bool;
 [[mttr::builtin]] auto instance() noexcept -> u32;
 [[mttr::builtin]] auto primitive() noexcept -> u32;
@@ -21,7 +21,7 @@ namespace device::accel {
 }
 
 auto inline tlas::operator()(Ray const& r, fv2 const& range, u8 mask, bool any_hit) const noexcept -> hit {
-    if (!device::accel::trace(idx, device::pack(r.o), device::pack(r.d), device::pack(range), mask, any_hit))
+    if (!device::accel::trace(idx, device::pack(r.o), device::pack(r.d), range[0], range[1], u32(mask), any_hit))
         return {};
     return {
         .instance = device::accel::instance(),
