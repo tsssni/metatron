@@ -2,6 +2,7 @@
 #include <metatron/core/infra/vector.hpp>
 #include <algorithm>
 #include <concepts>
+#include <new>
 #include <span>
 #include <utility>
 
@@ -15,7 +16,7 @@ enum struct heap : u8 {
     twin,
 };
 
-template<typename T, heap h, usize alignment, bool unique>
+template<typename T, heap h, bool unique>
 struct buffer final {
     T* ptr = nullptr;
 
@@ -26,13 +27,13 @@ struct buffer final {
     ~buffer() noexcept requires(unique);
 
     template<bool rhs_unique>
-    buffer(buffer<T, h, alignment, rhs_unique> const& rhs) noexcept requires(!unique && rhs_unique);
+    buffer(buffer<T, h, rhs_unique> const& rhs) noexcept requires(!unique && rhs_unique);
     buffer(T* p) noexcept requires(!unique);
 
-    buffer(usize size) noexcept requires(unique);
-    buffer(usize size, T const& value) noexcept requires(unique && h != heap::device && h != heap::readback);
+    buffer(usize size, std::align_val_t align = std::align_val_t{alignof(T)}) noexcept requires(unique);
+    buffer(usize size, T const& value, std::align_val_t align = std::align_val_t{alignof(T)}) noexcept requires(unique && h != heap::device && h != heap::readback);
     template<typename U, usize extent>
-    buffer(std::span<U, extent> data) noexcept requires(unique && h != heap::device && h != heap::readback);
+    buffer(std::span<U, extent> data, std::align_val_t align = std::align_val_t{alignof(T)}) noexcept requires(unique && h != heap::device && h != heap::readback);
 
     buffer(buffer const&) requires(unique) = delete;
     buffer(buffer&& rhs) noexcept requires(unique);
@@ -41,8 +42,8 @@ struct buffer final {
 
     auto operator[](usize idx) const noexcept -> T const&;
     auto operator[](usize idx) noexcept -> T&;
-    auto operator+(i64 offset) const noexcept -> buffer<T, h, alignment, false>;
-    auto operator-(i64 offset) const noexcept -> buffer<T, h, alignment, false>;
+    auto operator+(i64 offset) const noexcept -> buffer<T, h, false>;
+    auto operator-(i64 offset) const noexcept -> buffer<T, h, false>;
 
     explicit operator u64() const noexcept;
     explicit operator bool() const noexcept;
@@ -53,67 +54,67 @@ struct buffer final {
     auto destroy() noexcept -> void requires(unique);
 };
 
-template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::buffer(usize size, T const& value) noexcept requires(unique && h != heap::device && h != heap::readback)
-: buffer(size) {
+template<typename T, heap h, bool unique>
+buffer<T, h, unique>::buffer(usize size, T const& value, std::align_val_t align) noexcept requires(unique && h != heap::device && h != heap::readback)
+: buffer(size, align) {
     if constexpr (h != heap::host) map();
     std::fill_n(ptr, size, value);
     if constexpr (h != heap::host) unmap();
 }
 
-template<typename T, heap h, usize alignment, bool unique>
+template<typename T, heap h, bool unique>
 template<typename U, usize extent>
-buffer<T, h, alignment, unique>::buffer(std::span<U, extent> data) noexcept requires(unique && h != heap::device && h != heap::readback)
-: buffer(data.size()) {
+buffer<T, h, unique>::buffer(std::span<U, extent> data, std::align_val_t align) noexcept requires(unique && h != heap::device && h != heap::readback)
+: buffer(data.size(), align) {
     if constexpr (h != heap::host) map();
     std::ranges::copy(data, ptr);
     if constexpr (h != heap::host) unmap();
 }
 
-template<typename T, heap h, usize alignment, bool unique>
+template<typename T, heap h, bool unique>
 template<bool rhs_unique>
-buffer<T, h, alignment, unique>::buffer(buffer<T, h, alignment, rhs_unique> const& rhs) noexcept requires(!unique && rhs_unique)
+buffer<T, h, unique>::buffer(buffer<T, h, rhs_unique> const& rhs) noexcept requires(!unique && rhs_unique)
 : ptr(rhs.ptr) {}
 
-template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::buffer(T* p) noexcept requires(!unique)
+template<typename T, heap h, bool unique>
+buffer<T, h, unique>::buffer(T* p) noexcept requires(!unique)
 : ptr(p) {}
 
-template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::~buffer() noexcept requires(unique) { destroy(); }
+template<typename T, heap h, bool unique>
+buffer<T, h, unique>::~buffer() noexcept requires(unique) { destroy(); }
 
-template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::buffer(buffer&& rhs) noexcept requires(unique)
+template<typename T, heap h, bool unique>
+buffer<T, h, unique>::buffer(buffer&& rhs) noexcept requires(unique)
 : ptr(std::exchange(rhs.ptr, nullptr)) {}
 
-template<typename T, heap h, usize alignment, bool unique>
-auto buffer<T, h, alignment, unique>::operator=(buffer&& rhs) noexcept -> buffer& requires(unique) {
+template<typename T, heap h, bool unique>
+auto buffer<T, h, unique>::operator=(buffer&& rhs) noexcept -> buffer& requires(unique) {
     if (this == &rhs) return *this;
     destroy();
     ptr = std::exchange(rhs.ptr, nullptr);
     return *this;
 }
 
-template<typename T, heap h, usize alignment, bool unique>
-auto buffer<T, h, alignment, unique>::operator[](usize idx) const noexcept -> T const& { return ptr[idx]; }
+template<typename T, heap h, bool unique>
+auto buffer<T, h, unique>::operator[](usize idx) const noexcept -> T const& { return ptr[idx]; }
 
-template<typename T, heap h, usize alignment, bool unique>
-auto buffer<T, h, alignment, unique>::operator[](usize idx) noexcept -> T& { return ptr[idx]; }
+template<typename T, heap h, bool unique>
+auto buffer<T, h, unique>::operator[](usize idx) noexcept -> T& { return ptr[idx]; }
 
-template<typename T, heap h, usize alignment, bool unique>
-auto buffer<T, h, alignment, unique>::operator+(i64 offset) const noexcept -> buffer<T, h, alignment, false> {
-    return buffer<T, h, alignment, false>{(T*)(uptr(ptr) + uptr(offset) * sizeof(T))};
+template<typename T, heap h, bool unique>
+auto buffer<T, h, unique>::operator+(i64 offset) const noexcept -> buffer<T, h, false> {
+    return buffer<T, h, false>{(T*)(uptr(ptr) + uptr(offset) * sizeof(T))};
 }
 
-template<typename T, heap h, usize alignment, bool unique>
-auto buffer<T, h, alignment, unique>::operator-(i64 offset) const noexcept -> buffer<T, h, alignment, false> {
-    return buffer<T, h, alignment, false>{(T*)(uptr(ptr) - uptr(offset) * sizeof(T))};
+template<typename T, heap h, bool unique>
+auto buffer<T, h, unique>::operator-(i64 offset) const noexcept -> buffer<T, h, false> {
+    return buffer<T, h, false>{(T*)(uptr(ptr) - uptr(offset) * sizeof(T))};
 }
 
-template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::operator u64() const noexcept { return u64(ptr); }
-template<typename T, heap h, usize alignment, bool unique>
-buffer<T, h, alignment, unique>::operator bool() const noexcept { return ptr != nullptr; }
+template<typename T, heap h, bool unique>
+buffer<T, h, unique>::operator u64() const noexcept { return u64(ptr); }
+template<typename T, heap h, bool unique>
+buffer<T, h, unique>::operator bool() const noexcept { return ptr != nullptr; }
 
 struct slice final {
     usize offset = 0;
@@ -142,55 +143,55 @@ struct span final {
 
 template<typename B>
 span(B, usize) -> span<B>;
-template<typename T, heap h, usize alignment>
-span(buffer<T, h, alignment, true>&, usize) -> span<buffer<T, h, alignment, false>>;
-template<typename T, heap h, usize alignment>
-span(buffer<T, h, alignment, true> const&, usize) -> span<buffer<T, h, alignment, false>>;
-template<typename T, heap h, usize alignment>
-span(buffer<T, h, alignment, true>&&, usize) -> span<buffer<T, h, alignment, true>>;
+template<typename T, heap h>
+span(buffer<T, h, true>&, usize) -> span<buffer<T, h, false>>;
+template<typename T, heap h>
+span(buffer<T, h, true> const&, usize) -> span<buffer<T, h, false>>;
+template<typename T, heap h>
+span(buffer<T, h, true>&&, usize) -> span<buffer<T, h, true>>;
 
 template<typename B>
 concept pointer = requires(B const* p) {
-    []<typename T, heap h, usize alignment>(buffer<T, h, alignment, false> const*) {}(p);
+    []<typename T, heap h>(buffer<T, h, false> const*) {}(p);
 };
 
 template<typename S>
 concept dual = requires(S const* p) {
-    []<typename T, usize alignment, bool unique>(span<buffer<T, heap::twin, alignment, unique>> const*) {}(p);
+    []<typename T, bool unique>(span<buffer<T, heap::twin, unique>> const*) {}(p);
 };
 
 template<typename S>
 concept contiguous = requires(S const* p) {
-    []<typename T, heap h, usize alignment, bool unique>(span<buffer<T, h, alignment, unique>> const*) {}(p);
+    []<typename T, heap h, bool unique>(span<buffer<T, h, unique>> const*) {}(p);
 };
 
 }
 
 namespace mttr {
 
-template<typename T, core::heap h = core::heap::coherent, usize alignment = sizeof(u32)>
-using buf = core::buffer<T, h, alignment, true>;
+template<typename T, core::heap h = core::heap::coherent>
+using buf = core::buffer<T, h, true>;
 
-template<typename T, core::heap h = core::heap::coherent, usize alignment = sizeof(u32)>
-using bufv = core::buffer<T, h, alignment, false>;
+template<typename T, core::heap h = core::heap::coherent>
+using bufv = core::buffer<T, h, false>;
 
-template<typename T, usize alignment = sizeof(u32)>
-using dvb = core::buffer<T, core::heap::device, alignment, true>;
+template<typename T>
+using dvb = core::buffer<T, core::heap::device, true>;
 
-template<typename T, usize alignment = sizeof(u32)>
-using dvbv = core::buffer<T, core::heap::device, alignment, false>;
+template<typename T>
+using dvbv = core::buffer<T, core::heap::device, false>;
 
-template<typename T, usize alignment = sizeof(u32)>
-using hsb = core::buffer<T, core::heap::host, alignment, true>;
+template<typename T>
+using hsb = core::buffer<T, core::heap::host, true>;
 
-template<typename T, usize alignment = sizeof(u32)>
-using hsbv = core::buffer<T, core::heap::host, alignment, false>;
+template<typename T>
+using hsbv = core::buffer<T, core::heap::host, false>;
 
-template<typename T, usize alignment = sizeof(u32)>
-using twin = core::buffer<T, core::heap::twin, alignment, true>;
+template<typename T>
+using twin = core::buffer<T, core::heap::twin, true>;
 
-template<typename T, usize alignment = sizeof(u32)>
-using twinv = core::buffer<T, core::heap::twin, alignment, false>;
+template<typename T>
+using twinv = core::buffer<T, core::heap::twin, false>;
 
 }
 

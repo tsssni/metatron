@@ -12,7 +12,7 @@ struct Nanovdb_Volume final {
         f32 scale = 1.f;
     };
 
-    buf<u32, core::heap::coherent, 32> storage;
+    buf<u32> storage;
     core::Bounding_Box bbox;
     f32 scale;
 

@@ -82,7 +82,10 @@ Mesh::Mesh(Descriptor const& d, core::recorder& recorder) noexcept {
     if (!d.micromap.empty() && core::omm::support()) {
         auto blob = decompress(d.micromap);
         std::memcpy(&micromap.header, blob.data(), sizeof(micromap.header));
-        micromap.data = std::span{(byte*)(blob.data() + sizeof(micromap.header)), blob.size() - sizeof(micromap.header)};
+        micromap.data = buf<byte>{
+            std::span{(byte*)(blob.data() + sizeof(micromap.header)), blob.size() - sizeof(micromap.header)},
+            std::align_val_t{core::omm::alignment},
+        };
     }
 }
 

@@ -27,7 +27,7 @@ struct map final {
         slice triangles{};
         slice indices{};
     } header{};
-    buf<byte, heap::coherent, alignment> data{};
+    buf<byte> data{};
 
     explicit operator bool() const noexcept { return bool(data); }
 };

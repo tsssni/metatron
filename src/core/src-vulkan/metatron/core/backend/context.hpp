@@ -5,8 +5,13 @@
 #include <metatron/core/infra/lib.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/print.hpp>
+#include <vk_mem_alloc.h>
+#include <atomic>
+#include <memory>
+#include <mutex>
 #include <string>
 #include <unordered_map>
+#include <vector>
 
 namespace mttr::core {
 
@@ -35,6 +40,9 @@ struct context::contents final {
 
     u32 queue_family = maxv<u32>;
     u32 queue_count = 0;
+    std::vector<VkQueue> queues{};
+    std::vector<std::unique_ptr<std::mutex>> qutexes{};
+    std::atomic<u32> next_queue{0};
     usize vram_size = 0;
     u32 sampled_cap = 0;
     u32 storage_cap = 0;
@@ -43,14 +51,15 @@ struct context::contents final {
     bool omm_supported = false;
     bool unified_layouts = false;
 
+    VmaAllocator allocator = VK_NULL_HANDLE;
+    vkbuf::pool* buffers = nullptr;
+
     std::unordered_map<std::string, u32> hit_groups{};
     std::unordered_map<std::string, kernel> kernels{};
     std::unordered_map<std::string, raygen> raygens{};
 
     contents() noexcept;
     ~contents() noexcept;
-
-    auto memory_type(u32 bits, heap h) const noexcept -> u32;
 
 private:
     auto init_instance() noexcept -> void;

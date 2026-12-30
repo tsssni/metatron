@@ -17,6 +17,7 @@
   spirv-tools,
   vulkan-headers,
   vulkan-loader,
+  vulkan-memory-allocator,
   vulkan-tools,
   zlib,
   zstd,
@@ -72,6 +73,7 @@ stdenv.mkDerivation {
   ]
   ++ (lib.optionals stdenv.hostPlatform.isLinux [
     vulkan-loader
+    vulkan-memory-allocator
     vulkan-tools
   ])
   ++ (lib.optionals stdenv.hostPlatform.isDarwin [

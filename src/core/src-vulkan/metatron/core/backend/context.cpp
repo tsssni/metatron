@@ -1,3 +1,4 @@
+#define VMA_IMPLEMENTATION
 #include <metatron/core/backend/context.hpp>
 #include <metatron/core/stl/chrono.hpp>
 #include <metatron/core/stl/filesystem.hpp>
@@ -13,6 +14,7 @@ context::contents::contents() noexcept {
     init_device();
     init_memory();
     init_heap();
+    vkbuf::init(*this);
     init_cache();
     init_pipelines();
 }
@@ -33,6 +35,8 @@ context::contents::~contents() noexcept {
         }
         for (auto& [_, p] : raygens) vkDestroyPipeline(device, p.pipeline, nullptr);
         for (auto& [_, p] : kernels) vkDestroyPipeline(device, p.pipeline, nullptr);
+        vkbuf::clear(*this);
+        if (allocator) vmaDestroyAllocator(allocator);
         if (pipeline_layout) vkDestroyPipelineLayout(device, pipeline_layout, nullptr);
         if (descriptor_pool) vkDestroyDescriptorPool(device, descriptor_pool, nullptr);
         if (descriptor_layout) vkDestroyDescriptorSetLayout(device, descriptor_layout, nullptr);
@@ -44,7 +48,7 @@ context::contents::~contents() noexcept {
 }
 
 auto context::contents::init_instance() noexcept -> void {
-    auto app = VkApplicationInfo{
+    auto ai = VkApplicationInfo{
         .sType = VK_STRUCTURE_TYPE_APPLICATION_INFO,
         .pApplicationName = "metatron",
         .applicationVersion = VK_MAKE_API_VERSION(0, 0, 3, 0),
@@ -68,22 +72,22 @@ auto context::contents::init_instance() noexcept -> void {
         .enabledValidationFeatureCount = u32(enabled_validation.size()),
         .pEnabledValidationFeatures = enabled_validation.data(),
     };
-    auto info = VkInstanceCreateInfo{
+    auto ci = VkInstanceCreateInfo{
         .sType = VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO,
-        .pApplicationInfo = &app,
+        .pApplicationInfo = &ai,
     };
     auto constexpr val_layer = "VK_LAYER_KHRONOS_validation";
     if (std::ranges::any_of(layer_props, [&](auto const& p) { return std::string_view{p.layerName} == val_layer; })) {
         layers.push_back(val_layer);
         extensions.push_back(VK_EXT_VALIDATION_FEATURES_EXTENSION_NAME);
-        info.pNext = &validation;
+        ci.pNext = &validation;
     }
-    info.enabledLayerCount = u32(layers.size());
-    info.ppEnabledLayerNames = layers.data();
-    info.enabledExtensionCount = u32(extensions.size());
-    info.ppEnabledExtensionNames = extensions.data();
+    ci.enabledLayerCount = u32(layers.size());
+    ci.ppEnabledLayerNames = layers.data();
+    ci.enabledExtensionCount = u32(extensions.size());
+    ci.ppEnabledExtensionNames = extensions.data();
 
-    check(vkCreateInstance(&info, nullptr, &instance));
+    check(vkCreateInstance(&ci, nullptr, &instance));
 }
 
 auto context::contents::init_device() noexcept -> void {
@@ -118,7 +122,10 @@ auto context::contents::init_device() noexcept -> void {
         vkGetPhysicalDeviceQueueFamilyProperties(pd, &q_count, nullptr);
         auto families = std::vector<VkQueueFamilyProperties>(q_count);
         vkGetPhysicalDeviceQueueFamilyProperties(pd, &q_count, families.data());
-        auto constexpr want = VK_QUEUE_GRAPHICS_BIT | VK_QUEUE_COMPUTE_BIT | VK_QUEUE_TRANSFER_BIT;
+        auto constexpr want = VkQueueFlags{0}
+            | VK_QUEUE_GRAPHICS_BIT
+            | VK_QUEUE_COMPUTE_BIT
+            | VK_QUEUE_TRANSFER_BIT;
         auto family = maxv<u32>;
         for (auto i = 0u; i < q_count; ++i)
             if ((families[i].queueFlags & want) == want) {
@@ -133,10 +140,16 @@ auto context::contents::init_device() noexcept -> void {
         if (has_omm) extensions.push_back(VK_EXT_OPACITY_MICROMAP_EXTENSION_NAME);
         if (has_unified) extensions.push_back(VK_KHR_UNIFIED_IMAGE_LAYOUTS_EXTENSION_NAME);
 
+        auto avail_v13 = VkPhysicalDeviceVulkan13Features{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
+        auto avail = VkPhysicalDeviceFeatures2{.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &avail_v13};
+        vkGetPhysicalDeviceFeatures2(pd, &avail);
+
         auto features2 = VkPhysicalDeviceFeatures2{
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
             .features = {
                 .samplerAnisotropy = VK_TRUE,
+                .textureCompressionASTC_LDR = avail.features.textureCompressionASTC_LDR,
+                .textureCompressionBC = avail.features.textureCompressionBC,
                 .shaderStorageImageExtendedFormats = VK_TRUE,
                 .shaderStorageImageReadWithoutFormat = VK_TRUE,
                 .shaderStorageImageWriteWithoutFormat = VK_TRUE,
@@ -174,6 +187,7 @@ auto context::contents::init_device() noexcept -> void {
         auto v13 = VkPhysicalDeviceVulkan13Features{
             .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES,
             .synchronization2 = VK_TRUE,
+            .textureCompressionASTC_HDR = avail_v13.textureCompressionASTC_HDR,
             .maintenance4 = VK_TRUE,
         };
         auto v14 = VkPhysicalDeviceVulkan14Features{
@@ -218,21 +232,21 @@ auto context::contents::init_device() noexcept -> void {
         if (has_unified) link(unified);
 
         auto priorities = std::vector<f32>(families[family].queueCount, 1.f);
-        auto queue_info = VkDeviceQueueCreateInfo{
+        auto qi = VkDeviceQueueCreateInfo{
             .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
             .queueFamilyIndex = family,
             .queueCount = families[family].queueCount,
             .pQueuePriorities = priorities.data(),
         };
-        auto dev_info = VkDeviceCreateInfo{
+        auto di = VkDeviceCreateInfo{
             .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
             .pNext = &features2,
             .queueCreateInfoCount = 1,
-            .pQueueCreateInfos = &queue_info,
+            .pQueueCreateInfos = &qi,
             .enabledExtensionCount = u32(extensions.size()),
             .ppEnabledExtensionNames = extensions.data(),
         };
-        if (vkCreateDevice(pd, &dev_info, nullptr, &device) != VK_SUCCESS) continue;
+        if (vkCreateDevice(pd, &di, nullptr, &device) != VK_SUCCESS) continue;
 
         physical = pd;
         queue_family = family;
@@ -249,6 +263,12 @@ auto context::contents::init_device() noexcept -> void {
         device_props = props2.properties;
         vkGetPhysicalDeviceMemoryProperties(pd, &memory_props);
         vk::load(device);
+        queues.resize(queue_count);
+        qutexes.reserve(queue_count);
+        for (auto i = 0u; i < queue_count; ++i) {
+            vkGetDeviceQueue(device, queue_family, i, &queues[i]);
+            qutexes.push_back(std::make_unique<std::mutex>());
+        }
         break;
     }
 
@@ -274,65 +294,19 @@ auto context::contents::init_memory() noexcept -> void {
             break;
         }
     }
-}
 
-auto context::contents::memory_type(u32 bits, heap h) const noexcept -> u32 {
-    auto constexpr bad = VkMemoryPropertyFlags(
-        VK_MEMORY_PROPERTY_PROTECTED_BIT
-        | VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT
-        | VK_MEMORY_PROPERTY_DEVICE_COHERENT_BIT_AMD
-        | VK_MEMORY_PROPERTY_DEVICE_UNCACHED_BIT_AMD
-    );
-    auto find = [&](VkMemoryPropertyFlags req, VkMemoryPropertyFlags avoid, usize min_heap = 0) -> u32 {
-        auto best = maxv<u32>;
-        auto best_size = 0uz;
-        for (auto i = 0u; i < memory_props.memoryTypeCount; ++i) {
-            if ((bits & (1u << i)) == 0) continue;
-            auto type = memory_props.memoryTypes[i];
-            if ((type.propertyFlags & req) != req) continue;
-            if ((type.propertyFlags & (avoid | bad)) != 0) continue;
-            auto size = usize(memory_props.memoryHeaps[type.heapIndex].size);
-            if (size < min_heap) continue;
-            if (best == maxv<u32> || size > best_size) {
-                best = i;
-                best_size = size;
-            }
-        }
-        return best;
+    auto ai = VmaAllocatorCreateInfo{
+        .flags = VMA_ALLOCATOR_CREATE_BUFFER_DEVICE_ADDRESS_BIT,
+        .physicalDevice = physical,
+        .device = device,
+        .instance = instance,
+        .vulkanApiVersion = VK_API_VERSION_1_4,
     };
-
-    auto constexpr dev = VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
-    auto constexpr vis = VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT;
-    auto constexpr coh = VK_MEMORY_PROPERTY_HOST_COHERENT_BIT;
-    auto constexpr cached = VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
-
-    auto idx = maxv<u32>;
-    switch (h) {
-    case heap::device:
-        idx = find(dev, vis);
-        if (idx == maxv<u32>) idx = find(dev, 0);
-        break;
-    case heap::coherent:
-        if (rebar) idx = find(dev | vis | coh, 0, std::min(vram_size, 512uz * 1024 * 1024 + 1));
-        if (idx == maxv<u32>) idx = find(vis | coh, dev);
-        if (idx == maxv<u32>) idx = find(vis | coh, 0);
-        break;
-    case heap::host:
-    case heap::readback:
-        idx = find(vis | coh | cached, dev);
-        if (idx == maxv<u32>) idx = find(vis | coh | cached, 0);
-        if (idx == maxv<u32>) idx = find(vis | coh, dev);
-        if (idx == maxv<u32>) idx = find(vis | coh, 0);
-        break;
-    case heap::twin:
-        abort("twin heap must be split into device and host allocations");
-    }
-    if (idx == maxv<u32>) abort("no vulkan memory type for heap {} (bits {:#x})", u32(h), bits);
-    return idx;
+    check(vmaCreateAllocator(&ai, &allocator));
 }
 
 auto context::contents::init_heap() noexcept -> void {
-    auto sampler_info = VkSamplerCreateInfo{
+    auto si = VkSamplerCreateInfo{
         .sType = VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO,
         .magFilter = VK_FILTER_LINEAR,
         .minFilter = VK_FILTER_LINEAR,
@@ -350,7 +324,7 @@ auto context::contents::init_heap() noexcept -> void {
         .borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK,
         .unnormalizedCoordinates = VK_FALSE,
     };
-    check(vkCreateSampler(device, &sampler_info, nullptr, &sampler));
+    check(vkCreateSampler(device, &si, nullptr, &sampler));
 
     sampled_cap = std::min(65536u, v12_props.maxDescriptorSetUpdateAfterBindSampledImages);
     storage_cap = std::min(65536u, v12_props.maxDescriptorSetUpdateAfterBindStorageImages);
@@ -362,21 +336,23 @@ auto context::contents::init_heap() noexcept -> void {
         {2, VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, tlas_cap, VK_SHADER_STAGE_ALL, nullptr},
         {3, VK_DESCRIPTOR_TYPE_SAMPLER, 1, VK_SHADER_STAGE_ALL, &sampler},
     });
-    auto constexpr uab = VkDescriptorBindingFlags(VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT);
+    auto constexpr uab = VkDescriptorBindingFlags{0}
+        | VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT
+        | VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
     auto flags = std::to_array<VkDescriptorBindingFlags>({uab, uab, uab, 0});
-    auto flags_info = VkDescriptorSetLayoutBindingFlagsCreateInfo{
+    auto fi = VkDescriptorSetLayoutBindingFlagsCreateInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO,
         .bindingCount = u32(flags.size()),
         .pBindingFlags = flags.data(),
     };
-    auto layout_info = VkDescriptorSetLayoutCreateInfo{
+    auto li = VkDescriptorSetLayoutCreateInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO,
-        .pNext = &flags_info,
+        .pNext = &fi,
         .flags = VK_DESCRIPTOR_SET_LAYOUT_CREATE_UPDATE_AFTER_BIND_POOL_BIT,
         .bindingCount = u32(bindings.size()),
         .pBindings = bindings.data(),
     };
-    check(vkCreateDescriptorSetLayout(device, &layout_info, nullptr, &descriptor_layout));
+    check(vkCreateDescriptorSetLayout(device, &li, nullptr, &descriptor_layout));
 
     auto pool_sizes = std::to_array<VkDescriptorPoolSize>({
         {VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, sampled_cap},
@@ -384,48 +360,48 @@ auto context::contents::init_heap() noexcept -> void {
         {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, tlas_cap},
         {VK_DESCRIPTOR_TYPE_SAMPLER, 1},
     });
-    auto pool_info = VkDescriptorPoolCreateInfo{
+    auto pi = VkDescriptorPoolCreateInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO,
         .flags = VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT,
         .maxSets = 1,
         .poolSizeCount = u32(pool_sizes.size()),
         .pPoolSizes = pool_sizes.data(),
     };
-    check(vkCreateDescriptorPool(device, &pool_info, nullptr, &descriptor_pool));
+    check(vkCreateDescriptorPool(device, &pi, nullptr, &descriptor_pool));
 
-    auto alloc_info = VkDescriptorSetAllocateInfo{
+    auto ai = VkDescriptorSetAllocateInfo{
         .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO,
         .descriptorPool = descriptor_pool,
         .descriptorSetCount = 1,
         .pSetLayouts = &descriptor_layout,
     };
-    check(vkAllocateDescriptorSets(device, &alloc_info, &descriptor_set));
+    check(vkAllocateDescriptorSets(device, &ai, &descriptor_set));
 
     auto push = VkPushConstantRange{
         .stageFlags = VK_SHADER_STAGE_ALL,
         .offset = 0,
         .size = sizeof(u64),
     };
-    auto ppl_layout_info = VkPipelineLayoutCreateInfo{
+    auto pli = VkPipelineLayoutCreateInfo{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO,
         .setLayoutCount = 1,
         .pSetLayouts = &descriptor_layout,
         .pushConstantRangeCount = 1,
         .pPushConstantRanges = &push,
     };
-    check(vkCreatePipelineLayout(device, &ppl_layout_info, nullptr, &pipeline_layout));
+    check(vkCreatePipelineLayout(device, &pli, nullptr, &pipeline_layout));
 }
 
 auto context::contents::init_cache() noexcept -> void {
     auto data = std::vector<byte>{};
     if (auto path = filesystem::hit("pipeline.bin"); !path.empty())
         data = filesystem::load(path, std::ios::binary);
-    auto info = VkPipelineCacheCreateInfo{
+    auto ci = VkPipelineCacheCreateInfo{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_CACHE_CREATE_INFO,
         .initialDataSize = data.size(),
         .pInitialData = data.data(),
     };
-    check(vkCreatePipelineCache(device, &info, nullptr, &cache));
+    check(vkCreatePipelineCache(device, &ci, nullptr, &cache));
 }
 
 auto context::contents::init_pipelines() noexcept -> void {
@@ -434,13 +410,13 @@ auto context::contents::init_pipelines() noexcept -> void {
     auto subgroup_size = std::max(1u, subgroup_props.subgroupSize);
 
     auto shader = [&](std::span<byte const> code) {
-        auto info = VkShaderModuleCreateInfo{
+        auto ci = VkShaderModuleCreateInfo{
             .sType = VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO,
             .codeSize = code.size(),
             .pCode = (u32 const*)code.data(),
         };
         auto mod = VkShaderModule{};
-        check(vkCreateShaderModule(device, &info, nullptr, &mod));
+        check(vkCreateShaderModule(device, &ci, nullptr, &mod));
         return mod;
     };
 
@@ -496,7 +472,7 @@ auto context::contents::init_pipelines() noexcept -> void {
     auto build_kernels = [&] {
         if (comp_entries.empty()) return;
         auto spec_entry = VkSpecializationMapEntry{.constantID = 0, .offset = 0, .size = sizeof(u32)};
-        auto spec_info = VkSpecializationInfo{
+        auto si = VkSpecializationInfo{
             .mapEntryCount = 1,
             .pMapEntries = &spec_entry,
             .dataSize = sizeof(u32),
@@ -507,12 +483,12 @@ auto context::contents::init_pipelines() noexcept -> void {
             auto i = id[0];
             auto* e = comp_entries[i];
             auto mod = shader(e->code);
-            auto info = VkComputePipelineCreateInfo{
+            auto ci = VkComputePipelineCreateInfo{
                 .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-                .stage = stage(VK_SHADER_STAGE_COMPUTE_BIT, mod, e->dim == 1 ? &spec_info : nullptr),
+                .stage = stage(VK_SHADER_STAGE_COMPUTE_BIT, mod, e->dim == 1 ? &si : nullptr),
                 .layout = pipeline_layout,
             };
-            check(vkCreateComputePipelines(device, cache, 1, &info, nullptr, &built[i]));
+            check(vkCreateComputePipelines(device, cache, 1, &ci, nullptr, &built[i]));
             vkDestroyShaderModule(device, mod, nullptr);
             log("Compiling Vulkan pipeline {}", e->key);
         });
@@ -552,7 +528,7 @@ auto context::contents::init_pipelines() noexcept -> void {
             groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR, s));
         }
 
-        auto info = VkRayTracingPipelineCreateInfoKHR{
+        auto ci = VkRayTracingPipelineCreateInfoKHR{
             .sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CREATE_INFO_KHR,
             .flags = omm_supported ? VkPipelineCreateFlags(VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT) : 0u,
             .stageCount = u32(stages.size()),
@@ -565,7 +541,7 @@ auto context::contents::init_pipelines() noexcept -> void {
         auto op = VkDeferredOperationKHR{};
         check(vkCreateDeferredOperationKHR(device, nullptr, &op));
         auto ppl = VkPipeline{};
-        auto res = vkCreateRayTracingPipelinesKHR(device, op, cache, 1, &info, nullptr, &ppl);
+        auto res = vkCreateRayTracingPipelinesKHR(device, op, cache, 1, &ci, nullptr, &ppl);
         if (res == VK_OPERATION_DEFERRED_KHR) {
             auto max_c = vkGetDeferredOperationMaxConcurrencyKHR(device, op);
             auto workers = max_c == maxv<u32> ? scheduler::size() : std::min(usize(max_c), scheduler::size());

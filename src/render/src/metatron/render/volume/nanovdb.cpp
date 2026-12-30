@@ -34,7 +34,7 @@ namespace mttr::render {
 
 namespace {
 
-auto make_buf(buf<u32, core::heap::coherent, 32> const& storage) noexcept -> pnanovdb_buf_t {
+auto make_buf(buf<u32> const& storage) noexcept -> pnanovdb_buf_t {
     return {storage.ptr};
 }
 
@@ -83,7 +83,10 @@ Nanovdb_Volume::Nanovdb_Volume(Descriptor const& d) noexcept
     auto p_min = fv3{f32(wb.min()[0]), f32(wb.min()[1]), -f32(wb.max()[2])};
     auto p_max = fv3{f32(wb.max()[0]), f32(wb.max()[1]), -f32(wb.min()[2])};
     bbox = {p_min, p_max};
-    storage = std::span<u32 const>{(u32 const*)g, (usize(g->gridSize()) + 3uz) / sizeof(u32)};
+    storage = buf<u32>{
+        std::span<u32 const>{(u32 const*)g, (usize(g->gridSize()) + 3uz) / sizeof(u32)},
+        std::align_val_t{32uz},
+    };
 }
 
 auto Nanovdb_Volume::to_local(iv3 const& ijk) const noexcept -> fv3 {
