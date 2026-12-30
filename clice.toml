@@ -1,5 +1,5 @@
 [[rules]]
-compile_commands = ["build/dev-cpu"]
+compile_commands = ["build/dev-vulkan", "build/dev-metal", "build/dev-cpu"]
 
 [inlay_hints]
 enabled = true

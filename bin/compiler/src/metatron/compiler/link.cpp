@@ -117,7 +117,7 @@ auto collect(Unit& unit) -> void {
         }
         entries.push_back({*kind, dim, 0u, std::move(key), &fn});
     }
-    std::ranges::sort(entries, {}, &Entry::key);
+    std::ranges::sort(entries, {}, [](auto const& e) { return std::tuple{e.kind, e.key}; });
     auto visible_sbt = 0u;
     auto hit_sbt = 1u;
     for (auto& e : entries)

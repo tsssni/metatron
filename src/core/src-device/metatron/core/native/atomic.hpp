@@ -1,5 +1,6 @@
 #pragma once
 #include <metatron/core/native/builtin.hpp>
+#include <bit>
 
 namespace mttr::core {
 
@@ -19,17 +20,39 @@ template<typename T>
 template<typename T>
 [[mttr::builtin]] auto iadd(T* dst, T value, u32 order) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto fmin(T* dst, T value) noexcept -> T;
-template<typename T>
 [[mttr::builtin]] auto smin(T* dst, T value) noexcept -> T;
 template<typename T>
 [[mttr::builtin]] auto umin(T* dst, T value) noexcept -> T;
 template<typename T>
-[[mttr::builtin]] auto fmax(T* dst, T value) noexcept -> T;
-template<typename T>
 [[mttr::builtin]] auto smax(T* dst, T value) noexcept -> T;
 template<typename T>
 [[mttr::builtin]] auto umax(T* dst, T value) noexcept -> T;
+
+template<typename T>
+auto fmin(T* dst, T value) noexcept -> T {
+    using U = std::conditional_t<sizeof(T) == 4, u32, u64>;
+    auto* p = (U*)dst;
+    auto cur = load(p, u32(std::memory_order::relaxed));
+    while (value < std::bit_cast<T>(cur)) {
+        auto prev = cas(p, cur, std::bit_cast<U>(value), u32(std::memory_order::relaxed));
+        if (prev == cur) break;
+        cur = prev;
+    }
+    return std::bit_cast<T>(cur);
+}
+
+template<typename T>
+auto fmax(T* dst, T value) noexcept -> T {
+    using U = std::conditional_t<sizeof(T) == 4, u32, u64>;
+    auto* p = (U*)dst;
+    auto cur = load(p, u32(std::memory_order::relaxed));
+    while (value > std::bit_cast<T>(cur)) {
+        auto prev = cas(p, cur, std::bit_cast<U>(value), u32(std::memory_order::relaxed));
+        if (prev == cur) break;
+        cur = prev;
+    }
+    return std::bit_cast<T>(cur);
+}
 
 }
 
@@ -48,8 +71,8 @@ auto store(T& dst, T value, std::memory_order o) noexcept -> void { device::atom
 template<typename T>
 auto exchange(T& dst, T value, std::memory_order o) noexcept -> T { return device::atomic::exchange(&dst, value, u32(o)); }
 
-template<typename T>
-auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T requires(std::integral<T>) {
+template<std::integral T>
+auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T {
     return device::atomic::cas(&dst, expected, desired, u32(o));
 }
 

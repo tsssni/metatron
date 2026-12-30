@@ -13,8 +13,8 @@ template<typename T>
 auto store(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> void;
 template<typename T>
 auto exchange(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
-template<typename T>
-auto compare_exchange(T& dst, T expected, T desired, std::memory_order o = std::memory_order::relaxed) noexcept -> T requires(std::integral<T>);
+template<std::integral T>
+auto compare_exchange(T& dst, T expected, T desired, std::memory_order o = std::memory_order::relaxed) noexcept -> T;
 
 template<typename T>
 auto add(T& dst, T value, std::memory_order o = std::memory_order::relaxed) noexcept -> T;

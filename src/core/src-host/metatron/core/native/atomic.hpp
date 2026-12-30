@@ -21,8 +21,8 @@ auto exchange(T& dst, T value, std::memory_order o) noexcept -> T {
     return std::atomic_ref<T>{dst}.exchange(value, o);
 }
 
-template<typename T>
-auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T requires(std::integral<T>) {
+template<std::integral T>
+auto compare_exchange(T& dst, T expected, T desired, std::memory_order o) noexcept -> T {
     std::atomic_ref<T>{dst}.compare_exchange_strong(expected, desired, o);
     return expected;
 }

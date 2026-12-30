@@ -417,7 +417,6 @@ auto Builder::preamble() -> void {
         spv::Capability::Float64,
         spv::Capability::Int64Atomics,
         spv::Capability::AtomicFloat32AddEXT,
-        spv::Capability::AtomicFloat32MinMaxEXT,
         spv::Capability::PhysicalStorageBufferAddresses,
         spv::Capability::RuntimeDescriptorArray,
         spv::Capability::ShaderNonUniform,
@@ -435,12 +434,13 @@ auto Builder::preamble() -> void {
         spv::Capability::ShaderInvocationReorderEXT,
         spv::Capability::VulkanMemoryModel,
         spv::Capability::VulkanMemoryModelDeviceScope,
+        spv::Capability::FloatControls2,
     };
     auto constexpr exts = std::array<std::string_view, 4>{
         "SPV_KHR_ray_tracing",
         "SPV_EXT_shader_invocation_reorder",
         "SPV_EXT_shader_atomic_float_add",
-        "SPV_EXT_shader_atomic_float_min_max",
+        "SPV_KHR_float_controls2",
     };
 
     for (auto c : caps) inst(capabilities, spv::Op::OpCapability, c);
@@ -724,11 +724,9 @@ auto Builder::atomic(llvm::CallInst* call, llvm::StringRef key) -> std::uint32_t
     for (auto [name, code] : rmw)
         if (key == name) return op(code, ty, ptr(ty), scope, constant(mask(call->getArgOperand(2), true, true)), value(call->getArgOperand(1)));
 
-    auto constexpr minmax = std::array<std::tuple<llvm::StringRef, spv::Op>, 6>{{
-        {"fmin", spv::Op::OpAtomicFMinEXT},
+    auto constexpr minmax = std::array<std::tuple<llvm::StringRef, spv::Op>, 4>{{
         {"smin", spv::Op::OpAtomicSMin},
         {"umin", spv::Op::OpAtomicUMin},
-        {"fmax", spv::Op::OpAtomicFMaxEXT},
         {"smax", spv::Op::OpAtomicSMax},
         {"umax", spv::Op::OpAtomicUMax},
     }};
@@ -1556,6 +1554,17 @@ auto Builder::entry(llvm::Function& fn, Kind kind, std::uint32_t fn_id) -> void 
     }
 
     inst(entry_points, spv::Op::OpEntryPoint, model, fn_id, "main", interfaces);
+    auto fast = constant(spv::FPFastMathModeMask::MaskNone
+        | spv::FPFastMathModeMask::NotNaN
+        | spv::FPFastMathModeMask::NotInf
+        | spv::FPFastMathModeMask::NSZ
+        | spv::FPFastMathModeMask::AllowRecip
+        | spv::FPFastMathModeMask::AllowContract
+        | spv::FPFastMathModeMask::AllowReassoc
+        | spv::FPFastMathModeMask::AllowTransform
+    );
+    for (auto bits : {16u, 32u, 64u})
+        inst(execution_modes, spv::Op::OpExecutionModeId, fn_id, spv::ExecutionMode::FPFastMathDefault, type(spv::Op::OpTypeFloat, bits), fast);
     if (kind == Kind::kernel) {
         auto dim = 0u;
         fn.getFnAttribute("mttr.dim").getValueAsString().getAsInteger(10, dim);

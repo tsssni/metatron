@@ -1,8 +1,12 @@
 #pragma once
 #include <metatron/core/infra/matrix.hpp>
+#include <metatron/core/stl/chrono.hpp>
 #include <cpptrace/cpptrace.hpp>
+#include <atomic>
 #include <format>
+#include <mutex>
 #include <print>
+#include <string_view>
 
 template<typename T, mttr::usize... dims>
 struct std::formatter<mttr::core::matrix<T, dims...>> {
@@ -50,6 +54,42 @@ auto inline abort() noexcept {
     std::fflush(stdout);
     std::fflush(stderr);
     std::abort();
+}
+
+struct progress final {
+    progress(usize total) noexcept;
+    auto operator+(usize size) noexcept -> void;
+    auto operator++() noexcept -> void;
+    auto operator~() noexcept -> void;
+
+private:
+    std::atomic<usize> atomic_count{};
+    std::atomic<usize> atomic_percent{};
+    core::timer timer;
+    usize total;
+};
+
+struct tty final {
+    tty(usize total = 0) noexcept;
+    ~tty() noexcept;
+
+    auto update(std::string_view text) noexcept -> void;
+    auto finish() noexcept -> void;
+
+    template<typename... Args>
+    auto operator()(std::format_string<Args...> format, Args&&... args) noexcept -> void;
+
+private:
+    std::mutex mu{};
+    usize total = 0;
+    usize done = 0;
+    bool interactive = false;
+    bool active = false;
+};
+
+template<typename... Args>
+auto tty::operator()(std::format_string<Args...> format, Args&&... args) noexcept -> void {
+    update(std::format(format, std::forward<Args>(args)...));
 }
 
 }

@@ -39,6 +39,7 @@
               [
                 clang-tools
                 clice
+                lldb
                 nushell
               ]
               ++ lib.optionals pkgs.stdenv.hostPlatform.isLinux [

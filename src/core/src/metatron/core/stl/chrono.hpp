@@ -1,6 +1,5 @@
 #pragma once
 #include <metatron/core/infra/type.hpp>
-#include <atomic>
 #include <chrono>
 
 namespace mttr::core {
@@ -35,18 +34,5 @@ auto timer::t() noexcept {
     auto [t] = ts<T, R>();
     return t;
 }
-
-struct progress final {
-    progress(usize total) noexcept;
-    auto operator+(usize size) noexcept -> void;
-    auto operator++() noexcept -> void;
-    auto operator~() noexcept -> void;
-
-private:
-    std::atomic<usize> atomic_count{};
-    std::atomic<usize> atomic_percent{};
-    core::timer timer;
-    usize total;
-};
 
 }
