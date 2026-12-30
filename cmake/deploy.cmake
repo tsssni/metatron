@@ -62,6 +62,14 @@ function(derive unit)
             DESTINATION include/${target}
         )
     endif()
+
+    get_target_property(mttr_lib ${target} mttr-lib)
+    if(mttr_lib)
+        install(
+            FILES "${mttr_lib}"
+            DESTINATION lib
+        )
+    endif()
 endfunction()
 
 function(release)

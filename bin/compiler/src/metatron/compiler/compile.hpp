@@ -16,6 +16,7 @@ enum struct Kind : std::uint8_t {
     anyhit,
     intersection,
     visible,
+    device,
     builtin,
 };
 

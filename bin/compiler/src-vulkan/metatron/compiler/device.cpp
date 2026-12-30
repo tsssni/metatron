@@ -1550,8 +1550,9 @@ auto Builder::entry(llvm::Function& fn, Kind kind, std::uint32_t fn_id) -> void 
     case Kind::visible:
         model = spv::ExecutionModel::CallableKHR;
         break;
+    case Kind::device:
     case Kind::builtin:
-        llvm::report_fatal_error("cannot emit entry point for builtin");
+        llvm::report_fatal_error("cannot emit entry point for non-entry function");
     }
 
     inst(entry_points, spv::Op::OpEntryPoint, model, fn_id, "main", interfaces);

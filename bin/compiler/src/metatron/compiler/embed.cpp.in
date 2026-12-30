@@ -1,0 +1,11 @@
+#include <metatron/core/infra/lib.hpp>
+#include <array>
+
+namespace {
+alignas(4) mttr::byte static constexpr data[] = {
+    #embed "@FILE@"
+};
+auto static constexpr entries = std::to_array<mttr::core::archive::entry>({
+@ENTRIES@});
+auto static const lib = mttr::core::archive{entries};
+}

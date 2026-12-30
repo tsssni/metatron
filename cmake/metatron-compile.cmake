@@ -84,12 +84,15 @@ function(mttr_compile target)
         endif()
     endforeach()
 
+    set(libs)
+    set(deps)
     foreach(dep IN LISTS linked)
         get_target_property(defs ${dep} INTERFACE_COMPILE_DEFINITIONS)
         if(defs)
             target_compile_definitions(${interface} INTERFACE ${defs})
         endif()
         get_target_property(imported ${dep} IMPORTED)
+
         if((dep STREQUAL "mttr-core" OR dep STREQUAL "mttr::core") AND imported)
             target_include_directories(${interface} BEFORE INTERFACE ${MTTR_DEVICE_INCLUDES})
         elseif(dep STREQUAL "mttr-core" OR dep STREQUAL "mttr::core")
@@ -104,6 +107,24 @@ function(mttr_compile target)
             if(included)
                 target_include_directories(${interface} SYSTEM INTERFACE ${included})
             endif()
+        endif()
+
+        if(imported)
+            get_target_property(item ${dep} MTTR_LIB)
+            if(item)
+                list(APPEND libs "$<TARGET_FILE_DIR:${dep}>/${item}")
+            endif()
+            continue()
+        endif()
+        mttr_compile(${dep})
+        get_target_property(item ${dep} mttr-lib)
+        if(NOT item)
+            continue()
+        endif()
+        list(APPEND libs "${item}")
+        get_target_property(dir ${dep} BINARY_DIR)
+        if(NOT dir STREQUAL CMAKE_CURRENT_BINARY_DIR)
+            list(APPEND deps "${dep}")
         endif()
     endforeach()
 
@@ -178,18 +199,31 @@ function(mttr_compile target)
         return()
     endif()
 
-    set(pack "${bc_dir}/${target}.mttr")
-    set(embed "${bc_dir}/${target}.mttr.cpp")
+    set(pack "${bc_dir}/${target}.mttrbin")
+    set(embed "${bc_dir}/${target}.mttrbin.cpp")
+    set(outputs "${pack}" "${embed}")
     set(link_flags -o "${pack}" -e "${embed}")
+    if(NOT type STREQUAL "EXECUTABLE")
+        set(lib "${bc_dir}/${target}.mttrlib")
+        list(APPEND outputs "${lib}")
+        list(APPEND link_flags -a "${lib}")
+        set_property(TARGET ${target} PROPERTY mttr-lib "${lib}")
+        set_property(TARGET ${target} PROPERTY MTTR_LIB "${target}.mttrlib")
+        set_property(TARGET ${target} APPEND PROPERTY EXPORT_PROPERTIES MTTR_LIB)
+    endif()
+    foreach(item IN LISTS libs)
+        list(APPEND link_flags -l "${item}")
+    endforeach()
     if(MTTR_COMPILER_DUMP)
         list(APPEND link_flags -d "${CMAKE_CURRENT_BINARY_DIR}/ir/${target}")
     endif()
+
     add_custom_command(
-        OUTPUT "${pack}" "${embed}"
+        OUTPUT ${outputs}
         COMMAND mttr::compiler link
             ${objs}
             ${link_flags}
-        DEPENDS ${objs} $<TARGET_FILE:mttr::compiler>
+        DEPENDS ${objs} ${libs} ${deps} $<TARGET_FILE:mttr::compiler>
         COMMENT "Linking MTTR kernels ${target}"
         USES_TERMINAL
         VERBATIM

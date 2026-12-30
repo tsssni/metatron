@@ -24,6 +24,7 @@
 #include <llvm/Passes/PassBuilder.h>
 #include <llvm/Support/Error.h>
 #include <llvm/Support/ErrorHandling.h>
+#include <llvm/Support/FileSystem.h>
 #include <llvm/Support/MemoryBuffer.h>
 #include <llvm/Support/Process.h>
 #include <llvm/Support/TargetSelect.h>
@@ -41,6 +42,7 @@
 #include <llvm/Transforms/Scalar/SROA.h>
 #include <llvm/Transforms/Scalar/SimplifyCFG.h>
 #include <llvm/Transforms/Scalar/StructurizeCFG.h>
+#include <llvm/Transforms/Utils/Cloning.h>
 #include <llvm/Transforms/Utils/FixIrreducible.h>
 #include <llvm/Transforms/Utils/LoopSimplify.h>
 #include <llvm/Transforms/Utils/LowerSwitch.h>
@@ -50,6 +52,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
@@ -66,6 +69,8 @@ namespace {
 
 struct Entry final {
     Kind kind;
+    std::uint8_t dim;
+    std::uint32_t sbt;
     std::string key;
     llvm::Function* fn;
 };
@@ -99,22 +104,33 @@ auto collect(Unit& unit) -> void {
         auto kind_str = fn.getFnAttribute("mttr.kind").getValueAsString();
         auto kind = magic_enum::enum_cast<Kind>(kind_str);
         if (!kind) llvm::report_fatal_error(llvm::Twine{"unknown mttr kind: "} + kind_str);
-        if (*kind == Kind::builtin) continue;
+        if (*kind == Kind::builtin || *kind == Kind::device) continue;
 
         auto key = fn.getFnAttribute("mttr.key").getValueAsString().str();
         if (auto [_, ok] = seen.insert(key); !ok)
             llvm::report_fatal_error(llvm::Twine{"duplicate entry key: "} + key);
-        entries.push_back({*kind, std::move(key), &fn});
+        auto dim = std::uint8_t{0};
+        if (fn.hasFnAttribute("mttr.dim")) {
+            auto v = 0u;
+            fn.getFnAttribute("mttr.dim").getValueAsString().getAsInteger(10, v);
+            dim = std::uint8_t(v);
+        }
+        entries.push_back({*kind, dim, 0u, std::move(key), &fn});
     }
     std::ranges::sort(entries, {}, &Entry::key);
     auto visible_sbt = 0u;
     auto hit_sbt = 1u;
-    for (auto& [kind, _, fn] : entries)
-        if (kind == Kind::visible) fn->addFnAttr("mttr.sbt", std::to_string(visible_sbt++));
-        else if (kind == Kind::anyhit || kind == Kind::intersection) fn->addFnAttr("mttr.sbt", std::to_string(hit_sbt++));
+    for (auto& e : entries)
+        if (e.kind == Kind::visible) {
+            e.sbt = visible_sbt++;
+            e.fn->addFnAttr("mttr.sbt", std::to_string(e.sbt));
+        } else if (e.kind == Kind::anyhit || e.kind == Kind::intersection) {
+            e.sbt = hit_sbt++;
+            e.fn->addFnAttr("mttr.sbt", std::to_string(e.sbt));
+        }
 }
 
-auto reach(std::span<llvm::Function* const> roots) -> llvm::SmallPtrSet<llvm::Constant*, 32> {
+auto reach(std::span<llvm::Constant* const> roots) -> llvm::SmallPtrSet<llvm::Constant*, 32> {
     auto reachable = llvm::SmallPtrSet<llvm::Constant*, 32>{};
     auto mark = [&](this auto&& self, llvm::Constant* c) -> void {
         if (auto [_, ok] = reachable.insert(c); !ok) return;
@@ -131,7 +147,7 @@ auto reach(std::span<llvm::Function* const> roots) -> llvm::SmallPtrSet<llvm::Co
                 self(llvm::cast<llvm::Constant>(op));
         }
     };
-    for (auto* fn : roots) mark(fn);
+    for (auto* root : roots) mark(root);
     return reachable;
 }
 
@@ -154,9 +170,9 @@ auto sweep(llvm::Module& mod, llvm::SmallPtrSet<llvm::Constant*, 32> const& keep
 
 auto prune(Unit& unit) -> void {
     auto& [mod, entries] = unit;
-    auto roots = std::vector<llvm::Function*>{};
+    auto roots = std::vector<llvm::Constant*>{};
     roots.reserve(entries.size());
-    for (auto& [_, _, fn] : entries) roots.push_back(fn);
+    for (auto& e : entries) roots.push_back(e.fn);
     sweep(*mod, reach(roots));
 }
 
@@ -171,7 +187,7 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
         fn.setComdat(nullptr);
         fn.setLinkage(llvm::GlobalValue::ExternalLinkage);
     }
-    auto roots = std::array{entry};
+    auto roots = std::array<llvm::Constant*, 1>{entry};
     sweep(*mod, reach(roots));
 
     auto triple = llvm::Triple{"spirv64-unknown-unknown"};
@@ -257,6 +273,72 @@ auto optimize(llvm::SmallVector<char, 0> const& bc, llvm::StringRef entry_name, 
     return emit(*mod, *entry, kind);
 }
 
+auto archive(llvm::Module const& src, std::string_view path) -> void {
+    auto mod = llvm::CloneModule(src);
+    auto roots = std::vector<llvm::Constant*>{};
+    for (auto& fn : mod->functions())
+        if (!fn.isDeclaration() && !fn.isDiscardableIfUnused() && expect(fn, "device"))
+            roots.push_back(&fn);
+    for (auto& alias : mod->aliases()) {
+        if (alias.isDiscardableIfUnused()) continue;
+        auto* fn = llvm::dyn_cast_or_null<llvm::Function>(alias.getAliaseeObject());
+        if (fn && expect(*fn, "device")) roots.push_back(&alias);
+    }
+    sweep(*mod, reach(roots));
+
+    auto ec = std::error_code{};
+    auto out = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_None};
+    if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
+    llvm::WriteBitcodeToFile(*mod, out);
+}
+
+auto pack(
+    std::string_view output,
+    std::string_view embed,
+    std::span<Entry const> entries,
+    std::span<llvm::SmallVector<char, 0> const> results
+) -> int {
+    auto offsets = std::vector<std::uint32_t>(entries.size());
+    auto buf = std::vector<char>{};
+    for (auto i = 0uz; i < entries.size(); ++i) {
+        buf.resize((buf.size() + 3uz) & ~3uz, 0);
+        offsets[i] = std::uint32_t(buf.size());
+        buf.insert(buf.end(), results[i].begin(), results[i].end());
+    }
+    if (!entries.empty() && buf.empty()) buf.resize(4, 0);
+
+    if (!output.empty()) {
+        auto os = std::ofstream{std::string{output}, std::ios::binary | std::ios::trunc};
+        if (!os) llvm::report_fatal_error(llvm::Twine{"failed to write "} + output);
+        if (!buf.empty()) os.write(buf.data(), std::streamsize(buf.size()));
+    }
+
+    if (!embed.empty()) {
+        auto os = std::ofstream{std::string{embed}, std::ios::binary | std::ios::trunc};
+        if (!os) llvm::report_fatal_error(llvm::Twine{"failed to write "} + embed);
+        if (!entries.empty() && !output.empty()) {
+            auto static constexpr tmpl = std::to_array<unsigned char>({
+#embed "embed.cpp.in"
+            });
+            auto rows = std::string{};
+            for (auto i = 0uz; i < entries.size(); ++i)
+                rows += std::format(
+                    "    {{\"{}\", {{data + {}u, {}u}}, mttr::core::archive::kind::{}, {}u, {}u}},\n",
+                    entries[i].key, offsets[i], results[i].size(),
+                    magic_enum::enum_name(entries[i].kind), unsigned(entries[i].dim), entries[i].sbt
+                );
+            auto src = std::string{(char const*)tmpl.data(), tmpl.size()};
+            auto replace = [&](std::string_view from, std::string_view to) {
+                if (auto pos = src.find(from); pos != std::string::npos) src.replace(pos, from.size(), to);
+            };
+            replace("@FILE@", std::filesystem::path{output}.filename().string());
+            replace("@ENTRIES@", rows);
+            os << src;
+        }
+    }
+    return 0;
+}
+
 }
 
 auto link(int argc, char* argv[]) -> int {
@@ -266,16 +348,21 @@ auto link(int argc, char* argv[]) -> int {
 
     auto output = std::string{};
     auto embed = std::string{};
+    auto lib = std::string{};
     auto dump = std::string{};
+    auto libs = std::vector<std::string>{};
 
-    auto constexpr options = std::array<option, 4>{{
+    auto constexpr options = std::array<option, 6>{{
         {"output", required_argument, nullptr, 'o'},
         {"embed", required_argument, nullptr, 'e'},
+        {"archive", required_argument, nullptr, 'a'},
         {"dump", required_argument, nullptr, 'd'},
+        {"lib", required_argument, nullptr, 'l'},
         {nullptr, 0, nullptr, 0},
     }};
 
-    for (auto opt = 0; (opt = getopt_long(argc, argv, "o:e:d:", options.data(), nullptr)) != -1;) {
+    optind = 1;
+    for (auto opt = 0; (opt = getopt_long(argc, argv, "o:e:a:d:l:", options.data(), nullptr)) != -1;) {
         switch (opt) {
         case 'o':
             output = optarg;
@@ -283,8 +370,14 @@ auto link(int argc, char* argv[]) -> int {
         case 'e':
             embed = optarg;
             break;
+        case 'a':
+            lib = optarg;
+            break;
         case 'd':
             dump = optarg;
+            break;
+        case 'l':
+            libs.emplace_back(optarg);
             break;
         default:
             return 1;
@@ -295,17 +388,26 @@ auto link(int argc, char* argv[]) -> int {
     for (auto i = optind; i < argc; ++i)
         inputs.emplace_back(argv[i]);
 
-    auto finish = [&] {
-        if (!output.empty()) std::ofstream{output, std::ios::binary | std::ios::trunc};
-        if (!embed.empty()) std::ofstream{embed, std::ios::binary | std::ios::trunc};
-        return 0;
-    };
-
     auto ctx = llvm::LLVMContext{};
     auto unit = Unit{merge(ctx, inputs)};
-    if (!unit.module) return finish();
+    if (!unit.module) {
+        if (!lib.empty()) {
+            auto empty = llvm::Module{"mttrlib", ctx};
+            archive(empty, lib);
+        }
+        return pack(output, embed, {}, {});
+    }
+    if (!lib.empty()) archive(*unit.module, lib);
+
     collect(unit);
-    if (unit.entries.empty()) return finish();
+    if (unit.entries.empty()) return pack(output, embed, {}, {});
+    for (auto& path : libs) {
+        auto buf = llvm::cantFail(llvm::errorOrToExpected(llvm::MemoryBuffer::getFile(path)));
+        auto mod = llvm::cantFail(llvm::parseBitcodeFile(buf->getMemBufferRef(), ctx));
+        if (mod->empty() && mod->global_empty() && mod->alias_empty()) continue;
+        if (llvm::Linker::linkModules(*unit.module, std::move(mod)))
+            llvm::report_fatal_error(llvm::Twine{"failed to link "} + path);
+    }
     prune(unit);
 
     auto bc = llvm::SmallVector<char, 0>{};
@@ -321,6 +423,7 @@ auto link(int argc, char* argv[]) -> int {
     auto done = 0uz;
     auto log_mu = std::mutex{};
     auto tty = llvm::sys::Process::StandardOutIsDisplayed();
+
     auto pool = llvm::DefaultThreadPool{};
     for (auto i = 0uz; i < n; ++i)
         pool.async([&, i] {
@@ -337,12 +440,12 @@ auto link(int argc, char* argv[]) -> int {
             llvm::outs().flush();
         });
     pool.wait();
+
     if (tty) {
         llvm::outs() << "\n";
         llvm::outs().flush();
     }
-
-    return finish();
+    return pack(output, embed, unit.entries, results);
 }
 
 }

@@ -3,9 +3,11 @@
 #include <clang/AST/ASTContext.h>
 #include <clang/AST/Attr.h>
 #include <clang/AST/Decl.h>
+#include <clang/AST/DeclCXX.h>
 #include <clang/AST/DeclTemplate.h>
 #include <clang/AST/GlobalDecl.h>
 #include <clang/AST/Mangle.h>
+#include <clang/Basic/ABI.h>
 #include <clang/Basic/Diagnostic.h>
 #include <clang/Basic/DiagnosticIDs.h>
 #include <clang/Basic/DiagnosticOptions.h>
@@ -22,6 +24,7 @@
 #include <clang/Frontend/TextDiagnosticPrinter.h>
 #include <clang/Sema/ParsedAttr.h>
 #include <clang/Sema/Sema.h>
+#include <llvm/ADT/SmallVector.h>
 #include <llvm/ADT/Twine.h>
 #include <llvm/Bitcode/BitcodeWriter.h>
 #include <llvm/IR/Function.h>
@@ -124,7 +127,9 @@ auto Attributes::handleDeclAttribute(clang::Sema& s, clang::Decl* d, clang::Pars
 
     auto kind = attr.getAttrName()->getName();
     if (kind == "device") {
-        fd->addAttr(clang::SYCLExternalAttr::CreateImplicit(s.Context, attr));
+        if (fd->isInAnonymousNamespace()) deferred.push_back(fd);
+        else fd->addAttr(clang::SYCLExternalAttr::CreateImplicit(s.Context, attr));
+        marked.push_back({fd, "device", {}, 0u});
         return AttributeApplied;
     }
     auto dim = 0u;
@@ -204,26 +209,36 @@ auto Emit_Action::EndSourceFileAction() -> void {
     auto used = std::vector<llvm::GlobalValue*>{};
 
     auto stamp = [&](clang::FunctionDecl* fd, std::string_view kind, std::string_view key, std::uint32_t dim) {
-        auto name = std::string{};
-        auto os = llvm::raw_string_ostream{name};
-        mc->mangleName(clang::GlobalDecl{fd}, os);
-        auto* fn = mod->getFunction(name);
-        if (!fn) return;
-        fn->addFnAttr("mttr.kind", kind);
-        fn->addFnAttr("mttr.key", key);
-        if (dim) fn->addFnAttr("mttr.dim", std::to_string(dim));
-        if (kind == "visible") {
-            auto pt = fd->getParamDecl(0)->getType().getNonReferenceType();
-            fn->addFnAttr("mttr.payload", std::to_string(ci.getASTContext().getTypeSizeInChars(pt).getQuantity()));
+        if (fd->isDependentContext()) return;
+        auto decls = llvm::SmallVector<clang::GlobalDecl, 2>{};
+        if (auto* cd = llvm::dyn_cast<clang::CXXConstructorDecl>(fd))
+            decls = {{cd, clang::Ctor_Complete}, {cd, clang::Ctor_Base}};
+        else if (auto* dd = llvm::dyn_cast<clang::CXXDestructorDecl>(fd))
+            decls = {{dd, clang::Dtor_Complete}, {dd, clang::Dtor_Base}};
+        else decls.emplace_back(fd);
+
+        for (auto gd : decls) {
+            auto name = std::string{};
+            auto os = llvm::raw_string_ostream{name};
+            mc->mangleName(gd, os);
+            auto* fn = mod->getFunction(name);
+            if (!fn || (kind == "device" && fn->isDeclaration())) continue;
+            fn->addFnAttr("mttr.kind", kind);
+            if (!key.empty()) fn->addFnAttr("mttr.key", key);
+            if (dim) fn->addFnAttr("mttr.dim", std::to_string(dim));
+            if (kind == "visible") {
+                auto pt = fd->getParamDecl(0)->getType().getNonReferenceType();
+                fn->addFnAttr("mttr.payload", std::to_string(ci.getASTContext().getTypeSizeInChars(pt).getQuantity()));
+            }
+            if (kind != "builtin" && fn->hasLocalLinkage()) used.push_back(fn);
         }
-        if (kind != "builtin" && fn->hasLocalLinkage()) used.push_back(fn);
     };
 
     auto policy = ci.getASTContext().getPrintingPolicy();
     for (auto& [fd, kind, key, dim] : marked)
         if (auto* ftd = fd->getDescribedFunctionTemplate()) {
             for (auto* spec : ftd->specializations()) {
-                if (kind == "builtin") {
+                if (kind == "builtin" || kind == "device") {
                     stamp(spec, kind, key, dim);
                 } else {
                     auto full = key;

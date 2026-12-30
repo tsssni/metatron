@@ -9,7 +9,7 @@
                 "CMAKE_CXX_STANDARD": "26",
                 "CMAKE_CXX_EXTENSIONS": "OFF",
                 "CMAKE_CXX_SCAN_FOR_MODULES": "OFF",
-                "CMAKE_CXX_FLAGS": "-march=native -ffast-math -Wno-unknown-attributes",
+                "CMAKE_CXX_FLAGS": "-march=native -ffast-math -Wno-unknown-attributes -Wno-c23-extensions",
                 "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
                 "CMAKE_OSX_DEPLOYMENT_TARGET": "26",
                 "CMAKE_INSTALL_MESSAGE": "LAZY"
@@ -26,12 +26,22 @@
             }
         },
         {
-            "name": "dev-gpu",
+            "name": "test-vulkan",
             "inherits": "dev-cpu",
             "cacheVariables": {
                 "MTTR_CORE_GPU": "ON",
                 "MTTR_COMPILER_CPU": "OFF",
                 "MTTR_COMPILER_VULKAN": "ON",
+                "MTTR_COMPILER_DUMP": "ON"
+            }
+        },
+        {
+            "name": "test-metal",
+            "inherits": "dev-cpu",
+            "cacheVariables": {
+                "MTTR_CORE_GPU": "ON",
+                "MTTR_COMPILER_CPU": "OFF",
+                "MTTR_COMPILER_METAL": "ON",
                 "MTTR_COMPILER_DUMP": "ON"
             }
         },
