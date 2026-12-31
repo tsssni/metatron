@@ -313,11 +313,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1798656867,
-        "narHash": "sha256-o2aCtFMrYbqrGz1OWfWB9SYhF4XUKiXOwM9H6rxHirs=",
+        "lastModified": 1798741604,
+        "narHash": "sha256-AiJaWQFPT7ZCljxwGoxq2nZXBBrLQzafkQnwvRTbI0c=",
         "owner": "tsssni",
         "repo": "tsssni.nix",
-        "rev": "5d80701d9a5de9f3f97134297c6e27ac1e7872b2",
+        "rev": "c812f9fd0ab96ca7dee05ab31b0dd82dfac6b922",
         "type": "github"
       },
       "original": {
