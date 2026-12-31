@@ -304,12 +304,17 @@ template<Sampling S, Intersectable Shape, Surfaced Material>
     auto& material = *div->material.template data<Material>();
     auto mat_intr = material.sample(ctx, l_intr, duvdxy);
 
-    if (!ctx.inside && core::max(mat_intr.emission) > core::epsilon<f32>) {
+    auto pdf = [&]() noexcept -> f32 {
+        if (p.mis_e == fv4{0.f} || div->emitter_idx == ~0u) return 0.f;
         auto stx = core::Ray_Context{ctx.lambda, {p.p_s, ctx.r.d}, ctx.n, false};
-        auto p_e = div->emitter_idx != ~0u ? emitter->pdf(stx, div->emitter_idx + acc.primitive).pdf : 0.f;
+        auto p_e = emitter->pdf(stx, div->emitter_idx + acc.primitive).pdf;
         auto s_pdf = shape.pdf(stx.r ^ *lt, stx.n ^ *lt, acc.primitive);
         auto wl = core::normalize(fv3{core::expand(stx.r.d, 0.f) ^ *lt});
-        p.mis_e *= p_e * s_pdf * solid_angle_jacobian(*lt, wl);
+        return p_e * s_pdf * solid_angle_jacobian(*lt, wl);
+    };
+
+    if (!ctx.inside && core::max(mat_intr.emission) > core::epsilon<f32>) {
+        p.mis_e *= pdf();
         auto mis_w = core::guarded_div(1.f, core::avg(p.mis_s + p.mis_e));
         p.emission += mis_w * p.beta * mat_intr.emission;
     }

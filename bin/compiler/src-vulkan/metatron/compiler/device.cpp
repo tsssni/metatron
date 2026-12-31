@@ -681,7 +681,7 @@ auto Builder::subgroup(llvm::CallInst* call, llvm::StringRef key) -> std::uint32
 }
 
 auto Builder::atomic(llvm::CallInst* call, llvm::StringRef key) -> std::uint32_t {
-    auto mask = [&](llvm::Value* v, bool allow_acq, bool allow_rel, bool img = false) -> std::uint32_t {
+    auto mask = [&](llvm::Value* v, bool allow_acq, bool allow_rel, bool barrier = false) -> std::uint32_t {
         auto* ci = llvm::dyn_cast<llvm::ConstantInt>(v);
         if (!ci) llvm::report_fatal_error("atomic memory order must be constant");
         auto o = ci->getZExtValue();
@@ -693,7 +693,11 @@ auto Builder::atomic(llvm::CallInst* call, llvm::StringRef key) -> std::uint32_t
         else if (rel) m = std::uint32_t(spv::MemorySemanticsMask::Release);
         if (m) {
             m |= std::uint32_t(spv::MemorySemanticsMask::UniformMemory);
-            if (img) m |= std::uint32_t(spv::MemorySemanticsMask::ImageMemory);
+            if (barrier) {
+                m |= std::uint32_t(spv::MemorySemanticsMask::ImageMemory);
+                if (acq) m |= std::uint32_t(spv::MemorySemanticsMask::MakeVisible);
+                if (rel) m |= std::uint32_t(spv::MemorySemanticsMask::MakeAvailable);
+            }
         }
         return m;
     };

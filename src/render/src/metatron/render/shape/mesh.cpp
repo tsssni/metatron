@@ -242,9 +242,10 @@ auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f
     auto b = core::normalize(vertices[prim[1]] - r.o);
     auto c = core::normalize(vertices[prim[2]] - r.o);
 
-    auto n_ab = core::normalize(core::cross(b, a));
-    auto n_bc = core::normalize(core::cross(c, b));
-    auto n_ca = core::normalize(core::cross(a, c));
+    auto n_ab = core::normalize<true>(core::cross(b, a));
+    auto n_bc = core::normalize<true>(core::cross(c, b));
+    auto n_ca = core::normalize<true>(core::cross(a, c));
+    if (n_ab == fv3{0.f} || n_bc == fv3{0.f} || n_ca == fv3{0.f}) return 0.f;
 
     auto alpha = core::angle(n_ab, -n_ca);
     auto beta = core::angle(n_bc, -n_ab);
@@ -255,7 +256,7 @@ auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f
     auto pdf = core::guarded_div(1.f, A);
     if (np != fv3{0.f}) {
         auto c_2 = core::normalize(r.d);
-        auto c_1 = core::normalize(core::cross(core::cross(b, c_2), core::cross(c, a)));
+        auto c_1 = core::normalize<true>(core::cross(core::cross(b, c_2), core::cross(c, a)));
         if (core::dot(c_1, a + c) < 0.f) c_1 *= -1.f;
 
         auto u = fv2{};
@@ -263,15 +264,16 @@ auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f
         if (core::dot(a, c_1) > 0.99999847691f) {
             u[0] = 0.f;
         } else {
-            auto n_bc1 = core::normalize(core::cross(c_1, b));
-            auto n_c1a = core::normalize(core::cross(a, c_1));
-            if (core::length(n_bc1) < core::epsilon<f32> || core::length(n_c1a) < core::epsilon<f32>) {
-                u = {0.5f};
+            auto n_bc1 = core::normalize<true>(core::cross(c_1, b));
+            auto n_c1a = core::normalize<true>(core::cross(a, c_1));
+            if (n_bc1 == fv3{0.f} || n_c1a == fv3{0.f}) {
+                u[0] = 0.5f;
             } else {
                 auto A_1 = alpha + core::angle(n_bc1, -n_ab) + core::angle(n_c1a, -n_bc1) - core::pi;
                 u[0] = core::guarded_div(A_1, A);
             }
         }
+        u = core::saturate(u);
         auto wa = core::max(0.01f, core::abs(core::dot(np, a)));
         auto wb = core::max(0.01f, core::abs(core::dot(np, b)));
         auto wc = core::max(0.01f, core::abs(core::dot(np, c)));

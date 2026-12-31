@@ -67,8 +67,8 @@ auto fresnel(f32 cos_theta_i, fv4 const& eta, fv4 const& k) noexcept -> fv4 {
 }
 
 auto lambda(fv3 const& wo, f32 alpha_u, f32 alpha_v) noexcept -> f32 {
+    if (core::abs(wo[1]) < core::epsilon<f32>) return 0x1p60f;
     auto cos2_theta = core::unit_to_cos2_theta(wo);
-    if (cos2_theta < core::epsilon<f32>) return 0x1p60f;
     auto a2 = (core::pow<2>(wo[0] * alpha_u) + core::pow<2>(wo[2] * alpha_v)) / cos2_theta;
     return (core::pow<1, 2>(1.f + a2) - 1.f) / 2.f;
 }

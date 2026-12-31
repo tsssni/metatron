@@ -203,12 +203,13 @@ auto Heterogeneous_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const 
 Blackbody_Medium::Blackbody_Medium(Descriptor const& d, core::recorder& recorder) noexcept
 : base({d.phase, d.sigma_a, d.sigma_s, d.density, d.dimensions}, recorder),
   temperature(d.temperature),
-  power({base.majorant.bbox, d.size}, recorder) {
-    if (core::prod(d.size) == 0u) return;
+  power({base.majorant.bbox, d.size == uv3{0} ? d.dimensions : d.size}, recorder) {
+    auto size = power.dimensions();
+    if (core::prod(size) == 0u) return;
     auto pw = frw3{};
-    pw.update(VK_FORMAT_R32_SFLOAT, d.size, recorder);
+    pw.update(VK_FORMAT_R32_SFLOAT, size, recorder);
     auto ctx = Context{base.density, temperature, base.sigma_a, base.majorant.bbox, pw};
-    core::pipenc{recorder}.dispatch<radiant>(ctx, core::prod(d.size) * core::subgroup::size());
+    core::pipenc{recorder}.dispatch<radiant>(ctx, core::prod(size) * core::subgroup::size());
     core::memonc{recorder}.copy(pw, power.storage);
     recorder.retain(std::move(pw));
 }
