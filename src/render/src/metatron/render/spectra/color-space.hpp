@@ -2,6 +2,7 @@
 #include <metatron/render/spectra/discrete.hpp>
 #include <metatron/render/spectra/interaction.hpp>
 #include <metatron/core/infra/command.hpp>
+#include <metatron/core/infra/image.hpp>
 #include <metatron/core/infra/protocol.hpp>
 
 namespace mttr::render {
@@ -23,11 +24,12 @@ struct Color_Space final {
     fm33 from_XYZ;
     fm33 to_XYZ;
     Discrete_Spectrum* illuminant;
-
-    i32 table_res;
     f32 illuminant_Y_integral;
+
+    ft3 table;
+    i32 res;
     twin<f32> scale;
-    twin<f32> table;
+    hsb<fv4> host;
 
     Color_Space(Descriptor const& d, core::recorder& recorder) noexcept;
 };

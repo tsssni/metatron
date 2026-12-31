@@ -33,18 +33,19 @@ Color_Space::Color_Space(Descriptor const& d, core::recorder& recorder) noexcept
     auto header = std::string(4, '\0');
     if (!file.read(header.data(), 4) || header != "SPEC")
         core::abort("{} coefficient has wrong header", path);
-    file.read((char*)&table_res, sizeof(i32));
-    auto scale_size = usize(table_res);
-    auto table_size = scale_size * scale_size * scale_size * 3uz * 3uz;
-    scale = scale_size;
-    table = table_size;
-    file.read((char*)scale.host(), scale_size * sizeof(f32));
-    file.read((char*)table.host(), table_size * sizeof(f32));
+    file.read((char*)&res, sizeof(i32));
+    auto n = usize(res);
+    auto texels = n * n * n * 3uz;
+    scale = n;
+    host = texels;
+    file.read((char*)scale.host(), n * sizeof(f32));
+    file.read((char*)host.ptr, texels * sizeof(fv4));
     file.close();
 
+    table.update(VK_FORMAT_R32G32B32A32_SFLOAT, {u32(n), u32(n), u32(n * 3uz)}, recorder);
     auto enc = core::memonc{recorder};
-    enc.synchronize(core::span{scale, scale_size});
-    enc.synchronize(core::span{table, table_size});
+    enc.synchronize(core::span{scale, n});
+    enc.copy(core::span{host, texels}, table);
 }
 
 }
