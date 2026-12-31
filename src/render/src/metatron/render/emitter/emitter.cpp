@@ -594,7 +594,7 @@ Emitter::Emitter(
     if (num_volumes > 0uz) volumes.buffer.unmap();
 
     for (auto& rad : radiators)
-        if (rad.light.is<Environment_Light>() || rad.light.is<Atmosphere_Light>())
+        if (rad.light.is<Environment_Light>() || rad.light.is<Atmosphere_Light>() || rad.light.is<Infinite_Light>())
             all.push_back(rad);
 
     lights = {buf<Radiator>{std::span<Radiator>{all}}, all.size()};

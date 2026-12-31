@@ -7,6 +7,7 @@
 #include <metatron/render/light/area.hpp>
 #include <metatron/render/light/atmosphere.hpp>
 #include <metatron/render/light/environment.hpp>
+#include <metatron/render/light/infinite.hpp>
 #include <metatron/render/light/volume.hpp>
 #include <metatron/render/material/conductor.hpp>
 #include <metatron/render/material/dielectric.hpp>
@@ -72,8 +73,14 @@ Scene::Scene() noexcept {
         bind<Lanczos_Filter>();
         bind<Area_Light>();
         bind<Volume_Light>();
-        bind<Atmosphere_Light>(std::tuple{&Atmosphere_Light::Descriptor::CIE_Y, "/spectra/CIE-Y"});
-        bind<Environment_Light>();
+        bind<Atmosphere_Light>(
+            std::tuple{&Atmosphere_Light::Descriptor::r, "/spectra/CIE-X"},
+            std::tuple{&Atmosphere_Light::Descriptor::g, "/spectra/CIE-Y"},
+            std::tuple{&Atmosphere_Light::Descriptor::b, "/spectra/CIE-Z"},
+            std::tuple{&Atmosphere_Light::Descriptor::color_space, "/color-space/sRGB"}
+        );
+        bind<Environment_Light>(std::tuple{&Environment_Light::Descriptor::color_space, "/color-space/sRGB"});
+        bind<Infinite_Light>();
         bind<Lambertian_Material>();
         bind<Dielectric_Material>();
         bind<Rough_Dielectric_Material>();

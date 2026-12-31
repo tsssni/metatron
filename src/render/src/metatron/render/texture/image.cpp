@@ -2,30 +2,14 @@
 #include <metatron/render/spectra/spectrum.hpp>
 #include <metatron/core/infra/cmath.hpp>
 #include <metatron/core/infra/memory.hpp>
-#include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <ktx.h>
-#include <bit>
 #include <memory>
 
 namespace mttr::render {
 
 namespace {
-
-struct Context final {
-    ft2v texture;
-    ftw2v weights;
-    Image_Distribution distribution;
-};
-
-[[mttr::kernel]] auto weight(Context& ctx, uv2 px, uv2) noexcept -> void {
-    auto uv = (fv2{px} + 0.5f) / fv2{ctx.weights.size()};
-    auto c = ctx.texture[fv3{uv, 0.f}];
-    auto w = core::abs(core::avg(core::shrink(c)));
-    if (ctx.distribution == Image_Distribution::spherical) w *= core::sin(uv[1] * core::pi);
-    ctx.weights[uv3{px, 0}] = fv4{w, 0.f, 0.f, 0.f};
-}
 
 auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
     auto abs = core::filesystem::find(path);
@@ -72,6 +56,9 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
 
 }
 
+Image_Vector_Texture::Image_Vector_Texture(ft2 texture) noexcept
+: texture(std::move(texture)) {}
+
 Image_Vector_Texture::Image_Vector_Texture(Descriptor const& d, core::recorder& recorder) noexcept {
     texture = ft2{};
     load(recorder, d.path, texture);
@@ -81,31 +68,23 @@ auto Image_Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const no
     return texture[uv, duvdxy];
 }
 
+Image_Spectrum_Texture::Image_Spectrum_Texture(
+    ft2 texture,
+    Color_Space::Spectrum_Type type,
+    Color_Space const* color_space
+) noexcept
+: color_space(color_space), type(type), image(std::move(texture)) {}
+
 Image_Spectrum_Texture::Image_Spectrum_Texture(Descriptor const& d, core::recorder& recorder) noexcept
-: color_space(d.color_space), type(d.type), image({d.path, false}, recorder) {
-    if (d.distribution == Image_Distribution::none) return;
-    auto extent = image.texture.size();
-    auto size = uv2{std::bit_ceil(extent[0]), std::bit_ceil(extent[1])};
-    auto weights = ftw2{};
-    weights.update(VK_FORMAT_R32_SFLOAT, {size, 1}, recorder);
-    auto ctx = Context{image.texture, weights, d.distribution};
-    core::pipenc{recorder}.dispatch<weight>(ctx, size);
-    distr.update(recorder, weights);
-    recorder.retain(std::move(weights));
-}
+: Image_Spectrum_Texture(
+      Image_Vector_Texture{{d.path, false}, recorder}.texture,
+      d.type, d.color_space
+  ) {}
 
 auto Image_Spectrum_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 const& spec) const noexcept -> fv4 {
     auto rgba = image(uv, duvdxy);
     auto rgb_spec = Rgb_Spectrum{rgba, type, color_space};
     return spec & rgb_spec;
-}
-
-auto Image_Spectrum_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
-    return distr.sample(u);
-}
-
-auto Image_Spectrum_Texture::pdf(fv2 const& uv) const noexcept -> f32 {
-    return distr.pdf(uv);
 }
 
 }

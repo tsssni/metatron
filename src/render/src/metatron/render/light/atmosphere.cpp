@@ -1,20 +1,34 @@
 #include <metatron/render/light/atmosphere.hpp>
 #include <metatron/core/infra/cmath.hpp>
+#include <metatron/core/infra/memory.hpp>
 #include <metatron/core/infra/pipeline.hpp>
-#include <metatron/core/infra/quaternion.hpp>
-#include <metatron/core/infra/subgroup.hpp>
-#include <metatron/core/math/integral.hpp>
-#include <metatron/core/math/trigonometric.hpp>
-#include <metatron/core/stl/concept.hpp>
+#include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/filesystem.hpp>
-#include <metatron/core/stl/ranges.hpp>
+#include <metatron/core/stl/print.hpp>
 #include <vector>
 
 namespace mttr::render {
 
 namespace {
 
-template<typename U>
+auto constexpr atmo_num_lambda = 11;
+auto constexpr atmo_num_turbility = 10;
+auto constexpr atmo_num_albedo = 2;
+auto constexpr atmo_lambda = std::array<f32, atmo_num_lambda>{
+    320.f, 360.f, 400.f, 440.f, 480.f, 520.f, 560.f, 600.f, 640.f, 680.f, 720.f
+};
+auto constexpr atmo_step = 40.f;
+auto constexpr sky_num_params = 9;
+auto constexpr sky_num_ctls = 6;
+auto constexpr sun_num_ctls = 4;
+auto constexpr sun_num_segments = 45;
+auto constexpr sun_num_limb_params = 6;
+auto constexpr sun_aperture = 0.009351474132185619f;
+auto constexpr sun_blackbody_scale = core::pi * 3.19992e-10f;
+auto constexpr sun_perp_radiance = std::array<f32, atmo_num_lambda>{
+    7500.0f, 12500.0f, 21127.5f, 26760.5f, 30663.7f, 27825.0f, 25503.8f, 25134.2f, 23212.1f, 21526.7f, 19870.8f
+};
+
 auto read(std::string const& file) noexcept -> buf<f32> {
     auto prefix = std::string{"atmosphere/"};
     auto postfix = std::string{".bin"};
@@ -40,14 +54,11 @@ auto read(std::string const& file) noexcept -> buf<f32> {
         elems *= s;
     }
 
-    auto intermediate = std::vector<U>(elems);
-    f.read((char*)intermediate.data(), intermediate.size() * sizeof(U));
-    f.close();
-
     auto storage = buf<f32>{elems};
     storage.map();
-    std::ranges::transform(intermediate, storage.ptr, [](U x) { return f32(x); });
+    f.read((char*)storage.ptr, elems * sizeof(f32));
     storage.unmap();
+    f.close();
     return storage;
 }
 
@@ -129,71 +140,26 @@ struct Sun_Context final {
         ctx.sky_radiance[px] *= ctx.intensity / ratio * sun_scale[px];
 }
 
-struct Tgmm_Context final {
-    f32 const* data;
-    core::Truncated_Gaussian_Distribution* tgmm_phi_distr;
-    core::Truncated_Gaussian_Distribution* tgmm_theta_distr;
-    core::Discrete_Distribution<tgmm_num_gaussian>* tgmm_distr;
-    f32 turbidity;
-    f32 eta;
+struct Weight_Context final {
+    Spectrum r;
+    Spectrum g;
+    Spectrum b;
+    Color_Space const* color_space;
+    fv4* weights;
 };
 
-[[mttr::kernel]] auto load_tgmm(Tgmm_Context& ctx, u32 id, u32 size) noexcept -> void {
-    auto lane = id % size;
-    auto t_idx = core::clamp(ctx.turbidity - 2.f, 0.f, f32(tgmm_num_turbility - 1));
-    auto t_low = i32(t_idx);
-    auto t_high = core::min(t_low + 1, tgmm_num_turbility - 1);
-    auto t_alpha = t_idx - t_low;
-
-    auto eta_idx = core::clamp((core::degrees(ctx.eta) - 2.f) / 3.f, 0.f, f32(tgmm_num_segments - 1));
-    auto eta_low = i32(eta_idx);
-    auto eta_high = core::min(eta_low + 1, tgmm_num_segments - 1);
-    auto eta_alpha = eta_idx - eta_low;
-
-    auto t_eta = im<4, 2>{
-        {t_low, eta_low},
-        {t_low, eta_high},
-        {t_high, eta_low},
-        {t_high, eta_high},
-    };
-    auto b_w = fv4{
-        (1.f - t_alpha) * (1.f - eta_alpha),
-        (1.f - t_alpha) * eta_alpha,
-        t_alpha * (1.f - eta_alpha),
-        t_alpha * eta_alpha,
-    };
-
-    auto offset = [&](u32 idx) {
-        auto [t, eta] = t_eta[idx / tgmm_num_mixture];
-        return ((t * tgmm_num_segments + eta) * tgmm_num_mixture + idx % tgmm_num_mixture) * (tgmm_num_gaussian_params + 1);
-    };
-
-    auto total = 0.f;
-    for (auto base = 0u; base < tgmm_num_gaussian; base += size) {
-        auto i = base + lane;
-        auto active = i < tgmm_num_gaussian;
-        auto w = 0.f;
-        if (active) {
-            auto o = offset(i);
-            ctx.tgmm_phi_distr[i].update(ctx.data[o], ctx.data[o + 2], 0.f, 2.f * core::pi);
-            ctx.tgmm_theta_distr[i].update(ctx.data[o + 1], ctx.data[o + 3], 0.f, 0.5f * core::pi);
-            w = ctx.data[o + 4] * b_w[i / tgmm_num_mixture];
-        }
-        auto pref = total + core::subgroup::prefix(w) + w;
-        total += core::subgroup::sum(w);
-        if (active) {
-            ctx.tgmm_distr->pdf[i] = w;
-            ctx.tgmm_distr->cdf[i + 1] = pref;
-        }
+[[mttr::kernel]] auto load_weights(Weight_Context& ctx, u32 px, u32) noexcept -> void {
+    if (px >= atmo_num_lambda) return;
+    auto xyz = fv3{0.f};
+    auto lo = core::max(visible_lambda[0], px > 0u ? atmo_lambda[px - 1] : atmo_lambda[0]);
+    auto hi = core::min(atmo_lambda.back(), px + 1u < atmo_num_lambda ? atmo_lambda[px + 1] : atmo_lambda.back());
+    for (auto l = lo; l <= hi; l += 1.f) {
+        auto w = 1.f - core::abs(l - atmo_lambda[px]) / atmo_step;
+        if (w <= 0.f) continue;
+        xyz += w * fv3{ctx.r(l), ctx.g(l), ctx.b(l)};
     }
-    for (auto i = lane; i < tgmm_num_gaussian; i += size) {
-        ctx.tgmm_distr->pdf[i] /= total;
-        ctx.tgmm_distr->cdf[i + 1] /= total;
-    }
-    if (core::subgroup::elect()) ctx.tgmm_distr->cdf[0] = 0.f;
+    ctx.weights[px] = fv4{xyz | ctx.color_space->from_XYZ, 0.f};
 }
-
-auto constexpr integral_num_samples = 200u;
 
 struct State final {
     f32 cos_theta;
@@ -216,14 +182,6 @@ struct State final {
         cos_psi = core::pow<1, 2, true>(1.f - sin_gamma_sqr / (1.f - core::pow<2>(cos_sun)));
     }
 };
-
-auto split(f32 lambda) noexcept -> std::tuple<i32, i32, f32> {
-    auto norm = (lambda - atmo_lambda.front()) / atmo_step;
-    auto low = core::min(atmo_lambda.size() - 2, usize(norm));
-    auto high = low + 1;
-    auto alpha = norm - low;
-    return {low, high, alpha};
-}
 
 auto hosek_sky(f32 const* sky_params, f32 const* sky_radiance, i32 idx, State const& s) noexcept -> f32 {
     auto [A, B, C, D, E, F, G, I, H] = *(fv<9> const*)&sky_params[idx * sky_num_params];
@@ -262,35 +220,7 @@ auto hosek_limb(f32 const* sun_limb, i32 idx, State const& s) noexcept -> f32 {
     return l;
 }
 
-auto hosek(Atmosphere_Light const& light, f32 lambda, State const& s) noexcept -> f32 {
-    if (lambda > atmo_lambda.back()) return 0.f;
-    auto [low, high, alpha] = split(lambda);
-
-    auto L = core::lerp(
-        hosek_sky(light.sky_params.ptr, light.sky_radiance.ptr, low, s),
-        hosek_sky(light.sky_params.ptr, light.sky_radiance.ptr, high, s),
-        alpha
-    );
-
-    if (s.cos_gamma >= light.cos_sun) {
-        auto sun = core::lerp(
-            hosek_sun(light.sun_radiance.ptr, low, s),
-            hosek_sun(light.sun_radiance.ptr, high, s),
-            alpha
-        );
-        auto limb = core::lerp(
-            hosek_limb(light.sun_limb.ptr, low, s),
-            hosek_limb(light.sun_limb.ptr, high, s),
-            alpha
-        );
-        L += light.area * sun * limb;
-    }
-
-    return L;
-}
-
-struct Integral_Context final {
-    fm44 t;
+struct Bake_Context final {
     fv3 d;
     f32 cos_sun;
     f32 area;
@@ -298,97 +228,61 @@ struct Integral_Context final {
     f32 const* sky_radiance;
     f32 const* sun_radiance;
     f32 const* sun_limb;
-    f32* w_sky;
-    Spectrum CIE_Y;
-    fv2 const* nodes;
-    fv2* partials;
+    fv4 const* rgb_weights;
+    frw2v output;
 };
 
-[[mttr::kernel]] auto integrate(Integral_Context& ctx, u32 id, u32 size) noexcept -> void {
-    auto lane = id % size;
-    auto group = id / size;
-    auto row = ctx.nodes[group];
-    auto partial = fv2{0.f};
+[[mttr::kernel]] auto bake(Bake_Context& ctx, uv2 px, uv2) noexcept -> void {
+    auto size = uv2{ctx.output.size()};
+    if (px[0] >= size[0] || px[1] >= size[1]) return;
 
-    for (auto i = lane; i < integral_num_samples; i += size) {
-        auto column = ctx.nodes[i];
-        auto phi = core::pi * (column[0] + 1.f);
-        auto cos_phi = core::cos(phi);
-        auto sin_phi = core::sin(phi);
-
-        auto cos_theta = 0.5f * (row[0] + 1.f);
-        auto sin_theta = core::pow<1, 2>(1.f - core::pow<2>(cos_theta));
-        auto wi = fv3{sin_theta * cos_phi, cos_theta, sin_theta * sin_phi};
-        auto sky_state = State{cos_theta, core::dot(wi, ctx.d), ctx.cos_sun};
-
-        auto cos_gamma = 0.5f * ((1.f - ctx.cos_sun) * row[0] + (1.f + ctx.cos_sun));
-        auto sin_gamma = core::pow<1, 2>(1.f - core::pow<2>(cos_gamma));
-        auto wi_sun = fv3{sin_gamma * cos_phi, cos_gamma, sin_gamma * sin_phi};
-        wi_sun = core::normalize(fv3{core::expand(wi_sun, 0.f) | ctx.t});
-        auto sun_state = State{core::unit_to_cos_theta(wi_sun), cos_gamma, ctx.cos_sun};
-
-        auto luminance = fv2{0.f};
-        for (auto j = 0; j < atmo_num_lambda; ++j) {
-            auto weight = ctx.CIE_Y(atmo_lambda[j]);
-            luminance[0] += hosek_sky(ctx.sky_params, ctx.sky_radiance, j, sky_state) * weight;
-            luminance[1] += ctx.area * hosek_sun(ctx.sun_radiance, j, sun_state) * hosek_limb(ctx.sun_limb, j, sun_state) * weight;
+    auto constexpr n = 4u;
+    auto rgb = fv3{0.f};
+    for (auto sy = 0u; sy < n; ++sy)
+        for (auto sx = 0u; sx < n; ++sx) {
+            auto uv = (fv2{px} + (fv2{f32(sx), f32(sy)} + 0.5f) / f32(n)) / fv2{size};
+            auto wi = core::equal_area_to_cartesian(uv);
+            if (wi[1] < -0.01f) continue;
+            auto s = State{core::max(wi[1], 0.01f), core::dot(ctx.d, wi), ctx.cos_sun};
+            auto sample = fv3{0.f};
+            for (auto k = 1; k < atmo_num_lambda; ++k) {
+                auto L = hosek_sky(ctx.sky_params, ctx.sky_radiance, k, s);
+                if (wi[1] > 0.f && s.cos_gamma >= ctx.cos_sun)
+                    L += ctx.area * hosek_sun(ctx.sun_radiance, k, s) * hosek_limb(ctx.sun_limb, k, s);
+                sample += L * core::shrink(ctx.rgb_weights[k]);
+            }
+            rgb += core::max(sample, fv3{0.f});
         }
-
-        partial += luminance * fv2{core::pi * 0.5f, core::pi * 0.5f * (1.f - ctx.cos_sun)} * (row[1] * column[1]);
-    }
-
-    partial = {core::subgroup::sum(partial[0]), core::subgroup::sum(partial[1])};
-    if (core::subgroup::elect()) ctx.partials[group] = partial;
-}
-
-[[mttr::kernel]] auto reduce(Integral_Context& ctx, u32 id, u32 size) noexcept -> void {
-    auto lane = id % size;
-    auto luminance = fv2{0.f};
-    for (auto i = lane; i < integral_num_samples; i += size)
-        luminance += ctx.partials[i];
-    luminance = {core::subgroup::sum(luminance[0]), core::subgroup::sum(luminance[1])};
-    if (core::subgroup::elect()) *ctx.w_sky = core::guarded_div(luminance[0], luminance[0] + luminance[1]);
+    ctx.output[uv3{px, 0}] = fv4{rgb / f32(n * n), 1.f};
 }
 
 }
 
-Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recorder) noexcept
-: d(core::unit_spherical_to_cartesian(desc.direction)),
-  turbidity(desc.turbidity),
-  albedo(desc.albedo),
-  cos_sun(core::cos(desc.aperture * 0.5f)),
-  phi_sun(desc.direction[1]),
-  area((1.f - core::cos(sun_aperture * 0.5f)) / (1.f - cos_sun)),
-  sun_distr(cos_sun) {
-    auto direction = desc.direction;
-    auto temperature = desc.temperature;
-    auto intensity = desc.intensity;
-    auto CIE_Y = desc.CIE_Y;
-    t = fm44{fq::from_rotation_between({0.f, 1.f, 0.f}, d)};
-    w_sky = 1uz;
-    sky_params = atmo_num_lambda * sky_num_params;
-    sky_radiance = atmo_num_lambda;
-    sun_radiance = sun_num_segments * atmo_num_lambda * sun_num_ctls;
-    sun_limb = atmo_num_lambda * sun_num_limb_params;
+Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recorder) noexcept {
+    auto d = core::unit_spherical_to_cartesian(desc.direction);
+    auto cos_sun = core::cos(desc.aperture * 0.5f);
+    auto area = (1.f - core::cos(sun_aperture * 0.5f)) / (1.f - cos_sun);
+    auto size = desc.size;
 
-    tgmm_phi_distr = tgmm_num_gaussian;
-    tgmm_theta_distr = tgmm_num_gaussian;
-    tgmm_distr = 1uz;
+    auto sky_params = buf<f32>{atmo_num_lambda * sky_num_params};
+    auto sky_radiance = buf<f32>{atmo_num_lambda};
+    auto sun_radiance = buf<f32>{sun_num_segments * atmo_num_lambda * sun_num_ctls};
+    auto sun_limb = buf<f32>{atmo_num_lambda * sun_num_limb_params};
+    auto rgb_weights = buf<fv4>{atmo_num_lambda};
 
-    auto sky_params_table = read<f64>("sky-params");
-    auto sky_radiance_table = read<f64>("sky-radiance");
-    auto sun_radiance_table = read<f64>("sun-radiance");
-    auto sun_limb_table = read<f64>("sun-limb");
-    auto tgmm_table = read<f32>("tgmm");
+    auto sky_params_table = read("sky-params");
+    auto sky_radiance_table = read("sky-radiance");
+    auto sun_radiance_table = read("sun-radiance");
+    auto sun_limb_table = read("sun-limb");
 
     auto enc = core::pipenc{recorder};
-    auto eta = core::pi * 0.5f - direction[0];
+    auto eta = core::pi * 0.5f - desc.direction[0];
     auto params_ctx = Sky_Context{
         sky_params_table.ptr,
         sky_params.ptr,
         atmo_num_lambda * sky_num_params,
-        turbidity,
-        albedo,
+        desc.turbidity,
+        desc.albedo,
         eta,
     };
     enc.dispatch<load_sky>(params_ctx, u32(atmo_num_lambda * sky_num_params));
@@ -397,8 +291,8 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         sky_radiance_table.ptr,
         sky_radiance.ptr,
         atmo_num_lambda,
-        turbidity,
-        albedo,
+        desc.turbidity,
+        desc.albedo,
         eta,
     };
     enc.dispatch<load_sky>(radiance_ctx, u32(atmo_num_lambda));
@@ -409,32 +303,24 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         sun_radiance.ptr,
         sun_limb.ptr,
         sky_radiance.ptr,
-        turbidity,
-        temperature,
-        intensity,
+        desc.turbidity,
+        desc.temperature,
+        desc.intensity,
     };
     enc.dispatch<load_sun>(sun_ctx, u32(sun_num_segments * atmo_num_lambda * sun_num_ctls));
 
-    auto tgmm_ctx = Tgmm_Context{
-        tgmm_table.ptr,
-        tgmm_phi_distr.ptr,
-        tgmm_theta_distr.ptr,
-        tgmm_distr.ptr,
-        turbidity,
-        eta,
+    auto weight_ctx = Weight_Context{
+        desc.r,
+        desc.g,
+        desc.b,
+        desc.color_space,
+        rgb_weights.ptr,
     };
-    enc.dispatch<load_tgmm>(tgmm_ctx, core::subgroup::size());
+    enc.dispatch<load_weights>(weight_ctx, u32(atmo_num_lambda));
 
-    auto [nodes, weights] = core::gauss_legendre<f32>(integral_num_samples);
-    auto integral_nodes = buf<fv2>{integral_num_samples};
-    auto integral_partials = buf<fv2>{integral_num_samples};
-    integral_nodes.map();
-    for (auto i = 0u; i < integral_num_samples; ++i)
-        integral_nodes[i] = {nodes[i], weights[i]};
-    integral_nodes.unmap();
-
-    auto ctx = Integral_Context{
-        t,
+    auto baked = frw2{};
+    baked.update(VK_FORMAT_R32G32B32A32_SFLOAT, {size, 1u}, recorder);
+    auto bake_ctx = Bake_Context{
         d,
         cos_sun,
         area,
@@ -442,79 +328,41 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         sky_radiance.ptr,
         sun_radiance.ptr,
         sun_limb.ptr,
-        w_sky.ptr,
-        CIE_Y,
-        integral_nodes.ptr,
-        integral_partials.ptr,
+        rgb_weights.ptr,
+        baked,
     };
-    enc.dispatch<integrate>(ctx, integral_num_samples * core::subgroup::size());
-    enc.dispatch<reduce>(ctx, core::subgroup::size());
+    enc.dispatch<bake>(bake_ctx, size);
+
+    auto img = ft2{};
+    img.update(VK_FORMAT_R32G32B32A32_SFLOAT, {size, 1u}, recorder);
+    core::memonc{recorder}.copy(baked, img);
+
+    env = Environment_Light{
+        Image_Spectrum_Texture{std::move(img), Color_Space::Spectrum_Type::illuminant, desc.color_space},
+        recorder,
+    };
+
     recorder.retain(
         std::move(sky_params_table),
         std::move(sky_radiance_table),
         std::move(sun_radiance_table),
         std::move(sun_limb_table),
-        std::move(tgmm_table),
-        std::move(integral_nodes),
-        std::move(integral_partials)
+        std::move(sky_params),
+        std::move(sky_radiance),
+        std::move(sun_radiance),
+        std::move(sun_limb),
+        std::move(rgb_weights),
+        std::move(baked)
     );
 }
 
 auto Atmosphere_Light::operator()(core::Ray const& r, fv4 const& lambda) const noexcept -> Light_Interaction {
-    auto wi = core::normalize(r.d);
-    auto cos_theta = core::unit_to_cos_theta(wi);
-    auto sin_theta = core::unit_to_sin_theta(wi);
-    auto cos_gamma = core::dot(d, wi);
-
-    // clamp theta to give invalid direction reasonable result
-    auto [theta, phi] = core::cartesian_to_unit_spherical(wi);
-    theta = core::clamp(
-        theta < core::pi * 0.5f ? theta : core::pi - theta,
-        0.f, core::pi * 0.5f - 1e-2f
-    );
-    wi = core::unit_spherical_to_cartesian({theta, phi});
-
-    auto s = State{core::unit_to_cos_theta(wi), core::dot(d, wi), cos_sun};
-    auto L = visit([&](f32 lambda, usize i) { return hosek(*this, lambda, s); }, lambda);
-
-    auto tgmm_phi = core::pmod(phi + core::pi * 0.5f - phi_sun, 2.f * core::pi);
-    auto sun_pdf = 0.f;
-    auto sky_pdf = 0.f;
-    for (auto i = 0; cos_theta >= 0.f && i < tgmm_num_gaussian; ++i)
-        sky_pdf += tgmm_phi_distr[i].pdf(tgmm_phi) * tgmm_theta_distr[i].pdf(theta) * tgmm_distr[0].pdf[i];
-    sky_pdf = core::guarded_div(sky_pdf, core::sin(theta));
-    sun_pdf = cos_gamma >= cos_sun ? sun_distr.pdf() : 0.f;
-    auto pdf = core::lerp(sun_pdf, sky_pdf, w_sky[0]);
-
-    return {
-        .L = L,
-        .wi = r.d,
-        .p = r.o + r.d * 65504.f,
-        .t = 65504.f,
-        .pdf = pdf,
-    };
+    return r.d[1] <= 0.f ? Light_Interaction{} : env(r, lambda);
 }
 
 auto Atmosphere_Light::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction {
-    auto wi = fv3{};
-    auto w = w_sky[0];
-    if (u[0] < w) {
-        auto& distr = tgmm_distr[0];
-        auto idx = distr.sample(u[0] / w);
-        auto u_phi = core::guarded_div(u[0] / w - distr.cdf[idx], distr.cdf[idx + 1] - distr.cdf[idx]);
-        auto u_theta = u[1];
-
-        // data fix sun to phi = pi / 2
-        auto tgmm_phi = tgmm_phi_distr[idx].sample(u_phi);
-        auto tgmm_theta = tgmm_theta_distr[idx].sample(u_theta);
-        auto phi = tgmm_phi + phi_sun - core::pi * 0.5f;
-        auto theta = core::clamp(tgmm_theta, 1e-2f, core::pi * 0.5f - 1e-2f);
-        wi = core::unit_spherical_to_cartesian({theta, phi});
-    } else {
-        auto u_sun = fv2{(u[0] - w) / (1.f - w), u[1]};
-        wi = core::normalize(fv3{core::expand(sun_distr.sample(u_sun), 0.f) | t});
-    }
-    return (*this)({ctx.r.o, wi}, ctx.lambda);
+    auto intr = env.sample(ctx, u);
+    return intr.wi[1] <= 0.f ? Light_Interaction{} : intr;
 }
 
 }

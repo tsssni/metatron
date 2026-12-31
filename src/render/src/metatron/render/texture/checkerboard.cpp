@@ -8,12 +8,4 @@ auto Checkerboard_Texture::operator()(fv2 const& uv, fv4 const& duvdxy, fv4 cons
     return spec & z;
 }
 
-auto Checkerboard_Texture::sample(core::Ray_Context const& ctx, fv2 const& u) const noexcept -> fv2 {
-    return u;
-}
-
-auto Checkerboard_Texture::pdf(fv2 const& uv) const noexcept -> f32 {
-    return 1.f;
-}
-
 }

@@ -43,6 +43,42 @@ auto constexpr spherical_to_cartesian(fv3 const& s) noexcept -> fv3 {
     return spherical_to_cartesian(r, cos(theta), phi);
 }
 
+auto constexpr equal_area_to_cartesian(fv2 const& p) noexcept -> fv3 {
+    auto u = 2.f * p[0] - 1.f;
+    auto v = 2.f * p[1] - 1.f;
+    auto up = abs(u);
+    auto vp = abs(v);
+    auto sd = 1.f - (up + vp);
+    auto r = 1.f - abs(sd);
+    auto phi = (r == 0.f ? 1.f : (vp - up) / r + 1.f) * (pi * 0.25f);
+    auto y = sd < 0.f ? -(1.f - r * r) : 1.f - r * r;
+    auto sin_theta = r * pow<1, 2, true>(2.f - r * r);
+    auto x = (u < 0.f ? -cos(phi) : cos(phi)) * sin_theta;
+    auto z = (v < 0.f ? -sin(phi) : sin(phi)) * sin_theta;
+    return {x, y, z};
+}
+
+auto constexpr cartesian_to_equal_area(fv3 const& d) noexcept -> fv2 {
+    auto ax = abs(d[0]);
+    auto ay = abs(d[1]);
+    auto az = abs(d[2]);
+    auto r = pow<1, 2, true>(1.f - ay);
+    auto a = max(ax, az);
+    auto b = min(ax, az);
+    auto phi = a == 0.f ? 0.f : atan2(b, a) * (2.f / pi);
+    if (ax < az) phi = 1.f - phi;
+    auto v = phi * r;
+    auto u = r - v;
+    if (d[1] < 0.f) {
+        auto tmp = u;
+        u = 1.f - v;
+        v = 1.f - tmp;
+    }
+    if (d[0] < 0.f) u = -u;
+    if (d[2] < 0.f) v = -v;
+    return {0.5f * (u + 1.f), 0.5f * (v + 1.f)};
+}
+
 auto constexpr unit_to_cos_theta(fv3 const& d) noexcept -> f32 {
     return d[1];
 }
