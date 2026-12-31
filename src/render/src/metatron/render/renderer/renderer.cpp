@@ -8,6 +8,7 @@
 #include <ImfFrameBuffer.h>
 #include <ImfHeader.h>
 #include <ImfOutputFile.h>
+#include <array>
 
 namespace mttr::render {
 
@@ -29,7 +30,7 @@ struct Context final {
 }
 
 auto Renderer::render(core::path const& path, core::path const& output) noexcept -> void {
-    auto queue = core::queue{};
+    auto queues = std::array<core::queue, 2>{};
     auto timeline = core::timeline{};
     auto signal = 0ull;
 
@@ -141,7 +142,7 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     auto workers = std::vector<core::timeline>(core::scheduler::size());
     for (auto l = 0u; l < scene.layer(); ++l) {
         auto recorders = core::thread_list<core::recorder>{[&] {
-            return core::recorder{&queue, signal > 0 ? core::timelines{{&timeline, signal}} : core::timelines{}};
+            return core::recorder{&queues[0], signal > 0 ? core::timelines{{&timeline, signal}} : core::timelines{}};
         }};
         scene.parse(l, {{"recorder", std::ref(recorders)}});
 
@@ -152,10 +153,12 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
             recorders.items[i].submit({{&workers[i], step}});
             waits.emplace_back(&workers[i], step);
         }
-        auto sync = core::recorder{&queue, std::move(waits)};
+        auto sync = core::recorder{&queues[0], std::move(waits)};
         scene.synchronize(l, sync);
         sync.submit({{&timeline, ++signal}});
     }
+    timeline.wait(signal);
+    queues[0].reset();
 
     auto ctx = Monte_Carlo_Context{
         .integrator = scene.device<Integrator>("/integrator"),
@@ -175,24 +178,42 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     auto img = Context{film->image, size};
     ctx.seed = film->seed;
 
+    auto constexpr batch = 32u;
+    auto start = signal;
     auto progress = core::progress{spp};
-    for (auto i = 0u; i < spp; ++i) {
-        auto recorder = core::recorder{&queue, {{&timeline, signal}}};
-        ctx.sample_index = i;
-        integrator.trace(recorder, ctx);
-        recorder.submit({{&timeline, ++signal}});
-        ++progress;
+    auto monitor = core::scheduler::async_spawn([&] {
+        for (auto i = 0u; i < spp; ++i) {
+            timeline.wait(start + i + 1u);
+            ++progress;
+        }
+        timeline.wait(start + spp + 1u);
+    });
+
+    for (auto i = 0u; i < spp; i += batch) {
+        auto slot = (i / batch) & 1u;
+        if (i >= 2u * batch) {
+            timeline.wait(start + i - batch);
+            queues[slot].reset();
+        }
+        auto end = core::min(i + batch, spp);
+        for (auto j = i; j < end; ++j) {
+            auto recorder = core::recorder{&queues[slot], {{&timeline, signal}}};
+            ctx.sample_index = j;
+            integrator.trace(recorder, ctx);
+            recorder.submit({{&timeline, ++signal}});
+        }
     }
 
     auto count = usize(size[0]) * usize(size[1]) * 4uz;
     {
-        auto recorder = core::recorder{&queue, {{&timeline, signal}}};
+        auto recorder = core::recorder{&queues[0], {{&timeline, signal}}};
         core::pipenc{recorder}.dispatch<normalize>(img, size);
         core::memonc{recorder}.synchronize<core::heap::host>(core::span{film->image, count});
         recorder.submit({{&timeline, ++signal}});
     }
 
-    timeline.wait(signal);
+    monitor.wait();
+    for (auto& q : queues) q.reset();
     ~progress;
 
     auto w = i32(size[0]);
