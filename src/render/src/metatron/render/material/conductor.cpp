@@ -19,7 +19,7 @@ auto Conductor_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const no
     auto cos_theta_i = core::unit_to_cos_theta(wi);
     if (core::abs(wi[1]) < core::epsilon<f32>) return {};
 
-    return {Fo / core::abs(cos_theta_i), eta, wi, 1.f, Bsdf_Flags::specular};
+    return {Fo / core::abs(cos_theta_i), eta[0], wi, 1.f, Bsdf_Flags::specular};
 }
 
 auto Conductor_Material::sample(

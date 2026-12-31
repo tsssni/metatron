@@ -135,23 +135,33 @@ auto Mesh::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
     return {c, {d[0], 0.f, 0.f, d[1]}};
 }
 
-auto Mesh::operator()(core::Ray const& r, fv3 const& np, fv2 const& uv_bary, f32 t, usize idx) const noexcept -> Shape_Interaction {
-    auto bary = fv3{1.f - uv_bary[0] - uv_bary[1], uv_bary[0], uv_bary[1]};
-    auto pdf = this->pdf(r, np, idx);
+auto Mesh::operator()(core::Ray const& r, f32 t, usize idx) const noexcept -> std::tuple<fv3, fv3> {
     auto prim = indices[idx];
-    auto p = blerp(vertices.buffer.ptr, bary, idx);
+    auto v0 = vertices[prim[0]];
+    auto v1 = vertices[prim[1]];
+    auto v2 = vertices[prim[2]];
+    auto gn = core::normalize<true>(core::cross(v1 - v0, v2 - v0));
+    return {r.o + t * r.d, gn};
+}
+
+auto Mesh::operator()(core::Ray const& r, fv2 const& uv_bary, f32 t, usize idx) const noexcept -> Shape_Interaction {
+    auto bary = fv3{1.f - uv_bary[0] - uv_bary[1], uv_bary[0], uv_bary[1]};
+    auto prim = indices[idx];
+    auto v0 = vertices[prim[0]];
+    auto v1 = vertices[prim[1]];
+    auto v2 = vertices[prim[2]];
+    auto p = core::blerp<fv3>({v0, v1, v2}, bary);
     auto n = core::normalize<true>(blerp(normals.ptr, bary, idx));
-    auto gn = core::normalize<true>(core::cross(vertices[prim[1]] - vertices[prim[0]], vertices[prim[2]] - vertices[prim[0]]));
+    auto gn = core::normalize<true>(core::cross(v1 - v0, v2 - v0));
     if (n == fv3{0.f}) n = gn;
     auto tn = core::normalize<true>(core::gram_schmidt(dpdu[idx], n));
     if (tn == fv3{0.f}) tn = core::orthogonalize(n)[0];
     auto bn = core::cross(tn, n);
     auto uv = blerp(uvs.ptr, bary, idx);
-
-    return {p, n, gn, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
+    return {p, n, gn, tn, bn, uv, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
 }
 
-auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
+auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> std::tuple<fv3, fv2, f32> {
     auto prim = indices[idx];
     auto validate_vector = [](fv3 const& v) -> bool {
         return core::dot(v, v) < core::epsilon<f32>;
@@ -171,12 +181,17 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
     auto beta = core::angle(n_bc, -n_ab);
     auto gamma = core::angle(n_ca, -n_bc);
 
+    auto A = alpha + beta + gamma - core::pi;
+    if (A <= 0.f) return {};
+    auto pdf = core::guarded_div(1.f, A);
     auto u_w = u;
     if (ctx.n != fv3{0.f}) {
         auto wa = core::max(0.01f, core::abs(core::dot(ctx.n, a)));
         auto wb = core::max(0.01f, core::abs(core::dot(ctx.n, b)));
         auto wc = core::max(0.01f, core::abs(core::dot(ctx.n, c)));
-        u_w = core::Bilinear_Distribution{wb, wa, wb, wc}.sample(u_w);
+        auto distr = core::Bilinear_Distribution{wb, wa, wb, wc};
+        u_w = distr.sample(u_w);
+        pdf *= distr.pdf(u_w);
     }
 
     auto A_pi = alpha + beta + gamma;
@@ -190,7 +205,8 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
 
     auto k_1 = cos_p + cos_a;
     auto k_2 = sin_p - sin_a * dot(a, b);
-    auto cos_ac1 = core::guarded_div(k_2 + (k_2 * cos_p - k_1 * sin_p) * cos_a, (k_2 * sin_p + k_1 * cos_p) * sin_a);
+    auto den = (k_2 * sin_p + k_1 * cos_p) * sin_a;
+    auto cos_ac1 = den != 0.f ? core::clamp((k_2 + (k_2 * cos_p - k_1 * sin_p) * cos_a) / den, -1.f, 1.f) : 1.f;
     auto sin_ac1 = core::pow<1, 2, true>(1.f - cos_ac1 * cos_ac1);
     auto c_1 = cos_ac1 * a + sin_ac1 * core::normalize<true>(core::gram_schmidt(c, a));
 
@@ -215,16 +231,9 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
         b_2 /= s;
     }
     auto bary = fv3{1.f - b_1 - b_2, b_1, b_2};
-
-    auto n = core::normalize<true>(blerp(normals.ptr, bary, idx));
-    if (n == fv3{0.f}) n = gn;
-    auto pdf = this->pdf({ctx.r.o, d}, ctx.n, idx);
-    auto p = ctx.r.o + t * d;
-    auto tn = core::normalize<true>(core::gram_schmidt(dpdu[idx], n));
-    if (tn == fv3{0.f}) tn = core::orthogonalize(n)[0];
-    auto bn = core::cross(tn, n);
+    auto p = core::blerp<fv3>(v, bary);
     auto uv = blerp(uvs.ptr, bary, idx);
-    return {p, n, gn, tn, bn, uv, t, pdf, dpdu[idx], dpdv[idx], dndu[idx], dndv[idx]};
+    return {p, uv, pdf};
 }
 
 auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {

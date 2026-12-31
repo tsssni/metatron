@@ -16,7 +16,6 @@ auto Volume_Light::sample(core::Ray_Context const& ctx, fv3 const& u) const noex
         .sigma_maj = m_intr.sigma_maj,
         .wi = core::normalize(m_intr.p - ctx.r.o),
         .p = m_intr.p,
-        .t = m_intr.t,
         .pdf = core::pow<2>(m_intr.t) / vol,
     };
 }

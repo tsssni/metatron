@@ -43,7 +43,12 @@ auto Sphere::uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4> {
     return {{0.5f, 0.5f}, {1.f, 0.f, 0.f, 1.f}};
 }
 
-auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction {
+auto Sphere::operator()(core::Ray const& r, f32 t, usize idx) const noexcept -> std::tuple<fv3, fv3> {
+    auto p = r.o + t * r.d;
+    return {p, p};
+}
+
+auto Sphere::operator()(core::Ray const& r, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction {
     auto p = r.o + t * r.d;
     auto n = p;
     auto [theta, phi] = core::cartesian_to_unit_spherical(p);
@@ -66,8 +71,7 @@ auto Sphere::operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 
     auto dndv = dpdv;
     auto tn = core::gram_schmidt(core::normalize(dpdu), n);
     auto bn = core::cross(tn, n);
-    auto pdf = this->pdf(r, np, idx);
-    return {p, n, n, tn, bn, uv, t, pdf, dpdu, dpdv, dndu, dndv};
+    return {p, n, n, tn, bn, uv, dpdu, dpdv, dndu, dndv};
 }
 
 auto Sphere::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
@@ -75,7 +79,7 @@ auto Sphere::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept ->
     return d2 <= 1.f ? 0.f : core::Cone_Distribution{core::pow<1, 2>(1.f - 1.f / d2)}.pdf();
 }
 
-auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction {
+auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> std::tuple<fv3, fv2, f32> {
     auto d2 = core::dot(ctx.r.o, ctx.r.o);
     if (d2 <= 1.f) return {};
     auto cos_theta_max = core::pow<1, 2>(1.f - 1.f / d2);
@@ -87,7 +91,9 @@ auto Sphere::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const
     auto r = core::Ray{ctx.r.o, sdir};
     auto h = hit(r);
     if (!h) return {};
-    return (*this)(r, ctx.n, h.bary, h.t);
+    auto p = r.o + h.t * r.d;
+    auto [theta, phi] = core::cartesian_to_unit_spherical(p);
+    return {p, {theta / core::pi, phi / (2.f * core::pi)}, distr.pdf()};
 }
 
 auto Sphere::hit(core::Ray const& r) const noexcept -> core::blas::hit {

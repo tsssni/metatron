@@ -16,8 +16,6 @@ struct Shape_Interaction final {
     fv3 bn;
 
     fv2 uv;
-    f32 t;
-    f32 pdf;
 
     fv3 dpdu;
     fv3 dpdv;

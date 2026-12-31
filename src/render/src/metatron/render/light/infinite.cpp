@@ -10,7 +10,6 @@ auto Infinite_Light::operator()(core::Ray const& r, fv4 const& lambda) const noe
         .L = emission(uv, {}, lambda),
         .wi = r.d,
         .p = r.o + r.d * 65504.f,
-        .t = 65504.f,
         .pdf = core::Sphere_Distribution{}.pdf(),
     };
 }

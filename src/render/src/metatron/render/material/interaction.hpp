@@ -10,14 +10,13 @@ namespace mttr::render {
 
 enum struct Bsdf_Flags {
     specular = 1 << 0,
-    interface = 1 << 1,
-    degraded = 1 << 2,
-    transmissive = 1 << 3,
+    degraded = 1 << 1,
+    transmissive = 1 << 2,
 };
 
 struct Bsdf_Interaction final {
     fv4 f;
-    fv4 eta;
+    f32 eta;
     fv3 wi;
     f32 pdf;
     Bsdf_Flags flags{};

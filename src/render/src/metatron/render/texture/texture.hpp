@@ -32,7 +32,7 @@ auto inline Vector_Texture::operator()(fv2 const& uv, fv4 const& duvdxy) const n
     core::Ray_Differential const& diff,
     Shape_Interaction const& intr,
     fv4 const& duvdxy,
-    fv3 const& wo, fv3 const& wi, fv4 const& eta
+    fv3 const& wo, fv3 const& wi, f32 eta
 ) noexcept -> core::Ray_Differential;
 
 }

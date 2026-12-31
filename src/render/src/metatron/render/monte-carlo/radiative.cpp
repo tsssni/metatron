@@ -1,8 +1,10 @@
 #include <metatron/render/monte-carlo/radiative.hpp>
 #include <metatron/render/monte-carlo/context.hpp>
+#include <metatron/core/distribution/discrete.hpp>
 #include <metatron/core/infra/accel.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/quaternion.hpp>
+#include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <bit>
 #include <tuple>
@@ -119,7 +121,7 @@ auto nee(
     p.out.medium = inside ? div->int_medium : div->ext_medium;
     p.out.medium_to_render = inside ? div->int_to_render : div->ext_to_render;
     p.out.ray = {l_ctx.r.o + 0.001f * side * gn, l_intr.wi};
-    p.out.t = !core::isvalid(l_intr.t) ? l_intr.t : core::length(l_intr.p - p.out.ray.o);
+    p.out.t = core::length(l_intr.p - p.out.ray.o);
     p.out.gamma = p.beta * s_intr.f * l_intr.L / p_e;
     p.out.mis_d = p.mis_s * s_intr.pdf * l_intr.sigma_maj / p_e;
     p.out.mis_l = p.mis_s;
@@ -192,7 +194,7 @@ template<Sampling S, Participating Medium>
         l_ctx.n = {};
         nee(p, ctx, emitter, div, l_ctx, fv3{0.f}, fv3{0.f}, [&](fv3 const& wi) {
             auto p_intr = m_intr.phase(ctx.r.d, wi);
-            return Bsdf_Interaction{p_intr.f, fv4{1.f}, wi, p_intr.pdf};
+            return Bsdf_Interaction{p_intr.f, 1.f, wi, p_intr.pdf};
         });
 
         auto pq = fq::from_rotation_between(-ctx.r.d, {0.f, 1.f, 0.f});
@@ -275,11 +277,11 @@ template<Sampling S, Intersectable Shape, std::same_as<Interface_Material> Mater
     auto div = acc.divider;
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(ctx.r ^ *lt, ctx.n ^ *lt, acc.bary, acc.t, acc.primitive);
-    intr.p = core::expand(intr.p, 1.f) | *lt;
-    intr.gn = core::normalize(intr.gn | *lt);
-    if (ctx.inside) ~intr;
-    p.r.o = intr.p - 0.001f * intr.gn;
+    auto [pos, gn] = shape(ctx.r ^ *lt, acc.t, acc.primitive);
+    pos = fv3{core::expand(pos, 1.f) | *lt};
+    gn = core::normalize(gn | *lt);
+    if (ctx.inside) gn = -gn;
+    p.r.o = pos - 0.001f * gn;
     p.out = {};
 }
 
@@ -291,7 +293,7 @@ template<Sampling S, Intersectable Shape, Surfaced Material>
     auto div = acc.divider;
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto l_intr = shape(ctx.r ^ *lt, ctx.n ^ *lt, acc.bary, acc.t, acc.primitive);
+    auto l_intr = shape(ctx.r ^ *lt, acc.bary, acc.t, acc.primitive);
     if (ctx.inside) ~l_intr;
     auto intr = l_intr;
     intr.p = core::expand(l_intr.p, 1.f) | *lt;
@@ -415,12 +417,12 @@ template<Sampling S, Intersectable Shape, Participating Medium>
     auto div = p.acc.divider;
     auto lt = div->local_to_render;
     auto& shape = *div->shape.template data<Shape>();
-    auto intr = shape(p.ray ^ *lt, fv3{0.f}, p.acc.bary, p.acc.t, p.acc.primitive);
-    intr.p = core::expand(intr.p, 1.f) | *lt;
-    intr.gn = core::normalize(intr.gn | *lt);
+    auto [pos, gn] = shape(p.ray ^ *lt, p.acc.t, p.acc.primitive);
+    pos = fv3{core::expand(pos, 1.f) | *lt};
+    gn = core::normalize(gn | *lt);
 
-    auto face_n = inside ? -intr.gn : intr.gn;
-    p.ray.o = intr.p - 0.001f * face_n;
+    auto face_n = inside ? -gn : gn;
+    p.ray.o = pos - 0.001f * face_n;
     p.t -= p.acc.t;
     p.medium = inside ? div->ext_medium : div->int_medium;
     p.medium_to_render = inside ? div->ext_to_render : div->int_to_render;

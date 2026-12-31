@@ -8,14 +8,13 @@ auto Area_Light::operator()(core::Ray const& r, fv4 const& lambda) const noexcep
 }
 
 auto Area_Light::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Light_Interaction {
-    auto s_intr = shape.sample(ctx, {u[0], u[1]}, primitive);
-    if (s_intr.pdf == 0.f) return {};
+    auto [p, uv, pdf] = shape.sample(ctx, {u[0], u[1]}, primitive);
+    if (pdf == 0.f) return {};
     return {
-        .L = emission(s_intr.uv, {0.f}, ctx.lambda),
-        .wi = core::normalize(s_intr.p - ctx.r.o),
-        .p = s_intr.p,
-        .t = s_intr.t,
-        .pdf = s_intr.pdf,
+        .L = emission(uv, {0.f}, ctx.lambda),
+        .wi = core::normalize(p - ctx.r.o),
+        .p = p,
+        .pdf = pdf,
     };
 }
 

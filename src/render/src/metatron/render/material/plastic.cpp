@@ -35,7 +35,7 @@ auto Plastic_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bs
 
     auto Fo = fresnel(core::unit_to_cos_theta(-wo), eta);
     auto [f, pdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
-    return {.f = f, .eta = eta, .wi = wi, .pdf = pdf};
+    return {.f = f, .eta = eta[0], .wi = wi, .pdf = pdf};
 }
 
 auto Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Bsdf_Interaction {
@@ -47,14 +47,14 @@ auto Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const noex
         auto wi = core::reflect(wo, fv3{0.f, 1.f, 0.f});
         auto cos_theta_i = core::unit_to_cos_theta(wi);
         if (core::abs(wi[1]) < core::epsilon<f32>) return {};
-        return {Fo / core::abs(cos_theta_i), eta, wi, Fo[0], Bsdf_Flags::specular};
+        return {Fo / core::abs(cos_theta_i), eta[0], wi, Fo[0], Bsdf_Flags::specular};
     }
 
     auto distr = core::Cosine_Hemisphere_Distribution{};
     auto wi = distr.sample({u[1], u[2]});
     if (core::abs(wi[1]) < core::epsilon<f32>) return {};
     auto [f, pdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
-    return {f, eta, wi, pdf};
+    return {f, eta[0], wi, pdf};
 }
 
 auto Plastic_Material::sample(
@@ -98,7 +98,7 @@ auto Rough_Plastic_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept
         f += T.f;
         pdf += Fo[0] * T.pdf;
     }
-    return {.f = f, .eta = eta, .wi = wi, .pdf = pdf};
+    return {.f = f, .eta = eta[0], .wi = wi, .pdf = pdf};
 }
 
 auto Rough_Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Bsdf_Interaction {
@@ -136,7 +136,7 @@ auto Rough_Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) cons
         f += T.f;
         pdf += Fo[0] * T.pdf;
     }
-    return {f, eta, wi, pdf};
+    return {f, eta[0], wi, pdf};
 }
 
 auto Rough_Plastic_Material::sample(

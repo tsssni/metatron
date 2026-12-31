@@ -3,11 +3,11 @@
 namespace mttr::render {
 
 auto Interface_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction {
-    return {fv4{1.f}, fv4{1.f}, wo, 1.f, Bsdf_Flags::interface};
+    return {fv4{1.f}, 1.f, wo, 1.f};
 }
 
 auto Interface_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const noexcept -> Bsdf_Interaction {
-    return {fv4{1.f}, fv4{1.f}, ctx.r.d, 1.f, Bsdf_Flags::interface};
+    return {fv4{1.f}, 1.f, ctx.r.d, 1.f};
 }
 
 auto Interface_Material::sample(

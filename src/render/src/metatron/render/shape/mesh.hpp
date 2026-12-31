@@ -35,9 +35,10 @@ struct Mesh final {
     [[mttr::device]] auto normal_cone(core::Transform const& t, usize idx) const noexcept -> core::Cone;
     [[mttr::device]] auto uv_bounds(usize idx) const noexcept -> std::tuple<fv2, fv4>;
 
-    [[mttr::device]] auto operator()(core::Ray const& r, fv3 const& np, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction;
+    [[mttr::device]] auto operator()(core::Ray const& r, f32 t, usize idx) const noexcept -> std::tuple<fv3, fv3>;
+    [[mttr::device]] auto operator()(core::Ray const& r, fv2 const& bary, f32 t, usize idx) const noexcept -> Shape_Interaction;
     // sphere triangle sampling: https://pbr-book.org/4ed/Shapes/Triangle_Meshes
-    [[mttr::device]] auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> Shape_Interaction;
+    [[mttr::device]] auto sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> std::tuple<fv3, fv2, f32>;
     [[mttr::device]] auto pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32;
     auto intersect() const noexcept -> uptr;
 

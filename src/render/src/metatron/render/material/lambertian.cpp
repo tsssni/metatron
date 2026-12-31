@@ -13,7 +13,7 @@ auto Lambertian_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept ->
 
     return {
         .f = lambert(reflectance),
-        .eta = fv4{0.f},
+        .eta = 0.f,
         .wi = wi,
         .pdf = core::Cosine_Hemisphere_Distribution{}.pdf(core::unit_to_cos_theta(wi)),
     };
@@ -25,7 +25,7 @@ auto Lambertian_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const n
     auto pdf = distr.pdf(wi[1]);
     if (core::abs(wi[1]) < core::epsilon<f32>) return {};
 
-    return {lambert(reflectance), fv4{0.f}, wi, pdf};
+    return {lambert(reflectance), 0.f, wi, pdf};
 }
 
 auto Lambertian_Material::sample(

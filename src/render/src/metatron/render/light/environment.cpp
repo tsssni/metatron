@@ -52,7 +52,6 @@ auto Environment_Light::operator()(core::Ray const& r, fv4 const& lambda) const 
         .L = L,
         .wi = r.d,
         .p = r.o + r.d * 65504.f,
-        .t = 65504.f,
         .pdf = distr.pdf(uv) / (4.f * core::pi),
     };
 }

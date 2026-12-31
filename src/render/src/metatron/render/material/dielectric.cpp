@@ -27,7 +27,7 @@ auto Dielectric_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const n
     auto f = (reflected ? Fo : (1.f - Fo) / core::pow<2>(eta[0])) / core::abs(cos_theta_i);
     auto flags = Bsdf_Flags::specular;
     if (!reflected && !core::constant(eta)) flags |= Bsdf_Flags::degraded;
-    return {f, eta, wi, pdf, flags};
+    return {f, eta[0], wi, pdf, flags};
 }
 
 auto Dielectric_Material::sample(

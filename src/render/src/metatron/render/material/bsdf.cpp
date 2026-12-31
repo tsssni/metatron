@@ -148,7 +148,7 @@ auto torrance_sparrow(
     }
 
     if (pdf < core::epsilon<f32>) return {};
-    return {f, eta, wi, pdf};
+    return {f, eta[0], wi, pdf};
 }
 
 }

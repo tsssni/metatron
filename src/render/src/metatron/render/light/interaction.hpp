@@ -8,7 +8,6 @@ struct Light_Interaction final {
     fv4 sigma_maj{1.f};
     fv3 wi;
     fv3 p;
-    f32 t;
     f32 pdf;
 };
 
