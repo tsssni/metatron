@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <tuple>
 
 namespace mttr {
 
@@ -31,6 +32,60 @@ auto apply(llvm::Function& fn) -> void {
     for (auto* inst : list) {
         inst->replaceAllUsesWith(inst->getOperand(0));
         inst->eraseFromParent();
+    }
+}
+
+}
+
+namespace bitvec {
+
+auto extract(llvm::IRBuilder<>& b, llvm::Value* src, llvm::Value* idx, llvm::DataLayout const& dl) -> llvm::Value* {
+    auto* st = src->getType();
+    auto* svt = llvm::dyn_cast<llvm::FixedVectorType>(st);
+    auto* et = svt ? svt->getElementType() : st;
+    auto eb = std::uint32_t(dl.getTypeSizeInBits(et).getFixedValue());
+    auto* it = b.getIntNTy(eb);
+
+    auto [iv, bit] = [&]() -> std::tuple<llvm::Value*, llvm::Value*> {
+        if (!svt) return {st->isIntegerTy() ? src : b.CreateBitCast(src, it), b.CreateZExtOrTrunc(idx, it)};
+        auto* ci = llvm::dyn_cast<llvm::ConstantInt>(idx);
+        auto* i32 = ci ? nullptr : b.CreateZExtOrTrunc(idx, b.getInt32Ty());
+        auto* lane = ci ? (llvm::Value*)b.getInt32(std::uint32_t(ci->getZExtValue() / eb)) : b.CreateUDiv(i32, b.getInt32(eb));
+        auto* rem = ci ? (llvm::Value*)llvm::ConstantInt::get(it, ci->getZExtValue() % eb) : b.CreateZExtOrTrunc(b.CreateURem(i32, b.getInt32(eb)), it);
+        auto* elem = b.CreateExtractElement(src, lane);
+        return {et->isIntegerTy() ? elem : b.CreateBitCast(elem, it), rem};
+    }();
+
+    auto* cbit = llvm::dyn_cast<llvm::ConstantInt>(bit);
+    auto* sh = cbit && cbit->isZero() ? iv : b.CreateLShr(iv, bit);
+    return b.CreateTrunc(sh, b.getInt1Ty());
+}
+
+auto apply(llvm::Function& fn) -> void {
+    auto& dl = fn.getDataLayout();
+    auto list = llvm::SmallVector<llvm::BitCastInst*, 8>{};
+    for (auto& cur : llvm::instructions(fn)) {
+        auto* bc = llvm::dyn_cast<llvm::BitCastInst>(&cur);
+        auto* vt = bc ? llvm::dyn_cast<llvm::FixedVectorType>(bc->getType()) : nullptr;
+        if (vt && vt->getElementType()->isIntegerTy(1)) list.push_back(bc);
+    }
+
+    for (auto* bc : list) {
+        auto* src = bc->getOperand(0);
+        auto* st = src->getType();
+        auto* svt = llvm::dyn_cast<llvm::FixedVectorType>(st);
+        auto eb = std::uint32_t(dl.getTypeSizeInBits(svt ? svt->getElementType() : st).getFixedValue());
+        if (eb != 8u && eb != 16u && eb != 32u && eb != 64u && !st->isIntegerTy()) continue;
+
+        auto uses = llvm::SmallVector<llvm::ExtractElementInst*, 8>{};
+        for (auto* u : bc->users())
+            if (auto* ex = llvm::dyn_cast<llvm::ExtractElementInst>(u)) uses.push_back(ex);
+        for (auto* ex : uses) {
+            auto b = llvm::IRBuilder<>{ex};
+            ex->replaceAllUsesWith(extract(b, src, ex->getIndexOperand(), dl));
+            ex->eraseFromParent();
+        }
+        if (bc->use_empty()) bc->eraseFromParent();
     }
 }
 
@@ -463,6 +518,7 @@ auto apply(llvm::Function& fn) -> void {
 
 auto Legalize_Pass::run(llvm::Function& fn, llvm::FunctionAnalysisManager&) -> llvm::PreservedAnalyses {
     freeze::apply(fn);
+    bitvec::apply(fn);
     wide::apply(fn);
     cfg::normalize(fn);
     sink::apply(fn);
