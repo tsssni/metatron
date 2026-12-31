@@ -22,6 +22,8 @@ struct scheduler final : singleton<scheduler> {
     auto static async_parallel(uzv<size> const& grid, F&& f) noexcept requires(std::invocable<F, uzv<size>> && size >= 1 && size <= 3);
     template<std::invocable F>
     auto static async_dispatch(F&& f) noexcept;
+    template<std::invocable F>
+    auto static async_spawn(F&& f) noexcept;
 
     auto static index() noexcept -> usize;
     auto static size() noexcept -> usize;
@@ -56,6 +58,11 @@ auto scheduler::async_parallel(uzv<size> const& grid, F&& f) noexcept requires(s
 template<std::invocable F>
 auto scheduler::async_dispatch(F&& f) noexcept {
     return instance().dispatch(std::forward<F>(f));
+}
+
+template<std::invocable F>
+auto scheduler::async_spawn(F&& f) noexcept {
+    return std::async(std::launch::async, std::forward<F>(f)).share();
 }
 
 template<typename F, usize size>
