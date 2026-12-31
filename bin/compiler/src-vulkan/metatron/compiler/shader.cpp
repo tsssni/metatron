@@ -290,7 +290,6 @@ auto Shader_Pass::run(llvm::Function& fn, llvm::FunctionAnalysisManager&) -> llv
         lower::calls(fn);
     } else if (kind == "visible") {
         lower::visible(fn);
-        lower::calls(fn);
     } else if (kind == "anyhit") {
         lower::anyhit(fn);
     } else if (kind == "intersection") {

@@ -5,6 +5,7 @@
 #include <metatron/core/infra/quaternion.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <bit>
+#include <tuple>
 
 namespace mttr::render {
 
@@ -75,38 +76,6 @@ struct Track_Payload final {
     fv4 mis_l{1.f};
 };
 
-struct Light_Payload final {
-    union {
-        struct {
-            Light light;
-            core::Transform const* local_to_render;
-            core::Ray_Context ctx;
-            fv3 u;
-        } in;
-        struct {
-            Light_Interaction intr;
-            f32 jacobian;
-        } out{};
-    };
-};
-
-template<Luminous L>
-[[mttr::visible]] auto light(Light_Payload& p) noexcept -> void {
-    auto [light, et, ctx, u] = p.in;
-    auto& l = *light.template data<L>();
-    auto intr = l.sample(ctx ^ *et, u);
-    auto jacobian = 0.f;
-    if (intr.pdf != 0.f && intr.L != fv4{0.f}) {
-        if constexpr (std::same_as<L, Volume_Light>)
-            jacobian = flight_jacobian(*et, intr.wi);
-        else
-            jacobian = solid_angle_jacobian(*et, intr.wi);
-        intr.p = core::expand(intr.p, 1.f) | *et;
-        intr.wi = core::normalize(core::expand(intr.wi, 0.f) | *et);
-    }
-    p.out = {intr, jacobian};
-}
-
 template<Sampling S>
 auto nee(
     Hit_Payload<S>& p,
@@ -122,10 +91,21 @@ auto nee(
 
     auto lu = p.sampler.generate_2d();
     auto lv = p.sampler.generate_1d();
-    auto lp = Light_Payload{.in = {e_intr.light, e_intr.local_to_render, l_ctx, {lu[0], lu[1], lv}}};
-    core::cartesian{e_intr.light}([]<typename... Ts>() { return &light<Ts...>; }, lp);
+    auto et = e_intr.local_to_render;
+    auto [l_intr, jacobian] = e_intr.light.visit([&]<Luminous L>(L const* l) noexcept -> std::tuple<Light_Interaction, f32> {
+        auto intr = l->sample(l_ctx ^ *et, {lu[0], lu[1], lv});
+        auto jacobian = 0.f;
+        if (intr.pdf != 0.f && intr.L != fv4{0.f}) {
+            if constexpr (std::same_as<L, Volume_Light>)
+                jacobian = flight_jacobian(*et, intr.wi);
+            else
+                jacobian = solid_angle_jacobian(*et, intr.wi);
+            intr.p = core::expand(intr.p, 1.f) | *et;
+            intr.wi = core::normalize(core::expand(intr.wi, 0.f) | *et);
+        }
+        return {intr, jacobian};
+    });
 
-    auto [l_intr, jacobian] = lp.out;
     if (l_intr.pdf == 0.f || l_intr.L == fv4{0.f}) return;
     auto p_e = e_intr.pdf * l_intr.pdf * jacobian;
     if (core::abs(p_e) < core::epsilon<f32>) return;
