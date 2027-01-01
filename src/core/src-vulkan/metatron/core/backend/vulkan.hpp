@@ -6,17 +6,12 @@
     X(vkCmdBuildMicromapsEXT) \
     X(vkCmdTraceRaysKHR) \
     X(vkCreateAccelerationStructureKHR) \
-    X(vkCreateDeferredOperationKHR) \
     X(vkCreateMicromapEXT) \
     X(vkCreateRayTracingPipelinesKHR) \
-    X(vkDeferredOperationJoinKHR) \
     X(vkDestroyAccelerationStructureKHR) \
-    X(vkDestroyDeferredOperationKHR) \
     X(vkDestroyMicromapEXT) \
     X(vkGetAccelerationStructureBuildSizesKHR) \
     X(vkGetAccelerationStructureDeviceAddressKHR) \
-    X(vkGetDeferredOperationMaxConcurrencyKHR) \
-    X(vkGetDeferredOperationResultKHR) \
     X(vkGetMicromapBuildSizesEXT) \
     X(vkGetRayTracingShaderGroupHandlesKHR)
 

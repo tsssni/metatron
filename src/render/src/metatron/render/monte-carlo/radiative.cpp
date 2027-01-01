@@ -705,11 +705,11 @@ auto Radiative_Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) co
     ctx.sampler.visit([&]<Sampling S>(S*) noexcept {
         [&]<usize... Is>(std::index_sequence<Is...>) noexcept {
             auto step = [&]<usize I>() noexcept {
-                using Volumetric = std::integral_constant<bool, bool(I & 8)>;
-                using Relighting = std::integral_constant<bool, bool(I & 4)>;
-                using Differential = std::integral_constant<bool, bool(I & 2)>;
-                using Emissive = std::integral_constant<bool, bool(I & 1)>;
-                if (mask == I) core::pipenc{r}.dispatch<render::trace<S, Volumetric, Relighting, Differential, Emissive>, S, Volumetric, Relighting, Differential, Emissive>(ctx, film->image_size);
+                using V = std::integral_constant<bool, bool(I & 8)>;
+                using R = std::integral_constant<bool, bool(I & 4)>;
+                using D = std::integral_constant<bool, bool(I & 2)>;
+                using E = std::integral_constant<bool, bool(I & 1)>;
+                if (mask == I) core::pipenc{r}.dispatch<render::trace<S, V, R, D, E>, S, V, R, D, E>(ctx, film->image_size);
             };
             (step.template operator()<Is>(), ...);
         }(std::make_index_sequence<16>{});

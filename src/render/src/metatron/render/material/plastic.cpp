@@ -115,6 +115,8 @@ auto Rough_Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) cons
         auto R = torrance_sparrow(true, F[0], 0.f, F, wo, wi, wm, eta, alpha);
         auto [df, dpdf] = plastic_diffuse(substrate, eta, wi, Fo);
         R.f += df;
+        R.eta = eta[0];
+        R.wi = wi;
         R.pdf = Fo[0] * R.pdf + dpdf;
         return R;
     }

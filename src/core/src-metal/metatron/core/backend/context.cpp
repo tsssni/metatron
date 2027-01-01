@@ -240,138 +240,146 @@ auto context::contents::init_pipelines() noexcept -> void {
     }
 
     auto log = tty{comp_entries.size() + rg_total};
-    auto cache_mu = std::mutex{};
     auto cache_arr = cache ? NS::Array::array((NS::Object const* const*)&cache, 1) : nullptr;
 
-    auto build_kernels = [&] {
-        if (comp_entries.empty()) return;
-        auto built = std::vector<MTL::ComputePipelineState*>(comp_entries.size(), nullptr);
-        scheduler::sync_parallel(uzv1{comp_entries.size()}, [&](uzv1 id) {
-            auto pool = mtl::autorelease{};
-            auto i = id[0];
-            auto* e = comp_entries[i];
-            auto entry = load_entry(*e);
-            if (!entry.fn) {
-                log("Skipping empty Metal kernel {}", e->key);
-                return;
-            }
-            auto* desc = MTL::ComputePipelineDescriptor::alloc()->init();
-            desc->setComputeFunction(entry.fn);
-            if (e->dim == 1) desc->setThreadGroupSizeIsMultipleOfThreadExecutionWidth(true);
-            if (cache_arr) desc->setBinaryArchives(cache_arr);
+    auto vis_loaded = std::vector<std::vector<loaded>>{};
+    vis_loaded.reserve(archives.size());
+    auto tasks = std::vector<function<void() noexcept>>{};
+    tasks.reserve(comp_entries.size() + rg_total);
 
-            auto* err = (NS::Error*)nullptr;
-            built[i] = mtl::check(
-                device->newComputePipelineState(desc, MTL::PipelineOptionNone, nullptr, &err),
-                err, "metal compute pipeline"
-            );
-            if (cache) {
-                auto lock = std::scoped_lock{cache_mu};
-                err = nullptr;
-                cache->addComputePipelineFunctions(desc, &err);
-            }
-            desc->release();
-            entry.release();
-            log("Building Metal pipeline {}", e->key);
-        });
-        for (auto i = 0uz; i < comp_entries.size(); ++i) {
-            if (!built[i]) continue;
-            auto width = std::max(1u, u32(built[i]->threadExecutionWidth()));
-            subgroup_size = width;
-            auto dim = comp_entries[i]->dim;
-            auto local = dim == 1 ? uv3{width, 1u, 1u} : (dim == 2 ? uv3{8u, 8u, 1u} : uv3{4u, 4u, 4u});
-            kernels[std::string{comp_entries[i]->key}] = {built[i], dim, local};
-        }
-    };
-
-    auto build_raygen = [&](archive::entry const* rg, std::span<loaded const> vis) {
-        auto pool = mtl::autorelease{};
-        auto entry = load_entry(*rg);
-        if (!entry.fn) {
-            log("Skipping empty Metal raygen {}", rg->key);
-            return;
-        }
-
-        auto deps = rg->deps;
-        auto linked_objs = std::vector<NS::Object const*>{};
-        linked_objs.reserve(deps.size() + anys.size() + intrs.size());
-        for (auto sbt : deps)
-            if (vis[sbt].fn) linked_objs.push_back(vis[sbt].fn);
-        for (auto const& a : anys)
-            if (a.fn) linked_objs.push_back(a.fn);
-        for (auto const& it : intrs)
-            if (it.fn) linked_objs.push_back(it.fn);
-
-        auto* desc = MTL::ComputePipelineDescriptor::alloc()->init();
-        desc->setComputeFunction(entry.fn);
-        desc->setMaxCallStackDepth(2);
-        if (cache_arr) desc->setBinaryArchives(cache_arr);
-        if (!linked_objs.empty()) {
-            auto* lf = MTL::LinkedFunctions::linkedFunctions();
-            lf->setFunctions(NS::Array::array(linked_objs.data(), linked_objs.size()));
-            desc->setLinkedFunctions(lf);
-        }
-
-        auto* err = (NS::Error*)nullptr;
-        auto* pso = mtl::check(
-            device->newComputePipelineState(desc, MTL::PipelineOptionNone, nullptr, &err),
-            err, "metal raygen pipeline"
-        );
-        if (cache) {
-            err = nullptr;
-            cache->addComputePipelineFunctions(desc, &err);
-        }
-        desc->release();
-        entry.release();
-
-        auto* vft = (MTL::VisibleFunctionTable*)nullptr;
-        auto vcount = deps.empty() ? 0u : deps.back() + 1u;
-        if (vcount > 0u) {
-            auto* vd = MTL::VisibleFunctionTableDescriptor::visibleFunctionTableDescriptor();
-            vd->setFunctionCount(vcount);
-            vft = mtl::check(pso->newVisibleFunctionTable(vd), "metal visible function table");
-            for (auto sbt : deps)
-                if (vis[sbt].fn) vft->setFunction(pso->functionHandle(vis[sbt].fn), sbt);
-            add(vft);
-        }
-
-        auto* id = MTL::IntersectionFunctionTableDescriptor::intersectionFunctionTableDescriptor();
-        id->setFunctionCount(1uz + anys.size() + intrs.size());
-        auto* ift = mtl::check(pso->newIntersectionFunctionTable(id), "metal intersection function table");
-        ift->setOpaqueTriangleIntersectionFunction(
-            MTL::IntersectionFunctionSignatureInstancing | MTL::IntersectionFunctionSignatureTriangleData,
-            0
-        );
-        for (auto i = 0uz; i < anys.size(); ++i)
-            if (anys[i].fn) ift->setFunction(pso->functionHandle(anys[i].fn), 1uz + i);
-        for (auto i = 0uz; i < intrs.size(); ++i)
-            if (intrs[i].fn) ift->setFunction(pso->functionHandle(intrs[i].fn), 1uz + anys.size() + i);
-        ift->setBuffer(heap_buf, 0, 0);
-        add(ift);
-
-        subgroup_size = std::max(1u, u32(pso->threadExecutionWidth()));
-        raygens[std::string{rg->key}] = {pso, vft, ift, {8u, 8u, 1u}};
-        log("Building Metal pipeline {}", rg->key);
-    };
-
-    build_kernels();
     for (auto* ar : archives) {
         auto vis_entries = std::vector<archive::entry const*>{};
-        auto rg_entries = std::vector<archive::entry const*>{};
+        auto rgs = std::vector<archive::entry const*>{};
         for (auto const& e : ar->entries) {
             if (e.type == archive::kind::visible) vis_entries.push_back(&e);
-            else if (e.type == archive::kind::raygen) rg_entries.push_back(&e);
+            else if (e.type == archive::kind::raygen) rgs.push_back(&e);
         }
-        if (rg_entries.empty()) continue;
+        if (rgs.empty()) continue;
 
+        std::ranges::stable_sort(rgs, [](auto* a, auto* b) { return a->deps.size() > b->deps.size(); });
+        auto idx = vis_loaded.size();
         auto vis = std::vector<loaded>(vis_entries.size());
         for (auto* v : vis_entries) {
             if (v->sbt >= vis.size()) vis.resize(v->sbt + 1uz);
             vis[v->sbt] = load_entry(*v);
         }
-        for (auto* rg : rg_entries) build_raygen(rg, vis);
-        for (auto& v : vis) v.release();
+        vis_loaded.push_back(std::move(vis));
+
+        for (auto* rg : rgs) tasks.emplace_back([&, rg, idx]() noexcept {
+            auto pool = mtl::autorelease{};
+            auto entry = load_entry(*rg);
+            if (!entry.fn) {
+                log("Skipping empty Metal raygen {}", rg->key);
+                return;
+            }
+
+            auto deps = rg->deps;
+            auto linked_objs = std::vector<NS::Object const*>{};
+            linked_objs.reserve(deps.size() + anys.size() + intrs.size());
+            for (auto sbt : deps)
+                if (vis_loaded[idx][sbt].fn) linked_objs.push_back(vis_loaded[idx][sbt].fn);
+            for (auto const& a : anys)
+                if (a.fn) linked_objs.push_back(a.fn);
+            for (auto const& it : intrs)
+                if (it.fn) linked_objs.push_back(it.fn);
+
+            auto* desc = MTL::ComputePipelineDescriptor::alloc()->init();
+            desc->setComputeFunction(entry.fn);
+            desc->setMaxCallStackDepth(2);
+            if (cache_arr) desc->setBinaryArchives(cache_arr);
+            if (!linked_objs.empty()) {
+                auto* lf = MTL::LinkedFunctions::linkedFunctions();
+                lf->setFunctions(NS::Array::array(linked_objs.data(), linked_objs.size()));
+                desc->setLinkedFunctions(lf);
+            }
+
+            auto* err = (NS::Error*)nullptr;
+            auto* pso = mtl::check(
+                device->newComputePipelineState(desc, MTL::PipelineOptionNone, nullptr, &err),
+                err, "metal raygen pipeline"
+            );
+            if (cache) {
+                auto lock = std::scoped_lock{mutex};
+                err = nullptr;
+                cache->addComputePipelineFunctions(desc, &err);
+            }
+            desc->release();
+            entry.release();
+
+            auto* vft = (MTL::VisibleFunctionTable*)nullptr;
+            auto vcount = deps.empty() ? 0u : deps.back() + 1u;
+            if (vcount > 0u) {
+                auto* vd = MTL::VisibleFunctionTableDescriptor::visibleFunctionTableDescriptor();
+                vd->setFunctionCount(vcount);
+                vft = mtl::check(pso->newVisibleFunctionTable(vd), "metal visible function table");
+                for (auto sbt : deps)
+                    if (vis_loaded[idx][sbt].fn)
+                        vft->setFunction(pso->functionHandle(vis_loaded[idx][sbt].fn), sbt);
+                add(vft);
+            }
+
+            auto* id = MTL::IntersectionFunctionTableDescriptor::intersectionFunctionTableDescriptor();
+            id->setFunctionCount(1uz + anys.size() + intrs.size());
+            auto* ift = mtl::check(pso->newIntersectionFunctionTable(id), "metal intersection function table");
+            ift->setOpaqueTriangleIntersectionFunction(
+                MTL::IntersectionFunctionSignatureInstancing | MTL::IntersectionFunctionSignatureTriangleData,
+                0
+            );
+            for (auto j = 0uz; j < anys.size(); ++j)
+                if (anys[j].fn) ift->setFunction(pso->functionHandle(anys[j].fn), 1uz + j);
+            for (auto j = 0uz; j < intrs.size(); ++j)
+                if (intrs[j].fn) ift->setFunction(pso->functionHandle(intrs[j].fn), 1uz + anys.size() + j);
+            ift->setBuffer(heap_buf, 0, 0);
+            add(ift);
+
+            auto lock = std::unique_lock{mutex};
+            subgroup_size = std::max(1u, u32(pso->threadExecutionWidth()));
+            raygens[std::string{rg->key}] = {pso, vft, ift, {8u, 8u, 1u}};
+            lock.unlock();
+            log("Building Metal pipeline {}", rg->key);
+        });
     }
+
+    for (auto* e : comp_entries) tasks.emplace_back([&, e]() noexcept {
+        auto pool = mtl::autorelease{};
+        auto entry = load_entry(*e);
+        if (!entry.fn) {
+            log("Skipping empty Metal kernel {}", e->key);
+            return;
+        }
+        auto* desc = MTL::ComputePipelineDescriptor::alloc()->init();
+        desc->setComputeFunction(entry.fn);
+        if (e->dim == 1) desc->setThreadGroupSizeIsMultipleOfThreadExecutionWidth(true);
+        if (cache_arr) desc->setBinaryArchives(cache_arr);
+
+        auto* err = (NS::Error*)nullptr;
+        auto* pso = mtl::check(
+            device->newComputePipelineState(desc, MTL::PipelineOptionNone, nullptr, &err),
+            err, "metal compute pipeline"
+        );
+        auto width = std::max(1u, u32(pso->threadExecutionWidth()));
+        auto local = e->dim == 1 ? uv3{width, 1u, 1u} : (e->dim == 2 ? uv3{8u, 8u, 1u} : uv3{4u, 4u, 4u});
+        auto lock = std::unique_lock{mutex};
+
+        if (cache) {
+            err = nullptr;
+            cache->addComputePipelineFunctions(desc, &err);
+        }
+        subgroup_size = width;
+        kernels[std::string{e->key}] = {pso, e->dim, local};
+
+        lock.unlock();
+        desc->release();
+        entry.release();
+        log("Building Metal pipeline {}", e->key);
+    });
+
+    scheduler::sync_parallel(uzv1{tasks.size()}, [&](uzv1 id) {
+        tasks[id[0]]();
+    });
+
+    for (auto& vis : vis_loaded)
+        for (auto& v : vis) v.release();
     for (auto& a : anys) a.release();
     for (auto& it : intrs) it.release();
     log.finish();

@@ -478,138 +478,20 @@ auto context::contents::init_pipelines() noexcept -> void {
     auto hit_total = anys.size() + intrs.size();
 
     auto log = tty{comp_entries.size() + rg_total};
-
-    auto build_kernels = [&] {
-        if (comp_entries.empty()) return;
-        auto spec_entry = VkSpecializationMapEntry{.constantID = 0, .offset = 0, .size = sizeof(u32)};
-        auto si = VkSpecializationInfo{
-            .mapEntryCount = 1,
-            .pMapEntries = &spec_entry,
-            .dataSize = sizeof(u32),
-            .pData = &subgroup_size,
-        };
-        auto built = std::vector<VkPipeline>(comp_entries.size(), VK_NULL_HANDLE);
-        scheduler::sync_parallel(uzv1{comp_entries.size()}, [&](uzv1 id) {
-            auto i = id[0];
-            auto* e = comp_entries[i];
-            auto mod = shader(e->code);
-            auto ci = VkComputePipelineCreateInfo{
-                .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
-                .stage = stage(VK_SHADER_STAGE_COMPUTE_BIT, mod, e->dim == 1 ? &si : nullptr),
-                .layout = pipeline_layout,
-            };
-            check(vkCreateComputePipelines(device, cache, 1, &ci, nullptr, &built[i]));
-            vkDestroyShaderModule(device, mod, nullptr);
-            log("Building Vulkan pipeline {}", e->key);
-        });
-        for (auto i = 0uz; i < comp_entries.size(); ++i) {
-            auto dim = comp_entries[i]->dim;
-            auto local = dim == 1 ? uv3{subgroup_size, 1u, 1u} : (dim == 2 ? uv3{8u, 8u, 1u} : uv3{4u, 4u, 4u});
-            kernels[std::string{comp_entries[i]->key}] = {built[i], dim, local};
-        }
+    auto mutex = std::mutex{};
+    auto spec_entry = VkSpecializationMapEntry{.constantID = 0, .offset = 0, .size = sizeof(u32)};
+    auto si = VkSpecializationInfo{
+        .mapEntryCount = 1,
+        .pMapEntries = &spec_entry,
+        .dataSize = sizeof(u32),
+        .pData = &subgroup_size,
     };
 
-    auto build_raygen = [&](archive::entry const* rg, std::span<VkShaderModule const> vmods) {
-        auto rgm = shader(rg->code);
-        auto deps = rg->deps;
-        auto stages = std::vector<VkPipelineShaderStageCreateInfo>{};
-        auto groups = std::vector<VkRayTracingShaderGroupCreateInfoKHR>{};
-        stages.reserve(1 + hit_total + deps.size());
-        groups.reserve(2 + hit_total + deps.size());
+    auto vis_mods = std::vector<std::vector<VkShaderModule>>{};
+    vis_mods.reserve(archives.size());
+    auto tasks = std::vector<function<void() noexcept>>{};
+    tasks.reserve(comp_entries.size() + rg_total);
 
-        stages.push_back(stage(VK_SHADER_STAGE_RAYGEN_BIT_KHR, rgm));
-        groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR, 0));
-        groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR));
-
-        for (auto mod : anys) {
-            auto s = u32(stages.size());
-            stages.push_back(stage(VK_SHADER_STAGE_ANY_HIT_BIT_KHR, mod));
-            groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR, VK_SHADER_UNUSED_KHR, s));
-        }
-
-        for (auto mod : intrs) {
-            auto s = u32(stages.size());
-            stages.push_back(stage(VK_SHADER_STAGE_INTERSECTION_BIT_KHR, mod));
-            groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP_KHR, VK_SHADER_UNUSED_KHR, VK_SHADER_UNUSED_KHR, s));
-        }
-
-        for (auto sbt : deps) {
-            auto s = u32(stages.size());
-            stages.push_back(stage(VK_SHADER_STAGE_CALLABLE_BIT_KHR, vmods[sbt]));
-            groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR, s));
-        }
-
-        auto ci = VkRayTracingPipelineCreateInfoKHR{
-            .sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CREATE_INFO_KHR,
-            .flags = omm_supported ? VkPipelineCreateFlags(VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT) : 0u,
-            .stageCount = u32(stages.size()),
-            .pStages = stages.data(),
-            .groupCount = u32(groups.size()),
-            .pGroups = groups.data(),
-            .maxPipelineRayRecursionDepth = 1,
-            .layout = pipeline_layout,
-        };
-        auto op = VkDeferredOperationKHR{};
-        check(vkCreateDeferredOperationKHR(device, nullptr, &op));
-        auto ppl = VkPipeline{};
-        auto res = vkCreateRayTracingPipelinesKHR(device, op, cache, 1, &ci, nullptr, &ppl);
-        if (res == VK_OPERATION_DEFERRED_KHR) {
-            auto max_c = vkGetDeferredOperationMaxConcurrencyKHR(device, op);
-            auto workers = max_c == maxv<u32> ? scheduler::size() : std::min(usize(max_c), scheduler::size());
-            scheduler::sync_parallel(uzv1{std::max(1uz, workers)}, [&](uzv1) {
-                while (vkDeferredOperationJoinKHR(device, op) == VK_THREAD_IDLE_KHR)
-                    std::this_thread::yield();
-            });
-            check(vkGetDeferredOperationResultKHR(device, op));
-        } else if (res != VK_SUCCESS && res != VK_OPERATION_NOT_DEFERRED_KHR) {
-            check(res);
-        }
-        vkDestroyDeferredOperationKHR(device, op, nullptr);
-        vkDestroyShaderModule(device, rgm, nullptr);
-
-        auto handle_size = usize(rt_props.shaderGroupHandleSize);
-        auto handle_align = usize(rt_props.shaderGroupHandleAlignment);
-        auto base_align = usize(rt_props.shaderGroupBaseAlignment);
-        auto align_up = [](usize v, usize a) noexcept { return (v + a - 1) / a * a; };
-
-        auto handles = std::vector<byte>(usize(groups.size()) * handle_size);
-        check(vkGetRayTracingShaderGroupHandlesKHR(device, ppl, 0, u32(groups.size()), handles.size(), handles.data()));
-
-        auto hit_count = 1uz + hit_total;
-        auto call_count = deps.empty() ? 0uz : usize(deps.back()) + 1uz;
-        auto stride = align_up(handle_size, handle_align);
-        auto sbt_size = 0uz
-            + align_up(stride, base_align)
-            + align_up(stride * hit_count, base_align)
-            + align_up(stride * call_count, base_align);
-        auto sbt_mem = vkbuf::create(*this, sbt_size, base_align, heap::coherent);
-        std::memset(sbt_mem.mapped, 0, sbt_size);
-
-        auto off = 0uz;
-        auto region = [&](usize base, usize count) noexcept -> VkStridedDeviceAddressRegionKHR {
-            if (count == 0) return {};
-            auto cur = off;
-            off += align_up(stride * count, base_align);
-            for (auto i = 0uz; i < count; ++i)
-                std::memcpy(sbt_mem.mapped + cur + i * stride, handles.data() + (base + i) * handle_size, handle_size);
-            return {sbt_mem.bda + cur, stride, stride * count};
-        };
-
-        auto rg_sbt = region(0uz, 1uz);
-        auto hit_sbt = region(1uz, hit_count);
-        auto call_sbt = VkStridedDeviceAddressRegionKHR{};
-        if (call_count > 0uz) {
-            auto cur = off;
-            off += align_up(stride * call_count, base_align);
-            for (auto i = 0uz; i < deps.size(); ++i)
-                std::memcpy(sbt_mem.mapped + cur + usize(deps[i]) * stride, handles.data() + (1uz + hit_count + i) * handle_size, handle_size);
-            call_sbt = {sbt_mem.bda + cur, stride, stride * call_count};
-        }
-        raygens[std::string{rg->key}] = {ppl, rg_sbt, hit_sbt, call_sbt, sbt_mem.bda};
-        log("Building Vulkan pipeline {}", rg->key);
-    };
-
-    build_kernels();
     for (auto* ar : archives) {
         auto vis = std::vector<archive::entry const*>{};
         auto rgs = std::vector<archive::entry const*>{};
@@ -619,15 +501,129 @@ auto context::contents::init_pipelines() noexcept -> void {
         }
         if (rgs.empty()) continue;
 
+        std::ranges::stable_sort(rgs, [](auto* a, auto* b) { return a->deps.size() > b->deps.size(); });
+        auto idx = vis_mods.size();
         auto mods = std::vector<VkShaderModule>(vis.size(), VK_NULL_HANDLE);
         for (auto* v : vis) {
             if (v->sbt >= mods.size()) mods.resize(v->sbt + 1uz, VK_NULL_HANDLE);
             mods[v->sbt] = shader(v->code);
         }
-        for (auto* rg : rgs) build_raygen(rg, mods);
+        vis_mods.push_back(std::move(mods));
+
+        for (auto* rg : rgs) tasks.emplace_back([&, rg, idx]() noexcept {
+            auto rgm = shader(rg->code);
+            auto deps = rg->deps;
+            auto stages = std::vector<VkPipelineShaderStageCreateInfo>{};
+            auto groups = std::vector<VkRayTracingShaderGroupCreateInfoKHR>{};
+            stages.reserve(1 + hit_total + deps.size());
+            groups.reserve(2 + hit_total + deps.size());
+
+            stages.push_back(stage(VK_SHADER_STAGE_RAYGEN_BIT_KHR, rgm));
+            groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR, 0));
+            groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR));
+
+            for (auto mod : anys) {
+                auto s = u32(stages.size());
+                stages.push_back(stage(VK_SHADER_STAGE_ANY_HIT_BIT_KHR, mod));
+                groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_TRIANGLES_HIT_GROUP_KHR, VK_SHADER_UNUSED_KHR, s));
+            }
+
+            for (auto mod : intrs) {
+                auto s = u32(stages.size());
+                stages.push_back(stage(VK_SHADER_STAGE_INTERSECTION_BIT_KHR, mod));
+                groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_PROCEDURAL_HIT_GROUP_KHR, VK_SHADER_UNUSED_KHR, VK_SHADER_UNUSED_KHR, s));
+            }
+
+            for (auto sbt : deps) {
+                auto s = u32(stages.size());
+                stages.push_back(stage(VK_SHADER_STAGE_CALLABLE_BIT_KHR, vis_mods[idx][sbt]));
+                groups.push_back(group(VK_RAY_TRACING_SHADER_GROUP_TYPE_GENERAL_KHR, s));
+            }
+
+            auto ci = VkRayTracingPipelineCreateInfoKHR{
+                .sType = VK_STRUCTURE_TYPE_RAY_TRACING_PIPELINE_CREATE_INFO_KHR,
+                .flags = omm_supported ? VkPipelineCreateFlags(VK_PIPELINE_CREATE_RAY_TRACING_OPACITY_MICROMAP_BIT_EXT) : 0u,
+                .stageCount = u32(stages.size()),
+                .pStages = stages.data(),
+                .groupCount = u32(groups.size()),
+                .pGroups = groups.data(),
+                .maxPipelineRayRecursionDepth = 1,
+                .layout = pipeline_layout,
+            };
+            auto ppl = VkPipeline{};
+            check(vkCreateRayTracingPipelinesKHR(device, VK_NULL_HANDLE, cache, 1, &ci, nullptr, &ppl));
+            vkDestroyShaderModule(device, rgm, nullptr);
+
+            auto handle_size = usize(rt_props.shaderGroupHandleSize);
+            auto handle_align = usize(rt_props.shaderGroupHandleAlignment);
+            auto base_align = usize(rt_props.shaderGroupBaseAlignment);
+            auto align_up = [](usize v, usize a) noexcept { return (v + a - 1) / a * a; };
+
+            auto handles = std::vector<byte>(usize(groups.size()) * handle_size);
+            check(vkGetRayTracingShaderGroupHandlesKHR(device, ppl, 0, u32(groups.size()), handles.size(), handles.data()));
+
+            auto hit_count = 1uz + hit_total;
+            auto call_count = deps.empty() ? 0uz : usize(deps.back()) + 1uz;
+            auto stride = align_up(handle_size, handle_align);
+            auto sbt_size = 0uz
+                + align_up(stride, base_align)
+                + align_up(stride * hit_count, base_align)
+                + align_up(stride * call_count, base_align);
+            auto lock = std::unique_lock{mutex};
+
+            auto sbt_mem = vkbuf::create(*this, sbt_size, base_align, heap::coherent);
+            std::memset(sbt_mem.mapped, 0, sbt_size);
+            auto off = 0uz;
+            auto region = [&](usize base, usize count) noexcept -> VkStridedDeviceAddressRegionKHR {
+                if (count == 0) return {};
+                auto cur = off;
+                off += align_up(stride * count, base_align);
+                for (auto j = 0uz; j < count; ++j)
+                    std::memcpy(sbt_mem.mapped + cur + j * stride, handles.data() + (base + j) * handle_size, handle_size);
+                return {sbt_mem.bda + cur, stride, stride * count};
+            };
+
+            auto rg_sbt = region(0uz, 1uz);
+            auto hit_sbt = region(1uz, hit_count);
+            auto call_sbt = VkStridedDeviceAddressRegionKHR{};
+            if (call_count > 0uz) {
+                auto cur = off;
+                off += align_up(stride * call_count, base_align);
+                for (auto j = 0uz; j < deps.size(); ++j)
+                    std::memcpy(sbt_mem.mapped + cur + usize(deps[j]) * stride, handles.data() + (1uz + hit_count + j) * handle_size, handle_size);
+                call_sbt = {sbt_mem.bda + cur, stride, stride * call_count};
+            }
+            raygens[std::string{rg->key}] = {ppl, rg_sbt, hit_sbt, call_sbt, sbt_mem.bda};
+
+            lock.unlock();
+            log("Building Vulkan pipeline {}", rg->key);
+        });
+    }
+
+    for (auto* e : comp_entries) tasks.emplace_back([&, e]() noexcept {
+        auto mod = shader(e->code);
+        auto ci = VkComputePipelineCreateInfo{
+            .sType = VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO,
+            .stage = stage(VK_SHADER_STAGE_COMPUTE_BIT, mod, e->dim == 1 ? &si : nullptr),
+            .layout = pipeline_layout,
+        };
+        auto ppl = VkPipeline{};
+        check(vkCreateComputePipelines(device, cache, 1, &ci, nullptr, &ppl));
+        vkDestroyShaderModule(device, mod, nullptr);
+        auto local = e->dim == 1 ? uv3{subgroup_size, 1u, 1u} : (e->dim == 2 ? uv3{8u, 8u, 1u} : uv3{4u, 4u, 4u});
+        auto lock = std::unique_lock{mutex};
+        kernels[std::string{e->key}] = {ppl, e->dim, local};
+        lock.unlock();
+        log("Building Vulkan pipeline {}", e->key);
+    });
+
+    scheduler::sync_parallel(uzv1{tasks.size()}, [&](uzv1 id) {
+        tasks[id[0]]();
+    });
+
+    for (auto& mods : vis_mods)
         for (auto mod : mods)
             if (mod) vkDestroyShaderModule(device, mod, nullptr);
-    }
     for (auto mod : anys) vkDestroyShaderModule(device, mod, nullptr);
     for (auto mod : intrs) vkDestroyShaderModule(device, mod, nullptr);
     log.finish();

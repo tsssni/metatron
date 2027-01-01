@@ -163,13 +163,21 @@ auto Mesh::operator()(core::Ray const& r, fv2 const& uv_bary, f32 t, usize idx) 
 
 auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const noexcept -> std::tuple<fv3, fv2, f32> {
     auto prim = indices[idx];
+    auto v = core::vector<fv3, 3>{
+        vertices[prim[0]],
+        vertices[prim[1]],
+        vertices[prim[2]],
+    };
+    auto gn = core::normalize<true>(core::cross(v[1] - v[0], v[2] - v[0]));
+    if (gn == fv3{0.f} || core::dot(ctx.r.o - v[0], gn) <= core::epsilon<f32>) return {};
+
     auto validate_vector = [](fv3 const& v) -> bool {
         return core::dot(v, v) < core::epsilon<f32>;
     };
 
-    auto a = core::normalize<true>(vertices[prim[0]] - ctx.r.o);
-    auto b = core::normalize<true>(vertices[prim[1]] - ctx.r.o);
-    auto c = core::normalize<true>(vertices[prim[2]] - ctx.r.o);
+    auto a = core::normalize<true>(v[0] - ctx.r.o);
+    auto b = core::normalize<true>(v[1] - ctx.r.o);
+    auto c = core::normalize<true>(v[2] - ctx.r.o);
     if (validate_vector(a) || validate_vector(b) || validate_vector(c)) return {};
 
     auto n_ab = core::normalize<true>(core::cross(b, a));
@@ -215,14 +223,9 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
     auto sin_bc2 = core::pow<1, 2, true>(1.f - cos_bc2 * cos_bc2);
     auto d = cos_bc2 * b + sin_bc2 * core::normalize<true>(core::gram_schmidt(c_1, b));
 
-    auto v = core::vector<fv3, 3>{
-        vertices[prim[0]],
-        vertices[prim[1]],
-        vertices[prim[2]],
-    };
-    auto gn = core::normalize<true>(core::cross(v[1] - v[0], v[2] - v[0]));
-    if (gn == fv3{0.f} || core::dot(d, gn) >= -core::epsilon<f32>) return {};
+    if (core::dot(d, gn) >= -core::epsilon<f32>) return {};
     auto [t, b_1, b_2] = core::cramer(fm33{-d, v[1] - v[0], v[2] - v[0]}, ctx.r.o - v[0]);
+    if (t <= core::epsilon<f32>) return {};
     b_1 = core::clamp(b_1, 0.f, 1.f);
     b_2 = core::clamp(b_2, 0.f, 1.f);
     if (b_1 + b_2 > 1.f) {
@@ -238,9 +241,10 @@ auto Mesh::sample(core::Ray_Context const& ctx, fv2 const& u, usize idx) const n
 
 auto Mesh::pdf(core::Ray const& r, fv3 const& np, usize idx) const noexcept -> f32 {
     auto prim = indices[idx];
-    auto a = core::normalize(vertices[prim[0]] - r.o);
-    auto b = core::normalize(vertices[prim[1]] - r.o);
-    auto c = core::normalize(vertices[prim[2]] - r.o);
+    auto a = core::normalize<true>(vertices[prim[0]] - r.o);
+    auto b = core::normalize<true>(vertices[prim[1]] - r.o);
+    auto c = core::normalize<true>(vertices[prim[2]] - r.o);
+    if (a == fv3{0.f} || b == fv3{0.f} || c == fv3{0.f}) return 0.f;
 
     auto n_ab = core::normalize<true>(core::cross(b, a));
     auto n_bc = core::normalize<true>(core::cross(c, b));
