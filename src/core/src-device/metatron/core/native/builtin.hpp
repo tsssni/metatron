@@ -32,8 +32,7 @@ auto constexpr pack(matrix<T, N> const& v) noexcept -> vec<T, N> {
 }
 
 template<usize C, usize R, typename T, usize N>
-requires(C * R == N && (C == 1 || R == 1))
-auto constexpr pack(matrix<T, N> const& v) noexcept -> mat<T, R, C> {
+auto constexpr pack(matrix<T, N> const& v) noexcept -> mat<T, R, C> requires(C * R == N && (C == 1 || R == 1)) {
     auto u = pack(v);
     auto out = mat<T, R, C>{};
     for (auto c = 0uz; c < C; ++c)
@@ -64,8 +63,7 @@ auto constexpr unpack(vec<T, N> v) noexcept -> matrix<T, N> {
 }
 
 template<usize dim = 2, typename T, usize R, usize C>
-requires(dim == 2 || (dim == 1 && (R == 1 || C == 1)))
-auto constexpr unpack(mat<T, R, C> m) noexcept {
+auto constexpr unpack(mat<T, R, C> m) noexcept requires(dim == 2 || (dim == 1 && (R == 1 || C == 1))) {
     if constexpr (dim == 1) {
         auto v = vec<T, R * C>{};
         for (auto c = 0uz; c < C; ++c)

@@ -10,12 +10,15 @@ using vkctx = context::contents;
 
 struct recorder::contents final {
     queue* q = nullptr;
-    usize lane = 0;
+    VkCommandPool pool = VK_NULL_HANDLE;
     VkCommandBuffer cmd = VK_NULL_HANDLE;
+    std::vector<VkCommandBuffer> cmds{};
+    usize cursor = 0;
     std::vector<std::tuple<timeline*, u64>> waits{};
     std::vector<function<void() noexcept>> retained{};
 
     ~contents() noexcept;
+    auto reset() noexcept -> void;
 };
 
 namespace vkcmd {

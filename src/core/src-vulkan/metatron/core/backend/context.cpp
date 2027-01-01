@@ -239,12 +239,12 @@ auto context::contents::init_device() noexcept -> void {
         if (has_omm) link(omm);
         if (has_unified) link(unified);
 
-        auto priorities = std::vector<f32>(families[family].queueCount, 1.f);
+        auto priority = 1.f;
         auto qi = VkDeviceQueueCreateInfo{
             .sType = VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO,
             .queueFamilyIndex = family,
-            .queueCount = families[family].queueCount,
-            .pQueuePriorities = priorities.data(),
+            .queueCount = 1,
+            .pQueuePriorities = &priority,
         };
         auto di = VkDeviceCreateInfo{
             .sType = VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO,
@@ -258,7 +258,6 @@ auto context::contents::init_device() noexcept -> void {
 
         physical = pd;
         queue_family = family;
-        queue_count = families[family].queueCount;
         omm_supported = has_omm;
         unified_layouts = has_unified;
 
@@ -271,12 +270,7 @@ auto context::contents::init_device() noexcept -> void {
         device_props = props2.properties;
         vkGetPhysicalDeviceMemoryProperties(pd, &memory_props);
         vk::load(device);
-        queues.resize(queue_count);
-        qutexes.reserve(queue_count);
-        for (auto i = 0u; i < queue_count; ++i) {
-            vkGetDeviceQueue(device, queue_family, i, &queues[i]);
-            qutexes.push_back(std::make_unique<std::mutex>());
-        }
+        vkGetDeviceQueue(device, queue_family, 0, &queue);
         break;
     }
 

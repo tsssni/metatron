@@ -8,7 +8,15 @@ namespace mttr::core {
 memonc::memonc(recorder& r) noexcept
 : impl(std::make_unique<contents>(&r)) {}
 
-memonc::~memonc() noexcept = default;
+memonc::~memonc() noexcept {
+    vkcmd::barrier(
+        impl->r->impl->cmd,
+        VK_PIPELINE_STAGE_2_COPY_BIT | VK_PIPELINE_STAGE_2_BLIT_BIT,
+        VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT,
+        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_HOST_READ_BIT
+    );
+}
 
 namespace vkmem {
 
@@ -32,11 +40,6 @@ auto copy(recorder& r, view src, view dst) noexcept -> void {
         .size = bytes,
     };
     vkCmdCopyBuffer(cmd, s.device, d.device, 1, &region);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
-    );
 }
 
 auto copy(recorder& r, view src, img::handle dst_idx, u32 mip) noexcept -> void {
@@ -78,11 +81,6 @@ auto copy(recorder& r, view src, img::handle dst_idx, u32 mip) noexcept -> void 
         .imageExtent = {mw, mh, md},
     };
     vkCmdCopyBufferToImage(cmd, src_buf, meta.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
-    );
 }
 
 auto copy(recorder& r, img::handle src_idx, view dst, u32 mip) noexcept -> void {
@@ -110,12 +108,6 @@ auto copy(recorder& r, img::handle src_idx, view dst, u32 mip) noexcept -> void 
         .imageExtent = {mw, mh, md},
     };
     vkCmdCopyImageToBuffer(cmd, meta.image, VK_IMAGE_LAYOUT_GENERAL, d.device, 1, &region);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_2_HOST_BIT,
-        VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT | VK_ACCESS_2_HOST_READ_BIT
-    );
 }
 
 auto copy(recorder& r, img::handle src_idx, img::handle dst_idx, u32 mip) noexcept -> void {
@@ -135,11 +127,6 @@ auto copy(recorder& r, img::handle src_idx, img::handle dst_idx, u32 mip) noexce
         .extent = {mw, mh, md},
     };
     vkCmdCopyImage(cmd, sm.image, VK_IMAGE_LAYOUT_GENERAL, dm.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
-    );
 }
 
 auto generate_mipmap(recorder& r, img::handle idx) noexcept -> void {
@@ -147,6 +134,12 @@ auto generate_mipmap(recorder& r, img::handle idx) noexcept -> void {
 
     auto meta = vkimg::get(idx);
     if (meta.mips <= 1) return;
+
+    vkcmd::barrier(
+        cmd,
+        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+        VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT
+    );
 
     for (auto m = 1u; m < meta.mips; ++m) {
         auto pw = i32(std::max(1u, meta.extent[0] >> (m - 1)));
@@ -163,12 +156,12 @@ auto generate_mipmap(recorder& r, img::handle idx) noexcept -> void {
             .dstOffsets = {{0, 0, 0}, {cw, ch, cd}},
         };
         vkCmdBlitImage(cmd, meta.image, VK_IMAGE_LAYOUT_GENERAL, meta.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region, VK_FILTER_LINEAR);
-        vkcmd::barrier(
-            cmd,
-            VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-            VK_PIPELINE_STAGE_2_BLIT_BIT | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-            VK_ACCESS_2_TRANSFER_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT
-        );
+        if (m + 1u < meta.mips)
+            vkcmd::barrier(
+                cmd,
+                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
+                VK_PIPELINE_STAGE_2_BLIT_BIT, VK_ACCESS_2_TRANSFER_READ_BIT
+            );
     }
 }
 
@@ -187,12 +180,6 @@ auto synchronize(recorder& r, view target, heap dst) noexcept -> void {
         .size = target.bytes,
     };
     vkCmdCopyBuffer(cmd, src_buf, dst_buf, 1, &region);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT,
-        to_device ? VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT : (VK_PIPELINE_STAGE_2_HOST_BIT | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT),
-        to_device ? (VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT) : (VK_ACCESS_2_HOST_READ_BIT | VK_ACCESS_2_MEMORY_READ_BIT)
-    );
 }
 
 }

@@ -13,33 +13,28 @@ struct pipenc::contents final {
     recorder* r;
 };
 
-template<auto F, typename... Ts, typename C>
-auto pipenc::dispatch(C const& ctx, u32 count, std::source_location) noexcept -> void requires dispatchable<F, C, u32> {
-    impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
-        scheduler::sync_parallel(uzv3{count, 1, 1}, [&ctx](uzv3 px) noexcept {
-            if constexpr (std::invocable<decltype(F), C&, u32, u32>) F(ctx, u32(px[0]), 1u);
-            else F(ctx, u32(px[0]));
-        });
-    });
-}
-
-template<auto F, typename... Ts, typename C>
-auto pipenc::dispatch(C const& ctx, uv2 count, std::source_location) noexcept -> void requires dispatchable<F, C, uv2> {
-    impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
-        scheduler::sync_parallel(uzv3{count, 1}, [&ctx](uzv3 px) noexcept {
-            if constexpr (std::invocable<decltype(F), C&, uv2, uv2>) F(ctx, uv2{px}, uv2{8u, 8u});
-            else F(ctx, uv2{px});
-        });
-    });
-}
-
-template<auto F, typename... Ts, typename C>
-auto pipenc::dispatch(C const& ctx, uv3 count, std::source_location) noexcept -> void requires dispatchable<F, C, uv3> {
-    impl->r->impl->commands.emplace_back([ctx = ctx, count]() mutable noexcept {
-        scheduler::sync_parallel(uzv3{count}, [&ctx](uzv3 px) noexcept {
-            if constexpr (std::invocable<decltype(F), C&, uv3, uv3>) F(ctx, uv3{px}, uv3{4u, 4u, 4u});
-            else F(ctx, uv3{px});
-        });
+template<auto F, typename... Ts, typename C, typename D>
+auto pipenc::dispatch(C const& ctx, D count, sl) noexcept -> void requires(workgroup<D> && dispatchable<F, C, D>) {
+    auto grid = [&] {
+        if constexpr (std::same_as<D, u32>) return uzv3{count, 1, 1};
+        else if constexpr (std::same_as<D, uv2>) return uzv3{count, 1};
+        else return uzv3{count};
+    }();
+    auto constexpr group = [] {
+        if constexpr (std::same_as<D, u32>) return 1u;
+        else if constexpr (std::same_as<D, uv2>) return uv2{8u, 8u};
+        else return uv3{4u, 4u, 4u};
+    }();
+    auto kernel = [ctx](uzv3 px) mutable noexcept {
+        auto id = [&] {
+            if constexpr (std::same_as<D, u32>) return u32(px[0]);
+            else return D{px};
+        }();
+        if constexpr (std::invocable<decltype(F), C&, D, D>) F(ctx, id, group);
+        else F(ctx, id);
+    };
+    impl->r->impl->commands.emplace_back([grid, kernel = std::move(kernel)]() mutable noexcept {
+        scheduler::sync_parallel(grid, std::move(kernel));
     });
 }
 

@@ -14,20 +14,18 @@ namespace {
 
 using Atmosphere_Spectrum = fm44;
 
-auto constexpr atmo_num_lambda = 16uz;
-auto constexpr atmo_lambda_min = 380.f;
-auto constexpr atmo_lambda_step = 25.f;
-auto constexpr transmittance_size = uv2{256u, 64u};
-auto constexpr scatter_size = uv2{32u, 32u};
-
-auto constexpr sun_omega = 6.86820329e-5f;
-
 auto constexpr atmo_lambda = Atmosphere_Spectrum{
     fv4{380.f, 405.f, 430.f, 455.f},
     fv4{480.f, 505.f, 530.f, 555.f},
     fv4{580.f, 605.f, 630.f, 655.f},
     fv4{680.f, 705.f, 730.f, 755.f},
 };
+auto constexpr atmo_num_lambda = 16uz;
+auto constexpr atmo_lambda_min = 380.f;
+auto constexpr atmo_lambda_step = 25.f;
+auto constexpr transmittance_size = uv2{256u, 64u};
+auto constexpr scatter_size = uv2{32u, 32u};
+auto constexpr sun_omega = 6.86820329e-5f;
 
 auto apply(auto f, auto const&... xs) noexcept -> Atmosphere_Spectrum {
     return {f(xs[0]...), f(xs[1]...), f(xs[2]...), f(xs[3]...)};
@@ -445,7 +443,6 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     auto trans_lut = buf<Atmosphere_Spectrum>{usize(core::prod(transmittance_size))};
     auto ms_lut = buf<Atmosphere_Spectrum>{usize(core::prod(scatter_size))};
 
-    auto enc = core::pipenc{recorder};
     auto atmo_ctx = Atmosphere_Context{
         trans_lut.ptr,
         ms_lut.ptr,
@@ -456,9 +453,6 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         Ozone_Medium{desc.ozone},
         desc.albedo,
     };
-    enc.dispatch<transmittance>(atmo_ctx, transmittance_size);
-    enc.dispatch<scatter>(atmo_ctx, scatter_size);
-
     auto b_ref = Blackbody_Spectrum{5778.f};
     auto b_cur = Blackbody_Spectrum{desc.temperature};
     auto ratio = [&](fv4 const& wl) noexcept {
@@ -491,14 +485,22 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         baked,
         lum.ptr,
     };
-    enc.dispatch<bake>(bake_ctx, desc.size);
+
+    {
+        auto enc = core::pipenc{recorder};
+        enc.dispatch<transmittance>(atmo_ctx, transmittance_size);
+        enc.barrier();
+        enc.dispatch<scatter>(atmo_ctx, scatter_size);
+        enc.barrier();
+        enc.dispatch<bake>(bake_ctx, desc.size);
+    }
 
     sky.update(VK_FORMAT_R32_SFLOAT, {desc.size, u32(atmo_num_lambda)}, recorder);
     core::memonc{recorder}.copy(baked, sky);
 
     auto weights = buf<f32>{usize(core::prod(desc.size))};
     auto weight_ctx = Weight_Context{lum.ptr, weights.ptr, desc.size};
-    enc.dispatch<weight>(weight_ctx, desc.size);
+    core::pipenc{recorder}.dispatch<weight>(weight_ctx, desc.size);
     distr.update(recorder, std::move(weights), desc.size);
 
     recorder.retain(

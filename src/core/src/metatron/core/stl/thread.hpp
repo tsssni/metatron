@@ -129,8 +129,7 @@ struct thread_list final {
     std::vector<T> items;
 
     template<std::invocable F>
-    requires std::same_as<std::invoke_result_t<F>, T>
-    thread_list(F&& f) noexcept {
+    thread_list(F&& f) noexcept requires std::same_as<std::invoke_result_t<F>, T> {
         items.reserve(scheduler::size());
         for (auto i = 0uz; i < scheduler::size(); ++i)
             items.emplace_back(f());

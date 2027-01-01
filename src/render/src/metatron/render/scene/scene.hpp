@@ -41,8 +41,7 @@ struct Scene final {
 
     auto layer() const noexcept -> u32;
     template<typename... Ts>
-    requires(sizeof...(Ts) > 0)
-    auto layer() const noexcept -> u32;
+    auto layer() const noexcept -> u32 requires(sizeof...(Ts) > 0);
     auto hook(u32 layer, Hook cb) noexcept -> void;
     auto load(core::path const& path, std::span<Record const> extra = {}) noexcept -> void;
     auto parse(u32 layer, External const& ext = {}) noexcept -> void;
@@ -54,20 +53,16 @@ struct Scene final {
     auto construct(std::string_view entity, Args&&... args) noexcept -> void;
 
     template<typename T>
-    requires(!core::polymorphic<T>)
-    auto host() const noexcept -> std::span<T>;
+    auto host() const noexcept -> std::span<T> requires(!core::polymorphic<T>);
     template<typename T>
-    requires(!core::polymorphic<T>)
-    auto host(std::string_view entity) const noexcept -> T*;
+    auto host(std::string_view entity) const noexcept -> T* requires(!core::polymorphic<T>);
     template<core::polymorphic P>
     auto host(std::string_view entity) const noexcept -> P;
 
     template<typename T>
-    requires(!core::polymorphic<T>)
-    auto device() const noexcept -> core::span<twinv<T>>;
+    auto device() const noexcept -> core::span<twinv<T>> requires(!core::polymorphic<T>);
     template<typename T>
-    requires(!core::polymorphic<T>)
-    auto device(std::string_view entity) const noexcept -> T*;
+    auto device(std::string_view entity) const noexcept -> T* requires(!core::polymorphic<T>);
     template<core::polymorphic P>
     auto device(std::string_view entity) const noexcept -> P;
 
@@ -303,8 +298,7 @@ auto Scene::bind(auto... args) noexcept -> bool {
 }
 
 template<typename... Ts>
-requires(sizeof...(Ts) > 0)
-auto Scene::layer() const noexcept -> u32 {
+auto Scene::layer() const noexcept -> u32 requires(sizeof...(Ts) > 0) {
     auto max_layer = 0u;
     ([&] {
         auto id = std::type_index{typeid(Ts)};
@@ -371,16 +365,14 @@ auto Scene::construct(std::string_view entity, Args&&... args) noexcept -> void 
 }
 
 template<typename T>
-requires(!core::polymorphic<T>)
-auto Scene::host() const noexcept -> std::span<T> {
+auto Scene::host() const noexcept -> std::span<T> requires(!core::polymorphic<T>) {
     auto* p = pool<T>();
     if (!p) return {};
     return {p->host, p->alive.size()};
 }
 
 template<typename T>
-requires(!core::polymorphic<T>)
-auto Scene::host(std::string_view entity) const noexcept -> T* {
+auto Scene::host(std::string_view entity) const noexcept -> T* requires(!core::polymorphic<T>) {
     auto* p = pool<T>();
     if (!p) return nullptr;
     auto it = p->indices.find(entity);
@@ -403,16 +395,14 @@ auto Scene::host(std::string_view entity) const noexcept -> P {
 }
 
 template<typename T>
-requires(!core::polymorphic<T>)
-auto Scene::device() const noexcept -> core::span<twinv<T>> {
+auto Scene::device() const noexcept -> core::span<twinv<T>> requires(!core::polymorphic<T>) {
     auto* p = pool<T>();
     if (!p) return {};
     return {twinv<T>{p->storage.ptr}, p->alive.size()};
 }
 
 template<typename T>
-requires(!core::polymorphic<T>)
-auto Scene::device(std::string_view entity) const noexcept -> T* {
+auto Scene::device(std::string_view entity) const noexcept -> T* requires(!core::polymorphic<T>) {
     auto* p = pool<T>();
     if (!p) return nullptr;
     auto it = p->indices.find(entity);

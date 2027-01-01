@@ -10,9 +10,12 @@ using mtlctx = context::contents;
 struct recorder::contents final {
     queue* q = nullptr;
     MTL::CommandBuffer* cmd = nullptr;
+    MTL::Fence* fence = nullptr;
+    std::vector<MTL::CommandBuffer*> pending{};
     std::vector<function<void() noexcept>> retained{};
 
     ~contents() noexcept;
+    auto reset() noexcept -> void;
 };
 
 namespace mtlcmd {

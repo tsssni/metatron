@@ -10,4 +10,6 @@ pipenc::pipenc(recorder& r) noexcept
 
 pipenc::~pipenc() noexcept = default;
 
+auto pipenc::barrier() noexcept -> void {}
+
 }

@@ -80,21 +80,20 @@ concept dispatchable = array<
     auto (*)(C&, D, D) noexcept -> void
 >::template contains<decltype(F)>;
 
+template<typename D>
+concept workgroup = array<u32, uv2, uv3>::contains<D>;
+
 struct pipenc final {
+    using sl = std::source_location;
     struct contents;
     std::unique_ptr<contents> impl;
 
     pipenc(recorder& r) noexcept;
     ~pipenc() noexcept;
 
-    template<auto F, typename... Ts, typename C>
-    auto dispatch(C const& ctx, u32 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, u32>;
-
-    template<auto F, typename... Ts, typename C>
-    auto dispatch(C const& ctx, uv2 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, uv2>;
-
-    template<auto F, typename... Ts, typename C>
-    auto dispatch(C const& ctx, uv3 count, std::source_location loc = std::source_location::current()) noexcept -> void requires dispatchable<F, C, uv3>;
+    auto barrier() noexcept -> void;
+    template<auto F, typename... Ts, typename C, typename D>
+    auto dispatch(C const& ctx, D count, sl loc = sl::current()) noexcept -> void requires(workgroup<D> && dispatchable<F, C, D>);
 };
 
 }

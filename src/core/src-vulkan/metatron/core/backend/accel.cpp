@@ -494,7 +494,15 @@ auto tlas::operator()(Ray const&, fv2 const&, u8, bool) const noexcept -> hit {
 accelenc::accelenc(recorder& r) noexcept
 : impl(std::make_unique<contents>(&r)) {}
 
-accelenc::~accelenc() noexcept = default;
+accelenc::~accelenc() noexcept {
+    vkcmd::barrier(
+        impl->r->impl->cmd,
+        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
+        VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
+        VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_MEMORY_READ_BIT
+    );
+}
 
 auto accelenc::build(blas target) noexcept -> void {
     auto& ctx = *context::instance().impl;
@@ -530,12 +538,6 @@ auto accelenc::build(blas target) noexcept -> void {
     };
     auto* range_ptr = &e->range;
     vkCmdBuildAccelerationStructuresKHR(cmd, 1, &bi, &range_ptr);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
-        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR,
-        VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR
-    );
     auto sbda = scratch.bda;
     vkcmd::retain(*impl->r, [sbda]() noexcept { vkbuf::free(sbda); });
 }
@@ -560,12 +562,6 @@ auto accelenc::build(tlas target) noexcept -> void {
     };
     auto* range_ptr = &e->range;
     vkCmdBuildAccelerationStructuresKHR(cmd, 1, &bi, &range_ptr);
-    vkcmd::barrier(
-        cmd,
-        VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
-        VK_PIPELINE_STAGE_2_RAY_TRACING_SHADER_BIT_KHR | VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT,
-        VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_MEMORY_READ_BIT
-    );
     auto sbda = scratch.bda;
     vkcmd::retain(*impl->r, [sbda]() noexcept { vkbuf::free(sbda); });
 }

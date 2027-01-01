@@ -16,7 +16,6 @@ struct memonc final {
     auto copy(contiguous auto src, tiled auto const& dst, u32 mip = 0) noexcept -> void;
     auto copy(tiled auto const& src, contiguous auto dst, u32 mip = 0) noexcept -> void;
     auto copy(tiled auto const& src, tiled auto const& dst, u32 mip = 0) noexcept -> void;
-
     auto generate_mipmap(filterable auto const& img) noexcept -> void;
     template<heap dst = heap::device>
     auto synchronize(dual auto target) noexcept -> void requires(dst == heap::device || dst == heap::host);

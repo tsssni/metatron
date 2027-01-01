@@ -2,7 +2,6 @@
 #include <metatron/core/stl/chrono.hpp>
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/thread.hpp>
-#include <dispatch/dispatch.h>
 #include <algorithm>
 #include <cstring>
 #include <filesystem>
@@ -10,6 +9,25 @@
 #include <vector>
 
 namespace mttr::core {
+
+namespace {
+
+struct loaded final {
+    MTL::Library* lib = nullptr;
+    MTL::Function* fn = nullptr;
+    u32 sbt = 0;
+
+    auto release() noexcept -> void;
+};
+
+auto loaded::release() noexcept -> void {
+    if (fn) fn->release();
+    if (lib) lib->release();
+    fn = nullptr;
+    lib = nullptr;
+}
+
+}
 
 context::contents::contents() noexcept {
     auto pool = mtl::autorelease{};
@@ -24,70 +42,69 @@ context::contents::contents() noexcept {
 }
 
 context::contents::~contents() noexcept {
+    if (!device) return;
     auto pool = mtl::autorelease{};
-    if (device) {
-        if (cache) {
-            auto dir = filesystem::instance().cache;
-            if (!dir.empty()) {
-                std::filesystem::create_directories(dir);
-                auto path = (dir / "pipeline.mtlarc").string();
-                auto* url = NS::URL::fileURLWithPath(NS::String::string(path.c_str(), NS::UTF8StringEncoding));
-                auto* err = (NS::Error*)nullptr;
-                cache->serializeToURL(url, &err);
-            }
+    if (cache) {
+        auto dir = filesystem::instance().cache;
+        if (!dir.empty()) {
+            std::filesystem::create_directories(dir);
+            auto path = (dir / "pipeline.mtlarc").string();
+            auto* url = NS::URL::fileURLWithPath(NS::String::string(path.c_str(), NS::UTF8StringEncoding));
+            auto* err = (NS::Error*)nullptr;
+            cache->serializeToURL(url, &err);
         }
-        for (auto& [_, p] : raygens) {
-            if (p.vft) {
-                remove(p.vft);
-                p.vft->release();
-            }
-            if (p.ift) {
-                remove(p.ift);
-                p.ift->release();
-            }
-            if (p.pipeline) p.pipeline->release();
-        }
-        for (auto& [_, p] : kernels)
-            if (p.pipeline) p.pipeline->release();
-        raygens.clear();
-        kernels.clear();
-
-        mtlacc::clear(*this);
-        mtlimg::clear(*this);
-        mtlbuf::clear(*this);
-
-        auto release_buf = [&](MTL::Buffer*& buf) {
-            if (!buf) return;
-            remove(buf);
-            buf->release();
-            buf = nullptr;
-        };
-        release_buf(heap_buf);
-        release_buf(sampled_buf);
-        release_buf(storage_buf);
-        release_buf(tlas_buf);
-        release_buf(records_buf);
-        sampled_ids = nullptr;
-        storage_ids = nullptr;
-        tlas_ids = nullptr;
-        records = nullptr;
-
-        if (sampler) {
-            sampler->release();
-            sampler = nullptr;
-        }
-        if (cache) {
-            cache->release();
-            cache = nullptr;
-        }
-        if (residency) {
-            residency->endResidency();
-            residency->release();
-            residency = nullptr;
-        }
-        device->release();
-        device = nullptr;
     }
+    for (auto& [_, p] : raygens) {
+        if (p.vft) {
+            remove(p.vft);
+            p.vft->release();
+        }
+        if (p.ift) {
+            remove(p.ift);
+            p.ift->release();
+        }
+        if (p.pipeline) p.pipeline->release();
+    }
+    for (auto& [_, p] : kernels)
+        if (p.pipeline) p.pipeline->release();
+    raygens.clear();
+    kernels.clear();
+
+    mtlacc::clear(*this);
+    mtlimg::clear(*this);
+    mtlbuf::clear(*this);
+
+    auto release_buf = [&](MTL::Buffer*& buf) {
+        if (!buf) return;
+        remove(buf);
+        buf->release();
+        buf = nullptr;
+    };
+    release_buf(heap_buf);
+    release_buf(sampled_buf);
+    release_buf(storage_buf);
+    release_buf(tlas_buf);
+    release_buf(records_buf);
+    sampled_ids = nullptr;
+    storage_ids = nullptr;
+    tlas_ids = nullptr;
+    records = nullptr;
+
+    if (sampler) {
+        sampler->release();
+        sampler = nullptr;
+    }
+    if (cache) {
+        cache->release();
+        cache = nullptr;
+    }
+    if (residency) {
+        residency->endResidency();
+        residency->release();
+        residency = nullptr;
+    }
+    device->release();
+    device = nullptr;
 }
 
 auto context::contents::add(MTL::Allocation const* alloc) noexcept -> void {
@@ -190,27 +207,20 @@ auto context::contents::init_pipelines() noexcept -> void {
     auto clock = timer{};
     auto archives = archive::all();
 
-    struct loaded final {
-        MTL::Library* lib = nullptr;
-        MTL::Function* fn = nullptr;
-        u32 sbt = 0;
-
-        auto release() noexcept -> void {
-            if (fn) fn->release();
-            if (lib) lib->release();
-            fn = nullptr;
-            lib = nullptr;
-        }
-    };
+    auto* opts = MTL::CompileOptions::alloc()->init();
+    opts->setLanguageVersion(MTL::LanguageVersion3_2);
+    opts->setMathMode(MTL::MathModeFast);
 
     auto load_entry = [&](archive::entry const& e) noexcept -> loaded {
         if (e.code.empty()) return {};
-        auto* data = dispatch_data_create(e.code.data(), e.code.size(), nullptr, DISPATCH_DATA_DESTRUCTOR_DEFAULT);
+        auto src = std::string{(char const*)e.code.data(), e.code.size()};
         auto* err = (NS::Error*)nullptr;
-        auto* lib = mtl::check(device->newLibrary(data, &err), err, "metal library");
-        dispatch_release(data);
-
-        auto* fn = mtl::check(lib->newFunction(MTLSTR("main")), "metal entry function");
+        auto* lib = mtl::check(
+            device->newLibrary(NS::String::string(src.c_str(), NS::UTF8StringEncoding), opts, &err),
+            err, std::format("metal library {}", e.key)
+        );
+        auto* names = lib->functionNames();
+        auto* fn = mtl::check(lib->newFunction(names->object<NS::String>(0)), "metal entry function");
         return {lib, fn, e.sbt};
     };
 
@@ -258,11 +268,14 @@ auto context::contents::init_pipelines() noexcept -> void {
 
         std::ranges::stable_sort(rgs, [](auto* a, auto* b) { return a->deps.size() > b->deps.size(); });
         auto idx = vis_loaded.size();
-        auto vis = std::vector<loaded>(vis_entries.size());
-        for (auto* v : vis_entries) {
-            if (v->sbt >= vis.size()) vis.resize(v->sbt + 1uz);
+        auto max_sbt = 0uz;
+        for (auto* v : vis_entries) max_sbt = std::max(max_sbt, usize(v->sbt) + 1uz);
+        auto vis = std::vector<loaded>(max_sbt);
+        scheduler::sync_parallel(uzv1{vis_entries.size()}, [&](uzv1 id) {
+            auto pool = mtl::autorelease{};
+            auto* v = vis_entries[id[0]];
             vis[v->sbt] = load_entry(*v);
-        }
+        });
         vis_loaded.push_back(std::move(vis));
 
         for (auto* rg : rgs) tasks.emplace_back([&, rg, idx]() noexcept {
@@ -382,6 +395,7 @@ auto context::contents::init_pipelines() noexcept -> void {
         for (auto& v : vis) v.release();
     for (auto& a : anys) a.release();
     for (auto& it : intrs) it.release();
+    opts->release();
     log.finish();
 }
 

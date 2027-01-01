@@ -227,9 +227,8 @@ auto unmap(u64 addr) noexcept -> u64 {
     return s.bda;
 }
 
-auto free(u64 addr, heap h) noexcept -> void {
+auto free(mtlctx& ctx, u64 addr, heap h) noexcept -> void {
     if (addr == 0) return;
-    auto& ctx = *context::instance().impl;
     auto& p = *ctx.buffers;
     auto [c, idx, off] = p.find(addr, h == heap::host);
     if (!c) abort("freeing unknown metal buffer: {:#x}", addr);
@@ -240,6 +239,10 @@ auto free(u64 addr, heap h) noexcept -> void {
         return;
     }
     c->put(off);
+}
+
+auto free(u64 addr, heap h) noexcept -> void {
+    free(*context::instance().impl, addr, h);
 }
 
 auto locate(u64 addr, heap h) noexcept -> slice {

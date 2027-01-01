@@ -5,7 +5,7 @@
 #include <metatron/core/stl/filesystem.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <ktx.h>
-#include <memory>
+#include <cstring>
 
 namespace mttr::render {
 
@@ -44,14 +44,18 @@ auto load(core::recorder& r, std::string_view path, ft2& dst) noexcept -> void {
     if (!core::img::support(VkFormat(tex->vkFormat)))
         core::abort("unsupported ktx2 format {} in {}", u32(tex->vkFormat), path);
     dst.update(VkFormat(tex->vkFormat), uv3{tex->baseWidth, tex->baseHeight, tex->numLevels}, r);
+    auto total = ktxTexture_GetDataSize(ktxTexture(tex));
+    auto stage = hsb<byte>{total};
+    std::memcpy(stage.ptr, tex->pData, total);
     auto enc = core::memonc{r};
     for (auto m = 0u; m < tex->numLevels; ++m) {
         auto offset = usize{0};
         ktxTexture_GetImageOffset(ktxTexture(tex), m, 0, 0, &offset);
         auto sz = ktxTexture_GetImageSize(ktxTexture(tex), m) * core::max(1u, tex->baseDepth >> m);
-        enc.copy(core::span{bufv<byte>{(byte*)tex->pData + offset}, sz}, dst, m);
+        enc.copy(core::span{hsbv<byte>{stage.ptr + offset}, sz}, dst, m);
     }
-    r.retain(std::unique_ptr<ktxTexture2, auto (*)(ktxTexture2*)->void>(tex, [](ktxTexture2* p) { ktxTexture_Destroy(ktxTexture(p)); }));
+    r.retain(std::move(stage));
+    ktxTexture_Destroy(ktxTexture(tex));
 }
 
 }

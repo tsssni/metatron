@@ -104,8 +104,10 @@ auto Piecewise_Distribution::update(recorder& recorder, buf<f32> weights, uv2 ex
     auto enc = pipenc{recorder};
     auto rctx = Row_Context{table.ptr, pdfs.ptr, row_avg.ptr, size};
     enc.dispatch<row>(rctx, size[1]);
+    enc.barrier();
     auto mctx = Marginal_Context{table.ptr, row_avg.ptr, size[1]};
     enc.dispatch<marginal>(mctx, 1u);
+    enc.barrier();
     auto sctx = Scale_Context{pdfs.ptr, row_avg.ptr, size};
     enc.dispatch<scale>(sctx, size);
     recorder.retain(std::move(row_avg));

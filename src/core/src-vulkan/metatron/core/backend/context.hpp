@@ -8,12 +8,9 @@
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/stl/print.hpp>
 #include <vk_mem_alloc.h>
-#include <atomic>
-#include <memory>
 #include <mutex>
 #include <string>
 #include <unordered_map>
-#include <vector>
 
 namespace mttr::core {
 
@@ -41,10 +38,8 @@ struct context::contents final {
     VkPhysicalDeviceRayTracingPipelinePropertiesKHR rt_props{};
 
     u32 queue_family = maxv<u32>;
-    u32 queue_count = 0;
-    std::vector<VkQueue> queues{};
-    std::vector<std::unique_ptr<std::mutex>> qutexes{};
-    std::atomic<u32> next_queue{0};
+    VkQueue queue = VK_NULL_HANDLE;
+    std::mutex qutex{};
     usize vram_size = 0;
     u32 sampled_cap = 0;
     u32 storage_cap = 0;

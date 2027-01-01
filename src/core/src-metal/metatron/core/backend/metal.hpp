@@ -11,10 +11,12 @@ struct autorelease final {
     NS::AutoreleasePool* pool = NS::AutoreleasePool::alloc()->init();
 
     autorelease() noexcept = default;
-    ~autorelease() noexcept { pool->release(); }
+    ~autorelease() noexcept;
     autorelease(autorelease const&) = delete;
     auto operator=(autorelease const&) -> autorelease& = delete;
 };
+
+inline autorelease::~autorelease() noexcept { pool->release(); }
 
 struct alignas(8) heap_table final {
     u64 sampled = 0;

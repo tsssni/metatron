@@ -13,16 +13,21 @@ auto subgroup::size() noexcept -> u32 {
 pipenc::pipenc(recorder& r) noexcept
 : impl(std::make_unique<contents>(&r, nullptr)) {
     auto pool = mtl::autorelease{};
-    impl->enc = mtl::check(r.impl->cmd->computeCommandEncoder(), "metal compute command encoder");
+    impl->enc = mtl::check(r.impl->cmd->computeCommandEncoder(MTL::DispatchTypeConcurrent), "metal compute command encoder");
     impl->enc->retain();
+    impl->enc->waitForFence(r.impl->fence);
     impl->enc->setBuffer(context::instance().impl->heap_buf, 0, 0);
 }
 
 pipenc::~pipenc() noexcept {
-    if (impl && impl->enc) {
-        impl->enc->endEncoding();
-        impl->enc->release();
-    }
+    if (!impl || !impl->enc) return;
+    impl->enc->updateFence(impl->r->impl->fence);
+    impl->enc->endEncoding();
+    impl->enc->release();
+}
+
+auto pipenc::barrier() noexcept -> void {
+    impl->enc->memoryBarrier(MTL::BarrierScopeBuffers | MTL::BarrierScopeTextures);
 }
 
 namespace mtlpip {
@@ -49,7 +54,6 @@ auto dispatch(pipenc::contents& p, std::string_view key, void const* data, usize
             MTL::Size::Make(gx, gy, gz),
             MTL::Size::Make(k.local_size[0], k.local_size[1], k.local_size[2])
         );
-        enc->memoryBarrier(MTL::BarrierScopeBuffers | MTL::BarrierScopeTextures);
         return;
     }
 
@@ -62,7 +66,6 @@ auto dispatch(pipenc::contents& p, std::string_view key, void const* data, usize
             MTL::Size::Make(count[0], count[1], count[2]),
             MTL::Size::Make(rg.local_size[0], rg.local_size[1], rg.local_size[2])
         );
-        enc->memoryBarrier(MTL::BarrierScopeBuffers | MTL::BarrierScopeTextures);
         return;
     }
 

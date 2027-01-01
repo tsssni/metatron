@@ -631,23 +631,30 @@ Emitter::Emitter(
 
     auto init_ctx = Init_Context{lights.buffer, bounds, scene, active, alive, n};
     enc.dispatch<init>(init_ctx, aligned);
+    enc.barrier();
 
     auto morton_ctx = Morton_Context{bounds, scene, active, alive, keys, nodes.buffer, counter};
     enc.dispatch<morton>(morton_ctx, n);
+    enc.barrier();
 
     auto radix_ctx = Radix_Context{alive, keys, kezs, hist, tiles, 0u};
     for (auto pass = 0u; pass < 8u; ++pass) {
         radix_ctx.shift = 32u + pass * 4u;
         enc.dispatch<histogram>(radix_ctx, aligned);
+        enc.barrier();
         enc.dispatch<scan>(radix_ctx, w);
+        enc.barrier();
         enc.dispatch<scatter>(radix_ctx, aligned);
+        enc.barrier();
         std::swap(radix_ctx.keys, radix_ctx.kezs);
     }
 
     auto build_ctx = Build_Context{bounds, alive, radix_ctx.keys, nodes.buffer, parents, clusters, states, counter};
     enc.dispatch<leaf>(build_ctx, n);
+    enc.barrier();
     if (w > 1u) enc.dispatch<build>(build_ctx, aligned);
     else enc.dispatch<scalar>(build_ctx, n);
+    enc.barrier();
 
     auto trail_ctx = Trail_Context{alive, nodes.buffer, parents, trails.buffer};
     enc.dispatch<trail>(trail_ctx, n);

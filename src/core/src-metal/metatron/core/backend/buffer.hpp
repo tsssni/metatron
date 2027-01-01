@@ -24,6 +24,7 @@ auto clear(mtlctx& ctx) noexcept -> void;
 auto create(mtlctx& ctx, usize size, usize alignment, heap h) noexcept -> slice;
 auto create(usize size, usize alignment, heap h) noexcept -> slice;
 auto alloc(usize size, usize alignment, heap h) noexcept -> void*;
+auto free(mtlctx& ctx, u64 addr, heap h = heap::device) noexcept -> void;
 auto free(u64 addr, heap h = heap::device) noexcept -> void;
 auto map(u64 addr) noexcept -> void*;
 auto unmap(u64 addr) noexcept -> u64;

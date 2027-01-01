@@ -10,107 +10,13 @@ namespace mttr::core {
 struct timeline::contents final {
     VkSemaphore semaphore = VK_NULL_HANDLE;
 
-    ~contents() noexcept {
-        if (semaphore) vkDestroySemaphore(context::instance().impl->device, semaphore, nullptr);
-    }
-};
-
-struct queue::contents final {
-    struct lane final {
-        VkCommandPool pool = VK_NULL_HANDLE;
-        std::vector<VkCommandBuffer> free{};
-        std::vector<VkCommandBuffer> used{};
-    };
-
-    u32 q_idx = 0;
-    std::mutex mutex{};
-    std::vector<std::unique_ptr<lane>> lanes{};
-    std::vector<usize> idle{};
-    std::vector<function<void() noexcept>> retained{};
-
-    contents() noexcept;
     ~contents() noexcept;
-
-    auto reset() noexcept -> void;
-    auto acquire() noexcept -> std::tuple<usize, VkCommandBuffer>;
-    auto release(usize idx, VkCommandBuffer cmd) noexcept -> void;
 };
 
-queue::contents::contents() noexcept {
-    auto& ctx = *context::instance().impl;
-    q_idx = ctx.next_queue.fetch_add(1u, std::memory_order::relaxed) % ctx.queue_count;
-}
+struct queue::contents final {};
 
-queue::contents::~contents() noexcept {
-    auto& ctx = *context::instance().impl;
-    auto qlock = std::unique_lock{*ctx.qutexes[q_idx]};
-    check(vkQueueWaitIdle(ctx.queues[q_idx]));
-    qlock.unlock();
-    reset();
-    for (auto& l : lanes) vkDestroyCommandPool(ctx.device, l->pool, nullptr);
-}
-
-auto queue::contents::reset() noexcept -> void {
-    auto& ctx = *context::instance().impl;
-    auto lock = std::unique_lock{mutex};
-    for (auto& l : lanes) {
-        check(vkResetCommandPool(ctx.device, l->pool, 0));
-        l->free.insert(l->free.end(), l->used.begin(), l->used.end());
-        l->used.clear();
-    }
-    auto trash = std::exchange(retained, {});
-    lock.unlock();
-
-    for (auto& fn : trash)
-        if (fn) fn();
-}
-
-auto queue::contents::acquire() noexcept -> std::tuple<usize, VkCommandBuffer> {
-    auto& ctx = *context::instance().impl;
-    auto lock = std::unique_lock{mutex};
-    auto idx = 0uz;
-    if (!idle.empty()) {
-        idx = idle.back();
-        idle.pop_back();
-    } else {
-        auto l = std::make_unique<lane>();
-        auto pi = VkCommandPoolCreateInfo{
-            .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
-            .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
-            .queueFamilyIndex = ctx.queue_family,
-        };
-        check(vkCreateCommandPool(ctx.device, &pi, nullptr, &l->pool));
-        idx = lanes.size();
-        lanes.push_back(std::move(l));
-    }
-    auto* lp = lanes[idx].get();
-    lock.unlock();
-
-    auto cmd = VkCommandBuffer{VK_NULL_HANDLE};
-    if (!lp->free.empty()) {
-        cmd = lp->free.back();
-        lp->free.pop_back();
-    } else {
-        auto ai = VkCommandBufferAllocateInfo{
-            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
-            .commandPool = lp->pool,
-            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
-            .commandBufferCount = 1,
-        };
-        check(vkAllocateCommandBuffers(ctx.device, &ai, &cmd));
-    }
-    auto bi = VkCommandBufferBeginInfo{
-        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
-        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
-    };
-    check(vkBeginCommandBuffer(cmd, &bi));
-    return {idx, cmd};
-}
-
-auto queue::contents::release(usize idx, VkCommandBuffer cmd) noexcept -> void {
-    auto lock = std::scoped_lock{mutex};
-    lanes[idx]->used.push_back(cmd);
-    idle.push_back(idx);
+timeline::contents::~contents() noexcept {
+    if (semaphore) vkDestroySemaphore(context::instance().impl->device, semaphore, nullptr);
 }
 
 namespace vkcmd {
@@ -143,11 +49,26 @@ auto barrier(
 
 }
 
-recorder::contents::~contents() noexcept {
-    for (auto& fn : retained)
+auto recorder::contents::reset() noexcept -> void {
+    auto& ctx = *context::instance().impl;
+    if (pool && cursor > 0) {
+        check(vkResetCommandPool(ctx.device, pool, 0));
+        cursor = 0;
+    }
+    auto trash = std::exchange(retained, {});
+    for (auto& fn : trash)
         if (fn) fn();
-    retained.clear();
-    if (cmd && q) q->impl->release(lane, cmd);
+}
+
+recorder::contents::~contents() noexcept {
+    auto& ctx = *context::instance().impl;
+    if (cursor > 0) {
+        auto qlock = std::scoped_lock{ctx.qutex};
+        check(vkQueueWaitIdle(ctx.queue));
+    }
+    cmd = VK_NULL_HANDLE;
+    reset();
+    if (pool) vkDestroyCommandPool(ctx.device, pool, nullptr);
 }
 
 timeline::timeline() noexcept
@@ -201,26 +122,53 @@ queue::~queue() noexcept = default;
 queue::queue(queue&&) noexcept = default;
 auto queue::operator=(queue&&) noexcept -> queue& = default;
 
-auto queue::reset() noexcept -> void {
-    impl->reset();
-}
-
-recorder::recorder(queue* q, timelines&& ts) noexcept
+recorder::recorder(queue* q) noexcept
 : impl(std::make_unique<contents>()) {
-    auto [lane, cmd] = q->impl->acquire();
+    auto& ctx = *context::instance().impl;
+    auto pi = VkCommandPoolCreateInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO,
+        .flags = VK_COMMAND_POOL_CREATE_TRANSIENT_BIT,
+        .queueFamilyIndex = ctx.queue_family,
+    };
+    check(vkCreateCommandPool(ctx.device, &pi, nullptr, &impl->pool));
     impl->q = q;
-    impl->lane = lane;
-    impl->cmd = cmd;
-    impl->waits = std::move(ts);
 }
 
 recorder::~recorder() noexcept = default;
 recorder::recorder(recorder&&) noexcept = default;
 auto recorder::operator=(recorder&&) noexcept -> recorder& = default;
 
+auto recorder::reset() noexcept -> void {
+    impl->reset();
+}
+
+auto recorder::begin(timelines&& ts) noexcept -> void {
+    auto& ctx = *context::instance().impl;
+    auto cmd = VkCommandBuffer{VK_NULL_HANDLE};
+    if (impl->cursor < impl->cmds.size()) {
+        cmd = impl->cmds[impl->cursor++];
+    } else {
+        auto ai = VkCommandBufferAllocateInfo{
+            .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO,
+            .commandPool = impl->pool,
+            .level = VK_COMMAND_BUFFER_LEVEL_PRIMARY,
+            .commandBufferCount = 1,
+        };
+        check(vkAllocateCommandBuffers(ctx.device, &ai, &cmd));
+        impl->cmds.push_back(cmd);
+        ++impl->cursor;
+    }
+    auto bi = VkCommandBufferBeginInfo{
+        .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
+        .flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT,
+    };
+    check(vkBeginCommandBuffer(cmd, &bi));
+    impl->cmd = cmd;
+    impl->waits = std::move(ts);
+}
+
 auto recorder::submit(timelines&& ts) noexcept -> void {
     auto& ctx = *context::instance().impl;
-    auto& q = *impl->q->impl;
     check(vkEndCommandBuffer(impl->cmd));
 
     auto wis = std::vector<VkSemaphoreSubmitInfo>{};
@@ -257,16 +205,12 @@ auto recorder::submit(timelines&& ts) noexcept -> void {
         .pSignalSemaphoreInfos = sis.data(),
     };
 
-    auto qlock = std::unique_lock{*ctx.qutexes[q.q_idx]};
-    check(vkQueueSubmit2(ctx.queues[q.q_idx], 1, &si, VK_NULL_HANDLE));
+    auto qlock = std::unique_lock{ctx.qutex};
+    check(vkQueueSubmit2(ctx.queue, 1, &si, VK_NULL_HANDLE));
     qlock.unlock();
 
-    auto cmd = std::exchange(impl->cmd, VK_NULL_HANDLE);
-    auto lock = std::unique_lock{q.mutex};
-    q.lanes[impl->lane]->used.push_back(cmd);
-    for (auto& fn : impl->retained) q.retained.push_back(std::move(fn));
-    impl->retained.clear();
-    q.idle.push_back(impl->lane);
+    impl->waits.clear();
+    impl->cmd = VK_NULL_HANDLE;
 }
 
 }

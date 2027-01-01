@@ -2,6 +2,7 @@
 #include <metatron/core/backend/context.hpp>
 #include <metatron/core/stl/thread.hpp>
 #include <atomic>
+#include <utility>
 
 namespace mttr::core {
 
@@ -54,21 +55,28 @@ queue::~queue() noexcept = default;
 queue::queue(queue&&) noexcept = default;
 auto queue::operator=(queue&&) noexcept -> queue& = default;
 
-auto queue::reset() noexcept -> void {}
-
-recorder::recorder(queue* q, timelines&& ts) noexcept
-: impl(std::make_unique<contents>(q, std::move(ts))) {}
+recorder::recorder(queue* q) noexcept
+: impl(std::make_unique<contents>(q)) {}
 
 recorder::~recorder() noexcept = default;
 recorder::recorder(recorder&&) noexcept = default;
 auto recorder::operator=(recorder&&) noexcept -> recorder& = default;
 
+auto recorder::reset() noexcept -> void {
+    impl->retained.clear();
+}
+
+auto recorder::begin(timelines&& ts) noexcept -> void {
+    impl->waits = std::move(ts);
+}
+
 auto recorder::submit(timelines&& ts) noexcept -> void {
-    auto c = std::move(*impl);
-    for (auto [t, count] : c.waits) t->wait(count);
-    for (auto& cmd : c.commands) cmd();
+    auto waits = std::exchange(impl->waits, {});
+    auto commands = std::exchange(impl->commands, {});
+    auto retained = std::exchange(impl->retained, {});
+    for (auto [t, count] : waits) t->wait(count);
+    for (auto& cmd : commands) cmd();
     for (auto [t, count] : ts) t->signal(count);
-    c.retained.clear();
 }
 
 }

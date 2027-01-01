@@ -10,13 +10,14 @@ memonc::memonc(recorder& r) noexcept
     auto pool = mtl::autorelease{};
     impl->enc = mtl::check(r.impl->cmd->blitCommandEncoder(), "metal blit command encoder");
     impl->enc->retain();
+    impl->enc->waitForFence(r.impl->fence);
 }
 
 memonc::~memonc() noexcept {
-    if (impl && impl->enc) {
-        impl->enc->endEncoding();
-        impl->enc->release();
-    }
+    if (!impl || !impl->enc) return;
+    impl->enc->updateFence(impl->r->impl->fence);
+    impl->enc->endEncoding();
+    impl->enc->release();
 }
 
 namespace mtlmem {

@@ -60,8 +60,8 @@ auto tlas::data::release(mtlctx& ctx) noexcept -> void {
         desc->release();
         desc = nullptr;
     }
-    if (inst_bda) mtlbuf::free(inst_bda);
-    if (records_bda) mtlbuf::free(records_bda);
+    if (inst_bda) mtlbuf::free(ctx, inst_bda);
+    if (records_bda) mtlbuf::free(ctx, records_bda);
     inst_bda = 0;
     records_bda = 0;
     scratch_size = 0;
@@ -301,12 +301,11 @@ auto tlas::update(std::span<instance const> instances) noexcept -> void {
         if (inserted) blas_list.push_back(be->handle);
         auto [_, blas_idx] = *it;
 
-        auto opts = MTL::AccelerationStructureInstanceOptions{0}
-            | MTL::AccelerationStructureInstanceOptionDisableTriangleCulling
-            | MTL::AccelerationStructureInstanceOptionTriangleFrontFacingWindingCounterClockwise;
-        opts |= in.intersect == 0
+        auto culling = MTL::AccelerationStructureInstanceOptionDisableTriangleCulling;
+        auto opaque = in.intersect == 0
             ? MTL::AccelerationStructureInstanceOptionOpaque
             : MTL::AccelerationStructureInstanceOptionNonOpaque;
+        auto opts = culling | opaque;
 
         auto m = transpose(matrix<f32, 3, 4>{in.transform});
         auto inst = MTL::AccelerationStructureUserIDInstanceDescriptor{
@@ -354,13 +353,14 @@ accelenc::accelenc(recorder& r) noexcept
     auto pool = mtl::autorelease{};
     impl->enc = mtl::check(r.impl->cmd->accelerationStructureCommandEncoder(), "metal acceleration structure command encoder");
     impl->enc->retain();
+    impl->enc->waitForFence(r.impl->fence);
 }
 
 accelenc::~accelenc() noexcept {
-    if (impl && impl->enc) {
-        impl->enc->endEncoding();
-        impl->enc->release();
-    }
+    if (!impl || !impl->enc) return;
+    impl->enc->updateFence(impl->r->impl->fence);
+    impl->enc->endEncoding();
+    impl->enc->release();
 }
 
 auto accelenc::build(blas target) noexcept -> void {

@@ -40,22 +40,22 @@ struct queue final {
     ~queue() noexcept;
     queue(queue&&) noexcept;
     auto operator=(queue&&) noexcept -> queue&;
-
-    auto reset() noexcept -> void;
 };
 
 struct recorder final {
     struct contents;
     std::unique_ptr<contents> impl;
 
-    recorder(queue* q, timelines&& ts) noexcept;
+    recorder(queue* q) noexcept;
     ~recorder() noexcept;
     recorder(recorder&&) noexcept;
     auto operator=(recorder&&) noexcept -> recorder&;
 
+    auto reset() noexcept -> void;
+    auto begin(timelines&& ts = {}) noexcept -> void;
     template<typename... Ts>
     auto retain(Ts&&... resources) noexcept -> void;
-    auto submit(timelines&& ts) noexcept -> void;
+    auto submit(timelines&& ts = {}) noexcept -> void;
 };
 
 }

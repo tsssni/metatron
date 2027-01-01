@@ -1,4 +1,5 @@
 #include <metatron/render/accel/accel.hpp>
+#include <tuple>
 #include <vector>
 
 namespace mttr::render {
@@ -7,39 +8,35 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
     this->dividers = divs.buffer.ptr;
     auto* hosts = divs ? divs.buffer.host() : nullptr;
 
-    auto enc = core::accelenc{recorder};
     auto blases = std::vector<core::blas>{};
     auto instances = std::vector<core::tlas::instance>{};
     auto map = std::vector<u32>{};
 
-    for (auto i = 0u; i < divs.size; ++i) {
-        auto* div = &hosts[i];
-        auto fn = uptr{0};
+    auto update = [&](auto* ptr) noexcept -> std::tuple<core::blas, uptr, void const*> {
+        using S = std::remove_pointer_t<decltype(ptr)>;
+        auto* shape = twinv<S>{ptr}.host();
         auto b = core::blas{};
-        auto data = (void const*)nullptr;
 
-        auto valid = div->shape.visit([&](auto* ptr) noexcept -> bool {
-            using S = std::remove_pointer_t<decltype(ptr)>;
-            auto* shape = twinv<S>{ptr}.host();
-            data = (void const*)ptr;
+        if constexpr (std::same_as<S, Mesh>) {
+            if (!shape->indices) return {};
+            b.update(shape->vertices, shape->indices, shape->micromap);
+        } else {
+            auto n = shape->size();
+            if (n == 0) return {};
+            auto boxes = std::vector<core::Bounding_Box>(n);
+            for (auto j = 0u; j < n; ++j)
+                boxes[j] = shape->bounding_box(core::Transform{}, j);
+            auto bbuf = buf<core::Bounding_Box>{std::span<core::Bounding_Box>{boxes}};
+            b.update({bbuf, boxes.size()});
+            recorder.retain(std::move(bbuf));
+        }
+        return {b, shape->intersect(), (void const*)ptr};
+    };
 
-            if constexpr (std::same_as<S, Mesh>) {
-                if (!shape->indices) return false;
-                b.update(shape->vertices, shape->indices, shape->micromap);
-            } else {
-                auto n = shape->size();
-                if (n == 0) return false;
-                auto boxes = std::vector<core::Bounding_Box>(n);
-                for (auto j = 0u; j < n; ++j)
-                    boxes[j] = shape->bounding_box(core::Transform{}, j);
-                auto bbuf = buf<core::Bounding_Box>{std::span<core::Bounding_Box>{boxes}};
-                b.update({bbuf, boxes.size()});
-                recorder.retain(std::move(bbuf));
-            }
-            fn = shape->intersect();
-            return true;
-        });
-        if (!valid) continue;
+    auto build = [&](core::accelenc& enc, u32 i) noexcept -> void {
+        auto* div = &hosts[i];
+        auto [b, fn, data] = div->shape.visit(update);
+        if (!b) return;
 
         enc.build(b);
         blases.push_back(b);
@@ -55,11 +52,16 @@ Acceleration::Acceleration(core::span<twinv<Divider>> divs, core::recorder& reco
             .data = data,
         });
         map.push_back(i);
+    };
+
+    if (divs.size > 0u) {
+        auto enc = core::accelenc{recorder};
+        for (auto i = 0u; i < divs.size; ++i) build(enc, i);
     }
 
     if (!instances.empty()) {
         tlas.update(instances);
-        enc.build(tlas);
+        core::accelenc{recorder}.build(tlas);
     }
 
     this->blas = {buf<core::blas>{std::span<core::blas>{blases}}, blases.size()};
