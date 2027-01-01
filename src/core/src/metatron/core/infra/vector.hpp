@@ -12,25 +12,27 @@ template<typename Func, typename... Ts, usize size>
 auto constexpr foreach(Func f, vector<Ts, size> const&... vs) noexcept -> vector<decltype(f(vs[0]..., 0uz)), size> {
     using R = decltype(f(vs[0]..., 0uz));
     auto r = vector<R, size>{};
-    for (auto i = 0uz; i < size; ++i)
-        r[i] = f(vs[i]..., i);
+    auto step = [&]<usize I>() noexcept { r[I] = f(vs[I]..., I); };
+    [&]<usize... Is>(std::index_sequence<Is...>) {
+        (step.template operator()<Is>(), ...);
+    }(std::make_index_sequence<size>{});
     return r;
 }
 
 template<typename Func, typename... Ts, usize size>
 auto constexpr any(Func f, vector<Ts, size> const&... vs) noexcept -> bool requires std::same_as<decltype(f(vs[0]..., 0uz)), bool> {
-    auto r = foreach(f, vs...);
-    for (auto i = 0uz; i < size; ++i)
-        if (r[i]) return true;
-    return false;
+    auto step = [&]<usize I>() noexcept { return f(vs[I]..., I); };
+    return [&]<usize... Is>(std::index_sequence<Is...>) {
+        return (step.template operator()<Is>() || ...);
+    }(std::make_index_sequence<size>{});
 }
 
 template<typename Func, typename... Ts, usize size>
 auto constexpr all(Func f, vector<Ts, size> const&... vs) noexcept -> bool requires std::same_as<decltype(f(vs[0]..., 0uz)), bool> {
-    auto r = foreach(f, vs...);
-    for (auto i = 0uz; i < size; ++i)
-        if (!r[i]) return false;
-    return true;
+    auto step = [&]<usize I>() noexcept { return f(vs[I]..., I); };
+    return [&]<usize... Is>(std::index_sequence<Is...>) {
+        return (step.template operator()<Is>() && ...);
+    }(std::make_index_sequence<size>{});
 }
 
 template<std::totally_ordered T, usize size>

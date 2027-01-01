@@ -79,6 +79,11 @@ auto constexpr operator^(T&& lhs, Transform const& rhs) noexcept {
     }
 }
 
+auto constexpr determinant(Transform const& t) noexcept -> f32 {
+    auto& m = t.transform;
+    return dot(fv3{m[0]}, cross(fv3{m[1]}, fv3{m[2]}));
+}
+
 auto constexpr inverse(Transform const& t) noexcept -> Transform {
     auto inv_t = Transform{};
     inv_t.transform = t.inv_transform;

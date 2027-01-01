@@ -1,33 +1,20 @@
 #include <metatron/render/filter/lanczos.hpp>
-#include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/math/trigonometric.hpp>
+#include <vector>
 
 namespace mttr::render {
 
-namespace {
-
-struct Context final {
-    fv2 radius;
-    f32 tau;
-    ftw2v weights;
-};
-
-[[mttr::kernel]] auto weight(Context& ctx, uv2 px, uv2) noexcept -> void {
-    auto p = (fv2{px} + 0.5f) / fv2{ctx.weights.size()} * (2.f * ctx.radius) - ctx.radius;
-    auto w = core::windowed_sinc(p[0], ctx.tau) * core::windowed_sinc(p[1], ctx.tau);
-    ctx.weights[uv3{px, 0}] = fv4{core::abs(w), 0.f, 0.f, 0.f};
-}
-
-}
-
 Lanczos_Filter::Lanczos_Filter(Descriptor const& d, core::recorder& recorder) noexcept
 : radius(d.radius), tau(d.tau) {
-    auto weights = ftw2{};
-    weights.update(VK_FORMAT_R32_SFLOAT, {64, 64, 1}, recorder);
-    auto ctx = Context{radius, tau, weights};
-    core::pipenc{recorder}.dispatch<weight>(ctx, {64, 64});
-    distr.update(recorder, weights);
-    recorder.retain(std::move(weights));
+    auto constexpr extent = uv2{64u, 64u};
+    auto weights = std::vector<f32>(core::prod(extent));
+    for (auto y = 0u; y < extent[1]; ++y)
+        for (auto x = 0u; x < extent[0]; ++x) {
+            auto p = (fv2{f32(x), f32(y)} + 0.5f) / fv2{extent} * (2.f * radius) - radius;
+            auto w = core::windowed_sinc(p[0], tau) * core::windowed_sinc(p[1], tau);
+            weights[y * extent[0] + x] = core::abs(w);
+        }
+    distr.update(recorder, weights, extent);
 }
 
 auto Lanczos_Filter::operator()(fv2 const& p) const noexcept -> f32 {

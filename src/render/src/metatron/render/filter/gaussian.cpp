@@ -1,34 +1,21 @@
 #include <metatron/core/math/gaussian.hpp>
 #include <metatron/render/filter/gaussian.hpp>
-#include <metatron/core/infra/pipeline.hpp>
+#include <vector>
 
 namespace mttr::render {
 
-namespace {
-
-struct Context final {
-    fv2 radius;
-    f32 sigma;
-    ftw2v weights;
-};
-
-[[mttr::kernel]] auto weight(Context& ctx, uv2 px, uv2) noexcept -> void {
-    auto p = (fv2{px} + 0.5f) / fv2{ctx.weights.size()} * (2.f * ctx.radius) - ctx.radius;
-    auto vx = core::gaussian(p[0], 0.f, ctx.sigma) - core::gaussian(ctx.radius[0], 0.f, ctx.sigma);
-    auto vy = core::gaussian(p[1], 0.f, ctx.sigma) - core::gaussian(ctx.radius[1], 0.f, ctx.sigma);
-    ctx.weights[uv3{px, 0}] = fv4{core::abs(vx * vy), 0.f, 0.f, 0.f};
-}
-
-}
-
 Gaussian_Filter::Gaussian_Filter(Descriptor const& d, core::recorder& recorder) noexcept
 : radius(d.radius), sigma(d.sigma) {
-    auto weights = ftw2{};
-    weights.update(VK_FORMAT_R32_SFLOAT, {64, 64, 1}, recorder);
-    auto ctx = Context{radius, sigma, weights};
-    core::pipenc{recorder}.dispatch<weight>(ctx, {64, 64});
-    distr.update(recorder, weights);
-    recorder.retain(std::move(weights));
+    auto constexpr extent = uv2{64u, 64u};
+    auto weights = std::vector<f32>(core::prod(extent));
+    for (auto y = 0u; y < extent[1]; ++y)
+        for (auto x = 0u; x < extent[0]; ++x) {
+            auto p = (fv2{f32(x), f32(y)} + 0.5f) / fv2{extent} * (2.f * radius) - radius;
+            auto vx = core::gaussian(p[0], 0.f, sigma) - core::gaussian(radius[0], 0.f, sigma);
+            auto vy = core::gaussian(p[1], 0.f, sigma) - core::gaussian(radius[1], 0.f, sigma);
+            weights[y * extent[0] + x] = core::abs(vx * vy);
+        }
+    distr.update(recorder, weights, extent);
 }
 
 auto Gaussian_Filter::operator()(fv2 const& p) const noexcept -> f32 {
