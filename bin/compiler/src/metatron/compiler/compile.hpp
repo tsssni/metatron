@@ -5,6 +5,7 @@
 #include <llvm/IR/Function.h>
 #include <llvm/IR/Module.h>
 #include <cstdint>
+#include <span>
 
 namespace mttr {
 
@@ -25,6 +26,7 @@ struct Dumper final {
 
     auto static instance() -> Dumper&;
     auto init(llvm::StringRef path) -> void;
+    auto manifest(std::span<llvm::StringRef const> keys) const -> void;
     auto write(llvm::StringRef key, llvm::StringRef ext, llvm::StringRef data) const -> void;
     auto write(llvm::StringRef key, llvm::StringRef ext, llvm::Module const& mod) const -> void;
 };

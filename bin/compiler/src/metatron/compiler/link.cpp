@@ -73,6 +73,7 @@ struct Entry final {
     std::uint32_t sbt;
     std::string key;
     llvm::Function* fn;
+    std::vector<std::uint32_t> deps{};
 };
 
 struct Unit final {
@@ -320,18 +321,34 @@ auto pack(
             auto static constexpr tmpl = std::to_array<unsigned char>({
 #embed "embed.cpp.in"
             });
+
+            auto deps = std::string{};
             auto rows = std::string{};
-            for (auto i = 0uz; i < entries.size(); ++i)
+            for (auto i = 0uz; i < entries.size(); ++i) {
+                auto dep = std::string{"{}"};
+                if (!entries[i].deps.empty()) {
+                    deps += std::format("mttr::u32 static constexpr deps_{}[] = {{", i);
+                    for (auto j = 0uz; j < entries[i].deps.size(); ++j) {
+                        if (j > 0uz) deps += ", ";
+                        deps += std::format("{}u", entries[i].deps[j]);
+                    }
+                    deps += "};\n";
+                    dep = std::format("deps_{}", i);
+                }
+
                 rows += std::format(
-                    "    {{\"{}\", {{data + {}u, {}u}}, mttr::core::archive::kind::{}, {}u, {}u}},\n",
+                    "    {{\"{}\", {{data + {}u, {}u}}, mttr::core::archive::kind::{}, {}u, {}u, {}}},\n",
                     entries[i].key, offsets[i], results[i].size(),
-                    magic_enum::enum_name(entries[i].kind), unsigned(entries[i].dim), entries[i].sbt
+                    magic_enum::enum_name(entries[i].kind), unsigned(entries[i].dim), entries[i].sbt, dep
                 );
+            }
+
             auto src = std::string{(char const*)tmpl.data(), tmpl.size()};
             auto replace = [&](std::string_view from, std::string_view to) {
                 if (auto pos = src.find(from); pos != std::string::npos) src.replace(pos, from.size(), to);
             };
             replace("@FILE@", std::filesystem::path{output}.filename().string());
+            replace("@DEPS@", deps);
             replace("@ENTRIES@", rows);
             os << src;
         }
@@ -410,6 +427,19 @@ auto link(int argc, char* argv[]) -> int {
     }
     prune(unit);
 
+    for (auto& e : unit.entries) {
+        if (e.kind != Kind::raygen) continue;
+        auto roots = std::array<llvm::Constant*, 1>{e.fn};
+        for (auto* c : reach(roots)) {
+            auto* fn = llvm::dyn_cast<llvm::Function>(c);
+            if (!fn || !expect(*fn, "visible") || !fn->hasFnAttribute("mttr.sbt")) continue;
+            auto sbt = 0u;
+            fn->getFnAttribute("mttr.sbt").getValueAsString().getAsInteger(10, sbt);
+            e.deps.push_back(sbt);
+        }
+        std::ranges::sort(e.deps);
+    }
+
     auto bc = llvm::SmallVector<char, 0>{};
     auto os = llvm::raw_svector_ostream{bc};
     llvm::WriteBitcodeToFile(*unit.module, os);
@@ -417,7 +447,12 @@ auto link(int argc, char* argv[]) -> int {
 
     auto n = unit.entries.size();
     auto names = std::vector<std::string>(n);
-    for (auto i = 0uz; i < n; ++i) names[i] = unit.entries[i].fn->getName().str();
+    auto keys = std::vector<llvm::StringRef>(n);
+    for (auto i = 0uz; i < n; ++i) {
+        names[i] = unit.entries[i].fn->getName().str();
+        keys[i] = unit.entries[i].key;
+    }
+    Dumper::instance().manifest(keys);
 
     auto results = std::vector<llvm::SmallVector<char, 0>>(n);
     auto done = 0uz;

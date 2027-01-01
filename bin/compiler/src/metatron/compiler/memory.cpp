@@ -1,4 +1,5 @@
 #include <metatron/compiler/memory.hpp>
+#include <metatron/compiler/compile.hpp>
 #include <llvm/ADT/STLFunctionalExtras.h>
 #include <llvm/ADT/SetVector.h>
 #include <llvm/ADT/SmallBitVector.h>
@@ -67,16 +68,19 @@ auto apply(llvm::MemIntrinsic* mi, llvm::Value* src, llvm::Value* byte, llvm::Al
     auto* dst = mi->getRawDest();
     auto* len = mi->getLength();
 
-    if (auto* n = llvm::dyn_cast<llvm::ConstantInt>(len); n && n->getZExtValue() <= 64) {
+    auto callable = dst->getType()->getPointerAddressSpace() == addrspace_callable || (src && src->getType()->getPointerAddressSpace() == addrspace_callable);
+    if (auto* n = llvm::dyn_cast<llvm::ConstantInt>(len); n && (callable || n->getZExtValue() <= 64)) {
         auto b = llvm::IRBuilder<>{mi};
         auto total = n->getZExtValue();
+        auto move = llvm::isa<llvm::MemMoveInst>(mi);
         auto vals = llvm::SmallVector<std::tuple<std::uint64_t, llvm::Value*>, 16>{};
         for (auto off = 0ull; off < total;) {
             auto ca = llvm::commonAlignment(sa, off);
             auto cb = llvm::commonAlignment(da, off);
             auto step = stride(total - off, src ? std::min(ca.value(), cb.value()) : cb.value());
             auto* v = src ? (llvm::Value*)b.CreateAlignedLoad(b.getIntNTy(std::uint32_t(step * 8)), offset(b, src, off), ca) : splat(b, byte, step);
-            vals.push_back({off, v});
+            if (move) vals.push_back({off, v});
+            else b.CreateAlignedStore(v, offset(b, dst, off), cb);
             off += step;
         }
         for (auto [off, v] : vals)

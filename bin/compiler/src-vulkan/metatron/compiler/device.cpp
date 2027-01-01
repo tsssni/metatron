@@ -80,6 +80,7 @@ struct Builder final {
     std::vector<std::uint32_t> memory_model{};
     std::vector<std::uint32_t> entry_points{};
     std::vector<std::uint32_t> execution_modes{};
+    std::vector<std::uint32_t> debug{};
     std::vector<std::uint32_t> annotations{};
     std::vector<std::uint32_t> types{};
     std::vector<std::uint32_t> functions{};
@@ -1180,9 +1181,112 @@ auto Builder::cast(llvm::CastInst* ci) -> std::uint32_t {
         return constant(spv::Op::OpConstantComposite, type(ty), elems);
     };
 
+    auto is_wide = [](llvm::Type* ty) {
+        auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty);
+        return vt && vt->getNumElements() > 4u;
+    };
+
+    auto bitcast = [&]() -> std::uint32_t {
+        if (src_t == dst_t) return src;
+        if (!is_wide(src_ty) && !is_wide(dst_ty))
+            return op(spv::Op::OpBitcast, dst_t, src);
+
+        auto total_bytes = std::uint32_t(dl.getTypeSizeInBits(src_ty).getFixedValue() / 8u);
+        if ((total_bytes % 4u) != 0u)
+            llvm::report_fatal_error("unsupported non-word-aligned wide vector bitcast");
+        auto u32_t = type<std::uint32_t>();
+
+        auto to_u32 = [&](std::uint32_t v, llvm::Type* ty) -> llvm::SmallVector<std::uint32_t, 8> {
+            auto words = llvm::SmallVector<std::uint32_t, 8>{};
+            auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty);
+            auto n = vt ? vt->getNumElements() : 1u;
+            auto* et = vt ? vt->getElementType() : ty;
+            auto eb = std::uint32_t(dl.getTypeSizeInBits(et).getFixedValue());
+            auto elem_t = type(et);
+
+            if (n <= 4u && total_bytes <= 16u) {
+                auto nw = total_bytes / 4u;
+                auto wt = nw == 1u ? u32_t : type(spv::Op::OpTypeVector, u32_t, nw);
+                auto wv = type(ty) == wt ? v : op(spv::Op::OpBitcast, wt, v);
+                if (nw == 1u) words.push_back(wv);
+                else
+                    for (auto i = 0u; i < nw; ++i)
+                        words.push_back(op(spv::Op::OpCompositeExtract, u32_t, wv, i));
+                return words;
+            }
+            if (eb == 32u) {
+                for (auto i = 0u; i < n; ++i) {
+                    auto e = n == 1u ? v : op(spv::Op::OpCompositeExtract, elem_t, v, i);
+                    words.push_back(elem_t == u32_t ? e : op(spv::Op::OpBitcast, u32_t, e));
+                }
+            } else if (eb == 64u) {
+                auto v2u = type<std::uint32_t, 2>();
+                for (auto i = 0u; i < n; ++i) {
+                    auto e = n == 1u ? v : op(spv::Op::OpCompositeExtract, elem_t, v, i);
+                    auto pair = op(spv::Op::OpBitcast, v2u, e);
+                    words.push_back(op(spv::Op::OpCompositeExtract, u32_t, pair, 0u));
+                    words.push_back(op(spv::Op::OpCompositeExtract, u32_t, pair, 1u));
+                }
+            } else if (eb == 8u || eb == 16u) {
+                auto per = 32u / eb;
+                auto sub_t = type(spv::Op::OpTypeVector, elem_t, per);
+                for (auto i = 0u; i < n; i += per) {
+                    auto lanes = llvm::SmallVector<std::uint32_t, 4>{};
+                    for (auto j = 0u; j < per; ++j)
+                        lanes.push_back(op(spv::Op::OpCompositeExtract, elem_t, v, i + j));
+                    auto sub = op(spv::Op::OpCompositeConstruct, sub_t, lanes);
+                    words.push_back(op(spv::Op::OpBitcast, u32_t, sub));
+                }
+            } else {
+                llvm::report_fatal_error("unsupported wide vector bitcast source");
+            }
+            return words;
+        };
+
+        auto from_u32 = [&](llvm::SmallVector<std::uint32_t, 8> const& words, llvm::Type* ty) -> std::uint32_t {
+            auto* vt = llvm::dyn_cast<llvm::FixedVectorType>(ty);
+            auto n = vt ? vt->getNumElements() : 1u;
+            auto* et = vt ? vt->getElementType() : ty;
+            auto eb = std::uint32_t(dl.getTypeSizeInBits(et).getFixedValue());
+            auto elem_t = type(et);
+            auto res_t = type(ty);
+
+            if (n <= 4u && words.size() <= 4u) {
+                auto nw = std::uint32_t(words.size());
+                auto wt = nw == 1u ? u32_t : type(spv::Op::OpTypeVector, u32_t, nw);
+                auto wv = nw == 1u ? words[0] : op(spv::Op::OpCompositeConstruct, wt, words);
+                return wt == res_t ? wv : op(spv::Op::OpBitcast, res_t, wv);
+            }
+            auto elems = llvm::SmallVector<std::uint32_t, 16>{};
+            if (eb == 32u) {
+                for (auto w : words)
+                    elems.push_back(elem_t == u32_t ? w : op(spv::Op::OpBitcast, elem_t, w));
+            } else if (eb == 64u) {
+                auto v2u = type<std::uint32_t, 2>();
+                for (auto i = 0u; i < words.size(); i += 2u) {
+                    auto pair = op(spv::Op::OpCompositeConstruct, v2u, words[i], words[i + 1u]);
+                    elems.push_back(op(spv::Op::OpBitcast, elem_t, pair));
+                }
+            } else if (eb == 8u || eb == 16u) {
+                auto per = 32u / eb;
+                auto sub_t = type(spv::Op::OpTypeVector, elem_t, per);
+                for (auto w : words) {
+                    auto sub = op(spv::Op::OpBitcast, sub_t, w);
+                    for (auto j = 0u; j < per; ++j)
+                        elems.push_back(op(spv::Op::OpCompositeExtract, elem_t, sub, j));
+                }
+            } else {
+                llvm::report_fatal_error("unsupported wide vector bitcast destination");
+            }
+            return op(spv::Op::OpCompositeConstruct, res_t, elems);
+        };
+
+        return from_u32(to_u32(src, src_ty), dst_ty);
+    };
+
     switch (ci->getOpcode()) {
     case llvm::Instruction::BitCast:
-        return src_t == dst_t ? src : op(spv::Op::OpBitcast, dst_t, src);
+        return bitcast();
     case llvm::Instruction::PtrToInt:
     case llvm::Instruction::IntToPtr:
         return src_t == dst_t ? src : op(spv::Op::OpUConvert, dst_t, src);
@@ -1578,6 +1682,7 @@ auto Builder::entry(llvm::Function& fn, Kind kind, std::uint32_t fn_id) -> void 
     }
 
     inst(entry_points, spv::Op::OpEntryPoint, model, fn_id, "main", interfaces);
+    inst(debug, spv::Op::OpString, id(), std::string_view{fn.getFnAttribute("mttr.key").getValueAsString()});
     auto mask = spv::FPFastMathModeMask::MaskNone
         | spv::FPFastMathModeMask::NotNaN
         | spv::FPFastMathModeMask::NotInf
@@ -1620,6 +1725,7 @@ auto Builder::finish(llvm::StringRef key) const -> llvm::SmallVector<char, 0> {
     append(memory_model);
     append(entry_points);
     append(execution_modes);
+    append(debug);
     append(annotations);
     append(types);
     append(functions);

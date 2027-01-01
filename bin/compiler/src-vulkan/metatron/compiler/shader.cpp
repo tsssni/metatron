@@ -95,15 +95,27 @@ auto sbt(
     auto* i32_ty = b.getInt32Ty();
     auto vals = llvm::SmallVector<llvm::Constant*, 16>{};
     auto bytes = 0u;
+    auto sized = false;
     for (auto i = 0u; i < ca->getNumOperands(); ++i) {
-        auto* fn = llvm::dyn_cast<llvm::Function>(ca->getOperand(i)->stripPointerCasts());
+        auto* op = ca->getOperand(i)->stripPointerCasts();
+        if (llvm::isa<llvm::ConstantPointerNull>(op)) {
+            vals.push_back(llvm::ConstantInt::get(i32_ty, 0u));
+            continue;
+        }
+        auto* fn = llvm::dyn_cast<llvm::Function>(op);
         if (!fn || attr(*fn, "mttr.kind") != "visible")
             llvm::report_fatal_error("dispatch table contains non-visible function");
         auto cur = parse(attr(*fn, "mttr.payload"));
-        if (i == 0) bytes = cur;
-        else if (cur != bytes) llvm::report_fatal_error("mismatched mttr.payload in dispatch table");
+        if (!sized) {
+            bytes = cur;
+            sized = true;
+        } else if (cur != bytes) {
+            llvm::report_fatal_error("mismatched mttr.payload in dispatch table");
+        }
         vals.push_back(llvm::ConstantInt::get(i32_ty, parse(attr(*fn, "mttr.sbt"))));
     }
+    if (!sized)
+        llvm::report_fatal_error("dispatch table contains no mttr::visible functions");
 
     dead_tables.insert(gv);
     auto* tbl = sbt_tables.lookup(gv);

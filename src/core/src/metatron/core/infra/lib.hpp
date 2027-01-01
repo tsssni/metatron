@@ -23,6 +23,7 @@ struct archive final {
         kind type = kind::kernel;
         u8 dim = 0;
         u32 sbt = 0;
+        std::span<u32 const> deps{};
     };
 
     std::span<entry const> entries{};
@@ -45,7 +46,13 @@ auto archive::key(std::source_location loc) noexcept -> std::string {
     if (begin != std::string_view::npos) {
         begin += 4;
         if (begin < sig.size() && sig[begin] == '&') ++begin;
-        auto end = sig.find_first_of(";],", begin);
+        auto end = begin;
+        for (auto depth = 0u; end < sig.size(); ++end) {
+            auto c = sig[end];
+            if (c == '<') ++depth;
+            else if (c == '>' && depth > 0u) --depth;
+            else if (depth == 0u && (c == ';' || c == ']' || c == ',')) break;
+        }
         sig = sig.substr(begin, end - begin);
     }
     auto args = std::string_view{};

@@ -34,6 +34,7 @@
 #include <llvm/Support/Path.h>
 #include <llvm/Support/VirtualFileSystem.h>
 #include <llvm/Support/raw_ostream.h>
+#include <llvm/Support/xxhash.h>
 #include <llvm/TargetParser/Host.h>
 #include <llvm/Transforms/Utils/ModuleUtils.h>
 #include <dlfcn.h>
@@ -42,7 +43,9 @@
 #include <cctype>
 #include <cstdint>
 #include <filesystem>
+#include <format>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <system_error>
@@ -273,12 +276,25 @@ auto resource_directory() -> std::string {
     llvm::report_fatal_error("clang resource directory not found");
 }
 
-auto dump_path(llvm::StringRef dir, llvm::StringRef key, llvm::StringRef ext) -> llvm::SmallString<256> {
-    auto name = llvm::SmallString<128>{};
-    for (auto c : key)
+auto dump_stem(llvm::StringRef key) -> std::string {
+    auto hash = std::format("{:016x}", llvm::xxh3_64bits((std::uint8_t const*)key.data(), key.size()));
+    auto head = key.split('<').first;
+    if (auto slash = head.rfind('/'); slash != llvm::StringRef::npos) head = head.substr(slash + 1);
+    auto name = std::string{};
+    name.reserve(std::min<std::size_t>(head.size(), 120) + 17);
+    for (auto c : head) {
+        if (name.size() >= 120) break;
         name.push_back(std::isalnum((unsigned char)c) || c == '_' || c == '.' || c == '-' ? c : '_');
+    }
+    if (!name.empty()) name.push_back('_');
+    name.append(hash);
+    return name;
+}
+
+auto dump_path(llvm::StringRef dir, llvm::StringRef key, llvm::StringRef ext) -> llvm::SmallString<256> {
+    auto name = dump_stem(key);
     name.push_back('.');
-    name.append(ext);
+    name.append(ext.data(), ext.size());
     auto path = llvm::SmallString<256>{dir};
     llvm::sys::path::append(path, name);
     return path;
@@ -298,6 +314,17 @@ auto Dumper::init(llvm::StringRef path) -> void {
         llvm::report_fatal_error(llvm::Twine{"failed to create "} + dir + ": " + ec.message());
 }
 
+auto Dumper::manifest(std::span<llvm::StringRef const> keys) const -> void {
+    if (dir.empty()) return;
+    auto path = llvm::SmallString<256>{dir};
+    llvm::sys::path::append(path, "manifest.txt");
+    auto ec = std::error_code{};
+    auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_Text};
+    if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
+    for (auto key : keys)
+        os << dump_stem(key) << '\t' << key << '\n';
+}
+
 auto Dumper::write(llvm::StringRef key, llvm::StringRef ext, llvm::StringRef data) const -> void {
     if (dir.empty()) return;
     auto path = dump_path(dir, key, ext);
@@ -313,6 +340,7 @@ auto Dumper::write(llvm::StringRef key, llvm::StringRef ext, llvm::Module const&
     auto ec = std::error_code{};
     auto os = llvm::raw_fd_ostream{path, ec, llvm::sys::fs::OF_Text};
     if (ec) llvm::report_fatal_error(llvm::Twine{"failed to write "} + path + ": " + ec.message());
+    os << "; key: " << key << '\n';
     mod.print(os, nullptr);
 }
 

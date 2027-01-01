@@ -292,10 +292,11 @@ auto context::contents::init_pipelines() noexcept -> void {
             return;
         }
 
+        auto deps = rg->deps;
         auto linked_objs = std::vector<NS::Object const*>{};
-        linked_objs.reserve(vis.size() + anys.size() + intrs.size());
-        for (auto const& v : vis)
-            if (v.fn) linked_objs.push_back(v.fn);
+        linked_objs.reserve(deps.size() + anys.size() + intrs.size());
+        for (auto sbt : deps)
+            if (vis[sbt].fn) linked_objs.push_back(vis[sbt].fn);
         for (auto const& a : anys)
             if (a.fn) linked_objs.push_back(a.fn);
         for (auto const& it : intrs)
@@ -324,15 +325,13 @@ auto context::contents::init_pipelines() noexcept -> void {
         entry.release();
 
         auto* vft = (MTL::VisibleFunctionTable*)nullptr;
-        auto vcount = 0u;
-        for (auto const& v : vis)
-            if (v.fn) vcount = std::max(vcount, v.sbt + 1u);
+        auto vcount = deps.empty() ? 0u : deps.back() + 1u;
         if (vcount > 0u) {
             auto* vd = MTL::VisibleFunctionTableDescriptor::visibleFunctionTableDescriptor();
             vd->setFunctionCount(vcount);
             vft = mtl::check(pso->newVisibleFunctionTable(vd), "metal visible function table");
-            for (auto const& v : vis)
-                if (v.fn) vft->setFunction(pso->functionHandle(v.fn), v.sbt);
+            for (auto sbt : deps)
+                if (vis[sbt].fn) vft->setFunction(pso->functionHandle(vis[sbt].fn), sbt);
             add(vft);
         }
 
@@ -365,9 +364,11 @@ auto context::contents::init_pipelines() noexcept -> void {
         }
         if (rg_entries.empty()) continue;
 
-        auto vis = std::vector<loaded>{};
-        vis.reserve(vis_entries.size());
-        for (auto* v : vis_entries) vis.push_back(load_entry(*v));
+        auto vis = std::vector<loaded>(vis_entries.size());
+        for (auto* v : vis_entries) {
+            if (v->sbt >= vis.size()) vis.resize(v->sbt + 1uz);
+            vis[v->sbt] = load_entry(*v);
+        }
         for (auto* rg : rg_entries) build_raygen(rg, vis);
         for (auto& v : vis) v.release();
     }
