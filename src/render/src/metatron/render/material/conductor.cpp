@@ -30,14 +30,8 @@ auto Conductor_Material::sample(
     auto eta = this->eta ? this->eta(uv, duvdxy, ctx.lambda) : fv4{1.f};
     if (ctx.inside && eta != fv4{0.f}) eta = 1.f / eta;
     auto k = this->k ? this->k(uv, duvdxy, ctx.lambda) : fv4{0.f};
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
 
-    return {
-        .bsdf = {.eta = eta, .k = k},
-        .emission = emission,
-        .normal = normal,
-    };
+    return {.bsdf = {.eta = eta, .k = k}};
 }
 
 auto Rough_Conductor_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction {
@@ -85,14 +79,8 @@ auto Rough_Conductor_Material::sample(
     if (ctx.inside && eta != fv4{0.f}) eta = 1.f / eta;
     auto k = this->k ? this->k(uv, duvdxy, ctx.lambda) : fv4{0.f};
     auto alpha = core::max(this->alpha ? fv2{this->alpha(uv, duvdxy)} : fv2{0.f}, fv2{1e-4f});
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
 
-    return {
-        .bsdf = {.eta = eta, .k = k, .alpha = alpha},
-        .emission = emission,
-        .normal = normal,
-    };
+    return {.bsdf = {.eta = eta, .k = k, .alpha = alpha}};
 }
 
 }

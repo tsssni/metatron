@@ -203,7 +203,7 @@ auto Heterogeneous_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const 
 Blackbody_Medium::Blackbody_Medium(Descriptor const& d, core::recorder& recorder) noexcept
 : base({d.phase, d.sigma_a, d.sigma_s, d.density, d.dimensions}, recorder),
   temperature(d.temperature),
-  power({base.majorant.bbox, d.size == uv3{0} ? d.dimensions : d.size}, recorder) {
+  power({base.majorant.bbox, d.dimensions}, recorder) {
     auto size = power.dimensions();
     if (core::prod(size) == 0u) return;
     auto pw = frw3{};
@@ -226,7 +226,8 @@ auto Blackbody_Medium::begin(core::Ray_Context const& ctx, f32 t_max) const noex
 }
 
 auto Blackbody_Medium::sample(core::Ray_Context const& ctx, fv3 const& u, usize idx) const noexcept -> Medium_Interaction<Henyey_Greenstein_Phase_Function> {
-    auto bbox = power.bounding_box(power.to_coord(idx));
+    auto cell = power.to_coord(idx);
+    auto bbox = power.bounding_box(cell);
     auto p = core::lerp(bbox.p_min, bbox.p_max, u);
     auto t = core::length(p - ctx.r.o);
     auto d = std::as_const(base.density)(p);
@@ -234,7 +235,6 @@ auto Blackbody_Medium::sample(core::Ray_Context const& ctx, fv3 const& u, usize 
     auto sigma_a = ctx.lambda & base.sigma_a;
     auto sigma_s = ctx.lambda & base.sigma_s;
     auto sigma_e = ctx.lambda & Blackbody_Spectrum{temp};
-    auto cell = core::clamp<i32, 3>(base.majorant.to_index(p), iv3{0}, base.majorant.dimensions() - 1);
     auto sigma_maj = base.majorant[cell] * (sigma_a + sigma_s);
     return {base.phase, p, t, fv4{1.f}, sigma_a * d, sigma_s * d, {}, sigma_maj, sigma_e};
 }

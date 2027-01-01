@@ -35,8 +35,6 @@ concept Scattering = requires(
 template<Scattering Bsdf>
 struct Material_Interaction final {
     Bsdf bsdf;
-    fv4 emission;
-    fv3 normal = {0.f};
     Bsdf_Flags flags{};
 };
 

@@ -14,13 +14,15 @@ auto fresnel_diffuse(f32 inv_eta) noexcept -> f32 {
     return core::saturate(1.f - core::pow<2>(inv_eta) * (1.f - f));
 }
 
-auto plastic_diffuse(
-    fv4 const& reflectance, fv4 const& fresnel_reflectance,
-    fv4 const& eta, fv3 const& wi, fv4 const& Fo
-) noexcept -> std::tuple<fv4, f32> {
+auto plastic_substrate(fv4 const& reflectance, fv4 const& eta) noexcept -> fv4 {
+    auto fdr = core::foreach([](f32 e, auto) noexcept -> f32 { return fresnel_diffuse(core::guarded_div(1.f, e)); }, eta);
+    return reflectance / (core::pi * core::pow<2>(eta) * (1.f - reflectance * fdr));
+}
+
+auto plastic_diffuse(fv4 const& substrate, fv4 const& eta, fv3 const& wi, fv4 const& Fo) noexcept -> std::tuple<fv4, f32> {
     auto Fi = fresnel(core::unit_to_cos_theta(wi), eta);
     auto pdf = core::Cosine_Hemisphere_Distribution{}.pdf(core::unit_to_cos_theta(wi));
-    auto f = (1.f - Fi) * (1.f - Fo) / (core::pi * core::pow<2>(eta)) * (reflectance / (1.f - reflectance * fresnel_reflectance));
+    auto f = (1.f - Fi) * (1.f - Fo) * substrate;
     return {f, (1.f - Fo[0]) * pdf};
 }
 
@@ -34,7 +36,7 @@ auto Plastic_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bs
         || wi[1] <= 0.f) return {};
 
     auto Fo = fresnel(core::unit_to_cos_theta(-wo), eta);
-    auto [f, pdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
+    auto [f, pdf] = plastic_diffuse(substrate, eta, wi, Fo);
     return {.f = f, .eta = eta[0], .wi = wi, .pdf = pdf};
 }
 
@@ -53,7 +55,7 @@ auto Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) const noex
     auto distr = core::Cosine_Hemisphere_Distribution{};
     auto wi = distr.sample({u[1], u[2]});
     if (core::abs(wi[1]) < core::epsilon<f32>) return {};
-    auto [f, pdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
+    auto [f, pdf] = plastic_diffuse(substrate, eta, wi, Fo);
     return {f, eta[0], wi, pdf};
 }
 
@@ -65,15 +67,9 @@ auto Plastic_Material::sample(
     auto reflectance = this->reflectance ? this->reflectance(uv, duvdxy, ctx.lambda) : fv4{0.f};
     auto eta = this->eta ? this->eta(uv, duvdxy, ctx.lambda) : fv4{1.f};
     if (ctx.inside && eta != fv4{0.f}) eta = 1.f / eta;
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
-    auto fresnel_reflectance = core::foreach([](f32 e, auto) noexcept -> f32 { return fresnel_diffuse(core::guarded_div(1.f, e)); }, eta);
+    auto substrate = plastic_substrate(reflectance, eta);
 
-    return {
-        .bsdf = {.reflectance = reflectance, .fresnel_reflectance = fresnel_reflectance, .eta = eta},
-        .emission = emission,
-        .normal = normal,
-    };
+    return {.bsdf = {.substrate = substrate, .eta = eta}};
 }
 
 auto Rough_Plastic_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction {
@@ -91,7 +87,7 @@ auto Rough_Plastic_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept
         || core::dot(wi, wm) < 0.f) return {};
 
     auto Fo = fresnel(core::unit_to_cos_theta(-wo), eta);
-    auto [f, pdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
+    auto [f, pdf] = plastic_diffuse(substrate, eta, wi, Fo);
     auto F = fresnel(core::dot(-wo, wm), eta);
     if (F[0] > 0.f) {
         auto T = torrance_sparrow(true, F[0], 0.f, F, wo, wi, wm, eta, alpha);
@@ -117,7 +113,7 @@ auto Rough_Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) cons
         if (core::abs(wi[1]) < core::epsilon<f32> || -wo[1] * wi[1] <= 0.f) return {};
 
         auto R = torrance_sparrow(true, F[0], 0.f, F, wo, wi, wm, eta, alpha);
-        auto [df, dpdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
+        auto [df, dpdf] = plastic_diffuse(substrate, eta, wi, Fo);
         R.f += df;
         R.pdf = Fo[0] * R.pdf + dpdf;
         return R;
@@ -127,7 +123,7 @@ auto Rough_Plastic_Bsdf::sample(core::Ray_Context const& ctx, fv3 const& u) cons
     auto wi = distr.sample({u[1], u[2]});
     if (core::abs(wi[1]) < core::epsilon<f32>) return {};
 
-    auto [f, pdf] = plastic_diffuse(reflectance, fresnel_reflectance, eta, wi, Fo);
+    auto [f, pdf] = plastic_diffuse(substrate, eta, wi, Fo);
     auto wm = core::normalize<true>(-wo + wi);
     if (wm[1] < 0.f) wm *= -1.f;
     if (core::abs(wm[1]) >= core::epsilon<f32> && core::dot(-wo, wm) >= 0.f && core::dot(wi, wm) >= 0.f) {
@@ -148,15 +144,9 @@ auto Rough_Plastic_Material::sample(
     auto eta = this->eta ? this->eta(uv, duvdxy, ctx.lambda) : fv4{1.f};
     if (ctx.inside && eta != fv4{0.f}) eta = 1.f / eta;
     auto alpha = core::max(this->alpha ? fv2{this->alpha(uv, duvdxy)} : fv2{0.f}, fv2{1e-4f});
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
-    auto fresnel_reflectance = core::foreach([](f32 e, auto) noexcept -> f32 { return fresnel_diffuse(core::guarded_div(1.f, e)); }, eta);
+    auto substrate = plastic_substrate(reflectance, eta);
 
-    return {
-        .bsdf = {.reflectance = reflectance, .fresnel_reflectance = fresnel_reflectance, .eta = eta, .alpha = alpha},
-        .emission = emission,
-        .normal = normal,
-    };
+    return {.bsdf = {.substrate = substrate, .eta = eta, .alpha = alpha}};
 }
 
 }

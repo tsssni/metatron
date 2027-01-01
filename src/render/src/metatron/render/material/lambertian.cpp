@@ -32,16 +32,8 @@ auto Lambertian_Material::sample(
     core::Ray_Context const& ctx,
     Shape_Interaction const& intr, fv4 const& duvdxy
 ) const noexcept -> Material_Interaction<Lambertian_Bsdf> {
-    auto uv = intr.uv;
-    auto reflectance = this->reflectance ? this->reflectance(uv, duvdxy, ctx.lambda) : fv4{0.f};
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
-
-    return {
-        .bsdf = {.reflectance = reflectance},
-        .emission = emission,
-        .normal = normal,
-    };
+    auto reflectance = this->reflectance ? this->reflectance(intr.uv, duvdxy, ctx.lambda) : fv4{0.f};
+    return {.bsdf = {.reflectance = reflectance}};
 }
 
 }

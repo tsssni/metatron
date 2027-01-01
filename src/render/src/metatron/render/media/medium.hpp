@@ -1,7 +1,9 @@
 #pragma once
+#include <metatron/render/media/henyey-greenstein.hpp>
 #include <metatron/render/media/heterogeneous.hpp>
 #include <metatron/render/media/homogeneous.hpp>
 #include <metatron/render/media/vaccum.hpp>
+#include <metatron/core/stl/variant.hpp>
 
 namespace mttr::render {
 
@@ -21,5 +23,6 @@ concept Participating = requires(
 };
 
 using Medium = core::protocol<Homogeneous_Medium, Heterogeneous_Medium, Blackbody_Medium, Vaccum_Medium>;
+using Scatter = core::variant<Henyey_Greenstein_Phase_Function, Vaccum_Phase_Function>;
 
 }

@@ -34,17 +34,10 @@ auto Dielectric_Material::sample(
     core::Ray_Context const& ctx,
     Shape_Interaction const& intr, fv4 const& duvdxy
 ) const noexcept -> Material_Interaction<Dielectric_Bsdf> {
-    auto uv = intr.uv;
-    auto eta = this->eta ? this->eta(uv, duvdxy, ctx.lambda) : fv4{1.f};
+    auto eta = this->eta ? this->eta(intr.uv, duvdxy, ctx.lambda) : fv4{1.f};
     if (ctx.inside && eta != fv4{0.f}) eta = 1.f / eta;
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
 
-    return {
-        .bsdf = {.eta = eta},
-        .emission = emission,
-        .normal = normal,
-    };
+    return {.bsdf = {.eta = eta}};
 }
 
 auto Rough_Dielectric_Bsdf::operator()(fv3 const& wo, fv3 const& wi) const noexcept -> Bsdf_Interaction {
@@ -95,8 +88,6 @@ auto Rough_Dielectric_Material::sample(
     auto eta = this->eta ? this->eta(uv, duvdxy, ctx.lambda) : fv4{1.f};
     if (ctx.inside && eta != fv4{0.f}) eta = 1.f / eta;
     auto alpha = core::max(this->alpha ? fv2{this->alpha(uv, duvdxy)} : fv2{0.f}, fv2{1e-4f});
-    auto emission = emit(this->emission, ctx, uv);
-    auto normal = perturb(this->bump, this->normal, ctx, intr, duvdxy);
 
     auto flags = Bsdf_Flags::transmissive;
     if (!core::constant(eta)) {
@@ -106,8 +97,6 @@ auto Rough_Dielectric_Material::sample(
 
     return {
         .bsdf = {.eta = eta, .alpha = alpha},
-        .emission = emission,
-        .normal = normal,
         .flags = flags,
     };
 }

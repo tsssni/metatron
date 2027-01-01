@@ -5,6 +5,7 @@
 #include <metatron/render/material/lambertian.hpp>
 #include <metatron/render/material/plastic.hpp>
 #include <metatron/core/stl/concept.hpp>
+#include <metatron/core/stl/variant.hpp>
 
 namespace mttr::render {
 
@@ -18,6 +19,12 @@ concept Surfaced = requires(
     requires Scattering<decltype(t.sample(ctx, intr, duvdxy).bsdf)>;
 };
 
+template<typename T>
+concept Dirac_Delta = core::array<
+    Dielectric_Material,
+    Conductor_Material
+>::contains<T>;
+
 using Material = core::protocol<
     Lambertian_Material,
     Dielectric_Material,
@@ -27,6 +34,17 @@ using Material = core::protocol<
     Plastic_Material,
     Rough_Plastic_Material,
     Interface_Material
+>;
+
+using Surface = core::variant<
+    Lambertian_Bsdf,
+    Dielectric_Bsdf,
+    Rough_Dielectric_Bsdf,
+    Conductor_Bsdf,
+    Rough_Conductor_Bsdf,
+    Plastic_Bsdf,
+    Rough_Plastic_Bsdf,
+    Interface_Bsdf
 >;
 
 }

@@ -57,7 +57,6 @@ struct Blackbody_Medium final {
         Volume density{};
         Volume temperature{};
         uv3 dimensions{64};
-        uv3 size{};
     };
 
     Heterogeneous_Medium base;

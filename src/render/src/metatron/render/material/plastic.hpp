@@ -4,8 +4,7 @@
 namespace mttr::render {
 
 struct Plastic_Bsdf final {
-    fv4 reflectance;
-    fv4 fresnel_reflectance;
+    fv4 substrate;
     fv4 eta;
 
     // https://github.com/tunabrain/tungsten/blob/master/src/core/bsdfs/RoughPlasticBsdf.cpp
@@ -29,8 +28,7 @@ struct Plastic_Material final {
 };
 
 struct Rough_Plastic_Bsdf final {
-    fv4 reflectance;
-    fv4 fresnel_reflectance;
+    fv4 substrate;
     fv4 eta;
     fv2 alpha;
 
