@@ -1,14 +1,17 @@
 #include <metatron/render/photo/film.hpp>
+#include <metatron/core/distribution/spectrum.hpp>
 #include <metatron/core/infra/atomic.hpp>
 #include <metatron/core/infra/memory.hpp>
 
 namespace mttr::render {
 
 auto Fixel::operator=(Stochastic_Spectrum const& spectrum) noexcept -> void {
+    auto pdf = core::foreach([](f32 l, auto) noexcept { return core::Spectrum_Distribution{}.pdf(l); }, spectrum.lambda);
+    auto w = spectrum.value / (4.f * pdf);
     auto xyz = fv3{
-        spectrum(film->r),
-        spectrum(film->g),
-        spectrum(film->b),
+        core::sum(w * (spectrum.lambda & *film->r)),
+        core::sum(w * (spectrum.lambda & *film->g)),
+        core::sum(w * (spectrum.lambda & *film->b)),
     };
     auto rgb = xyz | film->color_space->from_XYZ;
     auto idx = (pixel[1] * usize(film->image_size[0]) + pixel[0]) * 4uz;

@@ -28,7 +28,6 @@ struct Color_Space final {
 
     ft3 table;
     i32 res;
-    twin<f32> scale;
     hsb<fv4> host;
 
     Color_Space(Descriptor const& d, core::recorder& recorder) noexcept;

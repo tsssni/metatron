@@ -25,9 +25,9 @@ struct Film final {
         u32 seed = 0;
         fv2 film_size{0.036f, 0.024f};
         uv2 image_size{1920, 1080};
-        Spectrum r{};
-        Spectrum g{};
-        Spectrum b{};
+        Visible_Spectrum const* r{};
+        Visible_Spectrum const* g{};
+        Visible_Spectrum const* b{};
         Color_Space const* color_space{};
     };
 
@@ -38,9 +38,9 @@ struct Film final {
     fv2 film_size;
     uv2 image_size;
 
-    Spectrum r;
-    Spectrum g;
-    Spectrum b;
+    Visible_Spectrum const* r;
+    Visible_Spectrum const* g;
+    Visible_Spectrum const* b;
     Color_Space const* color_space;
 
     twin<f32> image;

@@ -18,7 +18,7 @@ struct Rgb_Spectrum final {
 
     Rgb_Spectrum(Descriptor const& d) noexcept;
     [[mttr::device]] Rgb_Spectrum(fv3 const& rgb, Color_Space::Spectrum_Type type, Color_Space const* cs) noexcept;
-    [[mttr::device]] auto operator()(f32 lambda) const noexcept -> f32;
+    [[mttr::device]] auto operator()(fv4 const& lambda) const noexcept -> fv4;
 };
 
 }

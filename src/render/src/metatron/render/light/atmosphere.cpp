@@ -17,7 +17,19 @@ auto constexpr atmo_num_albedo = 2;
 auto constexpr atmo_lambda = std::array<f32, atmo_num_lambda>{
     320.f, 360.f, 400.f, 440.f, 480.f, 520.f, 560.f, 600.f, 640.f, 680.f, 720.f
 };
-auto constexpr atmo_step = 40.f;
+auto constexpr atmo_xyz_weights = std::array<fv3, atmo_num_lambda>{{
+    {0.f, 0.f, 0.f},
+    {0.0237252656f, 0.000681385864f, 0.111912072f},
+    {1.95548022f, 0.0677101687f, 9.44119453f},
+    {10.7455301f, 1.17119288f, 55.9792137f},
+    {5.05669737f, 6.99776506f, 35.8999596f},
+    {4.69818974f, 26.6671028f, 5.07089424f},
+    {23.9113541f, 37.583725f, 0.352318943f},
+    {37.9870529f, 25.0393028f, 0.0342270657f},
+    {19.294138f, 8.15039539f, 0.00253911805f},
+    {2.9706099f, 1.09863484f, 7.83666565e-06f},
+    {0.183370084f, 0.0662692562f, 0.f},
+}};
 auto constexpr sky_num_params = 9;
 auto constexpr sky_num_ctls = 6;
 auto constexpr sun_num_ctls = 4;
@@ -140,27 +152,6 @@ struct Sun_Context final {
         ctx.sky_radiance[px] *= ctx.intensity / ratio * sun_scale[px];
 }
 
-struct Weight_Context final {
-    Spectrum r;
-    Spectrum g;
-    Spectrum b;
-    Color_Space const* color_space;
-    fv4* weights;
-};
-
-[[mttr::kernel]] auto load_weights(Weight_Context& ctx, u32 px, u32) noexcept -> void {
-    if (px >= atmo_num_lambda) return;
-    auto xyz = fv3{0.f};
-    auto lo = core::max(visible_lambda[0], px > 0u ? atmo_lambda[px - 1] : atmo_lambda[0]);
-    auto hi = core::min(atmo_lambda.back(), px + 1u < atmo_num_lambda ? atmo_lambda[px + 1] : atmo_lambda.back());
-    for (auto l = lo; l <= hi; l += 1.f) {
-        auto w = 1.f - core::abs(l - atmo_lambda[px]) / atmo_step;
-        if (w <= 0.f) continue;
-        xyz += w * fv3{ctx.r(l), ctx.g(l), ctx.b(l)};
-    }
-    ctx.weights[px] = fv4{xyz | ctx.color_space->from_XYZ, 0.f};
-}
-
 struct State final {
     f32 cos_theta;
     f32 cos_gamma;
@@ -228,7 +219,7 @@ struct Bake_Context final {
     f32 const* sky_radiance;
     f32 const* sun_radiance;
     f32 const* sun_limb;
-    fv4 const* rgb_weights;
+    std::array<fv3, atmo_num_lambda> rgb_weights;
     frw2v output;
 };
 
@@ -249,7 +240,7 @@ struct Bake_Context final {
                 auto L = hosek_sky(ctx.sky_params, ctx.sky_radiance, k, s);
                 if (wi[1] > 0.f && s.cos_gamma >= ctx.cos_sun)
                     L += ctx.area * hosek_sun(ctx.sun_radiance, k, s) * hosek_limb(ctx.sun_limb, k, s);
-                sample += L * core::shrink(ctx.rgb_weights[k]);
+                sample += L * ctx.rgb_weights[k];
             }
             rgb += core::max(sample, fv3{0.f});
         }
@@ -268,7 +259,6 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     auto sky_radiance = buf<f32>{atmo_num_lambda};
     auto sun_radiance = buf<f32>{sun_num_segments * atmo_num_lambda * sun_num_ctls};
     auto sun_limb = buf<f32>{atmo_num_lambda * sun_num_limb_params};
-    auto rgb_weights = buf<fv4>{atmo_num_lambda};
 
     auto sky_params_table = read("sky-params");
     auto sky_radiance_table = read("sky-radiance");
@@ -309,14 +299,10 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
     };
     enc.dispatch<load_sun>(sun_ctx, u32(sun_num_segments * atmo_num_lambda * sun_num_ctls));
 
-    auto weight_ctx = Weight_Context{
-        desc.r,
-        desc.g,
-        desc.b,
-        desc.color_space,
-        rgb_weights.ptr,
-    };
-    enc.dispatch<load_weights>(weight_ctx, u32(atmo_num_lambda));
+    auto* cs = twinv<Color_Space>{(Color_Space*)desc.color_space}.host();
+    auto rgb_weights = std::array<fv3, atmo_num_lambda>{};
+    for (auto k = 0; k < atmo_num_lambda; ++k)
+        rgb_weights[k] = atmo_xyz_weights[k] | cs->from_XYZ;
 
     auto baked = frw2{};
     baked.update(VK_FORMAT_R32G32B32A32_SFLOAT, {size, 1u}, recorder);
@@ -328,7 +314,7 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         sky_radiance.ptr,
         sun_radiance.ptr,
         sun_limb.ptr,
-        rgb_weights.ptr,
+        rgb_weights,
         baked,
     };
     enc.dispatch<bake>(bake_ctx, size);
@@ -351,7 +337,6 @@ Atmosphere_Light::Atmosphere_Light(Descriptor const& desc, core::recorder& recor
         std::move(sky_radiance),
         std::move(sun_radiance),
         std::move(sun_limb),
-        std::move(rgb_weights),
         std::move(baked)
     );
 }

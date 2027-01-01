@@ -1,13 +1,16 @@
 #include <metatron/render/spectra/discrete.hpp>
 #include <metatron/core/stl/filesystem.hpp>
+#include <algorithm>
 #include <fstream>
 #include <sstream>
 #include <vector>
 
 namespace mttr::render {
 
-Discrete_Spectrum::Discrete_Spectrum(Descriptor const& d) noexcept {
-    auto file = std::ifstream{core::filesystem::find(d.path)};
+namespace {
+
+auto resample(std::string const& path) noexcept -> buf<f32> {
+    auto file = std::ifstream{core::filesystem::find(path)};
     auto line = std::string{};
     auto data = std::vector<fv2>{};
     data.reserve(256);
@@ -17,37 +20,35 @@ Discrete_Spectrum::Discrete_Spectrum(Descriptor const& d) noexcept {
         auto value = fv2{};
         if (std::istringstream{line} >> value[0] >> value[1]) data.push_back(value);
     }
-
-    count = data.size();
-    lambda = count;
-    storage = count;
-    lambda.map();
-    storage.map();
-    for (auto i = 0uz; i < count; ++i) {
-        lambda[i] = data[i][0];
-        storage[i] = data[i][1];
-    }
-    lambda.unmap();
-    storage.unmap();
     file.close();
+
+    auto n = usize(visible_lambda[1] - visible_lambda[0]) + 1uz;
+    auto storage = buf<f32>{n};
+    storage.map();
+    if (data.empty()) {
+        std::fill_n(storage.ptr, n, 0.f);
+    } else if (data.size() == 1uz) {
+        std::fill_n(storage.ptr, n, data[0][1]);
+    } else {
+        auto idx = 0uz;
+        for (auto i = 0uz; i < n; ++i) {
+            auto w = core::clamp(visible_lambda[0] + f32(i), data.front()[0], data.back()[0]);
+            while (idx + 2uz < data.size() && data[idx + 1uz][0] < w) ++idx;
+            auto alpha = core::guarded_div(w - data[idx][0], data[idx + 1uz][0] - data[idx][0]);
+            storage[i] = core::lerp(data[idx][1], data[idx + 1uz][1], alpha);
+        }
+    }
+    storage.unmap();
+    return storage;
 }
 
-auto Discrete_Spectrum::operator()(f32 wavelength) const noexcept -> f32 {
-    if (count == 1) return storage[0];
-    auto size = i32(count);
-    wavelength = core::clamp(wavelength, lambda[0], lambda[size - 1]);
+}
 
-    auto lo = 0;
-    auto hi = size;
-    while (lo < hi) {
-        auto mid = lo + (hi - lo) / 2;
-        if (lambda[mid] < wavelength) lo = mid + 1;
-        else hi = mid;
-    }
-    auto idx = core::clamp(lo - 1, 0, size - 2);
+Discrete_Spectrum::Discrete_Spectrum(Descriptor const& d) noexcept
+: visible(resample(d.path)) {}
 
-    auto alpha = (wavelength - lambda[idx]) / (lambda[idx + 1] - lambda[idx]);
-    return core::lerp(storage[idx], storage[idx + 1], alpha);
+auto Discrete_Spectrum::operator()(f32 lambda) const noexcept -> f32 {
+    return visible(lambda);
 }
 
 }

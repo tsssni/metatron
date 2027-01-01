@@ -73,12 +73,7 @@ Scene::Scene() noexcept {
         bind<Lanczos_Filter>();
         bind<Area_Light>();
         bind<Volume_Light>();
-        bind<Atmosphere_Light>(
-            std::tuple{&Atmosphere_Light::Descriptor::r, "/spectra/CIE-X"},
-            std::tuple{&Atmosphere_Light::Descriptor::g, "/spectra/CIE-Y"},
-            std::tuple{&Atmosphere_Light::Descriptor::b, "/spectra/CIE-Z"},
-            std::tuple{&Atmosphere_Light::Descriptor::color_space, "/color-space/sRGB"}
-        );
+        bind<Atmosphere_Light>(std::tuple{&Atmosphere_Light::Descriptor::color_space, "/color-space/sRGB"});
         bind<Environment_Light>(std::tuple{&Environment_Light::Descriptor::color_space, "/color-space/sRGB"});
         bind<Infinite_Light>();
         bind<Lambertian_Material>();

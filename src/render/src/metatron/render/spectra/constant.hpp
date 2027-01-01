@@ -1,11 +1,11 @@
 #pragma once
-#include <metatron/core/infra/type.hpp>
+#include <metatron/core/infra/vector.hpp>
 
 namespace mttr::render {
 
 struct Constant_Spectrum final {
     f32 x;
-    [[mttr::device]] auto operator()(f32 lambda) const noexcept -> f32;
+    auto constexpr operator()(fv4 const&) const noexcept -> fv4 { return fv4{x}; }
 };
 
 }

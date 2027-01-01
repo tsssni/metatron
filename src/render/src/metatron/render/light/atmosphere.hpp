@@ -13,9 +13,6 @@ struct Atmosphere_Light final {
         f32 temperature = 6504.f;
         f32 intensity = 1.f;
         uv2 size{2048u, 2048u};
-        Spectrum r{};
-        Spectrum g{};
-        Spectrum b{};
         Color_Space const* color_space{};
     };
 

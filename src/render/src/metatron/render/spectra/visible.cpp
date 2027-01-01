@@ -6,6 +6,9 @@
 
 namespace mttr::render {
 
+Visible_Spectrum::Visible_Spectrum(buf<f32> storage) noexcept
+: storage(std::move(storage)) {}
+
 Visible_Spectrum::Visible_Spectrum(Descriptor const& d) noexcept
 : storage(usize(visible_lambda[1] - visible_lambda[0]) + 1) {
     auto idx = 0;

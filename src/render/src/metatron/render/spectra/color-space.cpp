@@ -36,16 +36,13 @@ Color_Space::Color_Space(Descriptor const& d, core::recorder& recorder) noexcept
     file.read((char*)&res, sizeof(i32));
     auto n = usize(res);
     auto texels = n * n * n * 3uz;
-    scale = n;
     host = texels;
-    file.read((char*)scale.host(), n * sizeof(f32));
+    file.seekg(std::streamoff(n * sizeof(f32)), std::ios::cur);
     file.read((char*)host.ptr, texels * sizeof(fv4));
     file.close();
 
     table.update(VK_FORMAT_R32G32B32A32_SFLOAT, {u32(n), u32(n), u32(n * 3uz)}, recorder);
-    auto enc = core::memonc{recorder};
-    enc.synchronize(core::span{scale, n});
-    enc.copy(core::span{host, texels}, table);
+    core::memonc{recorder}.copy(core::span{host, texels}, table);
 }
 
 }

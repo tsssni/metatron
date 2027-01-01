@@ -13,12 +13,8 @@ namespace mttr::render {
 struct Spectrum final : core::protocol<Constant_Spectrum, Rgb_Spectrum, Blackbody_Spectrum, Visible_Spectrum, Discrete_Spectrum> {
     using protocol::protocol;
 
-    auto operator()(f32 lambda) const noexcept -> f32;
+    auto operator()(fv4 const& lambda) const noexcept -> fv4;
 };
-
-auto inline Spectrum::operator()(f32 lambda) const noexcept -> f32 {
-    return visit([&](auto* p) noexcept { return (*p)(lambda); });
-}
 
 template<typename Func, typename... Args>
 auto constexpr visit(Func f, Args&&... lambda) noexcept -> fv4 requires(std::same_as<std::decay_t<Args>, fv4> && ...) {
@@ -30,16 +26,17 @@ auto constexpr visit(Func f, Args&&... lambda) noexcept -> fv4 requires(std::sam
 
 namespace mttr {
 
-auto constexpr operator|(render::Spectrum x, render::Spectrum y) noexcept -> f32 {
-    auto integral = 0.f;
-    for (auto lambda = render::visible_lambda[0]; lambda <= render::visible_lambda[1]; ++lambda)
-        integral += x(lambda) * y(lambda);
-    return integral;
+auto constexpr operator&(fv4 const& lambda, auto const& s) noexcept -> fv4 {
+    if constexpr (requires { s(lambda); }) return s(lambda);
+    else return core::foreach([&](f32 l, auto) noexcept { return s(l); }, lambda);
 }
 
-auto constexpr operator&(fv4 const& lambda, auto&& s) noexcept -> fv4 {
-    if (core::constant(lambda)) return fv4{s(lambda[0])};
-    return core::foreach([&](f32 lambda, auto) { return s(lambda); }, lambda);
+}
+
+namespace mttr::render {
+
+auto inline Spectrum::operator()(fv4 const& lambda) const noexcept -> fv4 {
+    return visit([&](auto* p) noexcept { return lambda & *p; });
 }
 
 }
