@@ -57,7 +57,7 @@ auto merge(
     if (common) return common;
     if (!in_body(t) && in_body(f)) return f;
     if (!in_body(f) && in_body(t)) return t;
-    llvm::report_fatal_error("selection header has no in-loop merge block");
+    return nullptr;
 }
 
 }
@@ -101,7 +101,7 @@ auto plan(llvm::Function& fn) -> Plan {
         auto* node = pdt.getNode(bb);
         auto* m = node && node->getIDom() ? node->getIDom()->getBlock() : nullptr;
         if (!m || !in_body(m)) m = merge(br, rpo_idx, in_body);
-        res.selections[bb] = m;
+        if (m) res.selections[bb] = m;
     }
 
     return res;
