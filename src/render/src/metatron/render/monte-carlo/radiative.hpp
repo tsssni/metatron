@@ -13,7 +13,7 @@ struct Radiative_Integrator final {
 
     // null scattering: https://cs.dartmouth.edu/~wjarosz/publications/miller19null.html
     // mis method: https://pbr-book.org/4ed/Light_Transport_II_Volume_Rendering/Volume_Scattering_Integrators
-    auto trace(core::recorder& r, Monte_Carlo_Context& ctx) const noexcept -> void;
+    auto render(Monte_Carlo_Context& ctx, core::queue& queue) const noexcept -> void;
 };
 
 }

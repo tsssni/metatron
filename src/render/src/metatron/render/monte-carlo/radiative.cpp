@@ -2,11 +2,14 @@
 #include <metatron/render/monte-carlo/context.hpp>
 #include <metatron/core/distribution/discrete.hpp>
 #include <metatron/core/infra/accel.hpp>
+#include <metatron/core/infra/memory.hpp>
 #include <metatron/core/infra/pipeline.hpp>
 #include <metatron/core/infra/quaternion.hpp>
 #include <metatron/core/math/sphere.hpp>
 #include <metatron/core/stl/print.hpp>
+#include <metatron/core/stl/thread.hpp>
 #include <metatron/core/stl/variant.hpp>
+#include <array>
 #include <bit>
 #include <type_traits>
 #include <utility>
@@ -697,23 +700,83 @@ template<Sampling S, typename Volumetric, typename Relighting, typename Differen
     fixel = Li;
 }
 
+struct Normalize_Context final {
+    twinv<f32> image;
+    uv2 size;
+};
+
+[[mttr::kernel]] auto normalize(Normalize_Context& ctx, uv2 px, uv2) noexcept -> void {
+    if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
+    auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
+    auto w = ctx.image[idx + 3];
+    for (auto i = 0uz; i < 4uz; ++i)
+        ctx.image[idx + i] = core::guarded_div(ctx.image[idx + i], w);
 }
 
-auto Radiative_Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) const noexcept -> void {
+}
+
+auto Radiative_Integrator::render(Monte_Carlo_Context& ctx, core::queue& queue) const noexcept -> void {
     auto* film = twinv<Film>{ctx.film}.host();
+    auto spp = film->spp;
+    auto size = film->image_size;
+    auto img = Normalize_Context{film->image, size};
+    ctx.seed = film->seed;
+
     auto mask = (usize(volumetric) << 3) | (usize(relighting) << 2) | (usize(differential) << 1) | usize(emissive);
-    ctx.sampler.visit([&]<Sampling S>(S*) noexcept {
-        [&]<usize... Is>(std::index_sequence<Is...>) noexcept {
-            auto step = [&]<usize I>() noexcept {
-                using V = std::integral_constant<bool, bool(I & 8)>;
-                using R = std::integral_constant<bool, bool(I & 4)>;
-                using D = std::integral_constant<bool, bool(I & 2)>;
-                using E = std::integral_constant<bool, bool(I & 1)>;
-                if (mask == I) core::pipenc{r}.dispatch<render::trace<S, V, R, D, E>, S, V, R, D, E>(ctx, film->image_size);
-            };
-            (step.template operator()<Is>(), ...);
-        }(std::make_index_sequence<16>{});
+    auto dispatch = [&](core::recorder& r) noexcept {
+        ctx.sampler.visit([&]<Sampling S>(S*) noexcept {
+            [&]<usize... Is>(std::index_sequence<Is...>) noexcept {
+                auto step = [&]<usize I>() noexcept {
+                    using V = std::integral_constant<bool, bool(I & 8)>;
+                    using R = std::integral_constant<bool, bool(I & 4)>;
+                    using D = std::integral_constant<bool, bool(I & 2)>;
+                    using E = std::integral_constant<bool, bool(I & 1)>;
+                    if (mask == I) core::pipenc{r}.dispatch<render::trace<S, V, R, D, E>, S, V, R, D, E>(ctx, size);
+                };
+                (step.template operator()<Is>(), ...);
+            }(std::make_index_sequence<16>{});
+        });
+    };
+
+    auto timeline = core::timeline{};
+    auto signal = 0ull;
+    auto constexpr batch = 32u;
+    auto progress = core::progress{spp};
+    auto monitor = core::scheduler::async_spawn([&] {
+        for (auto i = 0u; i < spp; ++i) {
+            timeline.wait(i + 1u);
+            ++progress;
+        }
+        timeline.wait(spp + 1u);
     });
+
+    auto slots = std::array{core::recorder{&queue}, core::recorder{&queue}};
+    for (auto i = 0u; i < spp; i += batch) {
+        auto slot = (i / batch) & 1u;
+        if (i >= 2u * batch) {
+            timeline.wait(i - batch);
+            slots[slot].reset();
+        }
+        auto end = core::min(i + batch, spp);
+        for (auto j = i; j < end; ++j) {
+            slots[slot].begin(signal > 0 ? core::timelines{{&timeline, signal}} : core::timelines{});
+            ctx.sample_index = j;
+            dispatch(slots[slot]);
+            slots[slot].submit({{&timeline, ++signal}});
+        }
+    }
+
+    auto count = usize(size[0]) * usize(size[1]) * 4uz;
+    auto sync = core::recorder{&queue};
+    sync.begin(signal > 0 ? core::timelines{{&timeline, signal}} : core::timelines{});
+    core::pipenc{sync}.dispatch<normalize>(img, size);
+    core::memonc{sync}.synchronize<core::heap::host>(core::span{film->image, count});
+    sync.submit({{&timeline, ++signal}});
+
+    monitor.wait();
+    for (auto& s : slots) s.reset();
+    sync.reset();
+    ~progress;
 }
 
 }

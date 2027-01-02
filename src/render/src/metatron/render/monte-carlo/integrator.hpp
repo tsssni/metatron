@@ -7,11 +7,11 @@ namespace mttr::render {
 struct Integrator final : core::protocol<Radiative_Integrator> {
     using protocol::protocol;
 
-    auto trace(core::recorder& r, Monte_Carlo_Context& ctx) noexcept -> void;
+    auto render(Monte_Carlo_Context& ctx, core::queue& queue) noexcept -> void;
 };
 
-auto inline Integrator::trace(core::recorder& r, Monte_Carlo_Context& ctx) noexcept -> void {
-    return visit([&](auto* p) noexcept { return p->trace(r, ctx); });
+auto inline Integrator::render(Monte_Carlo_Context& ctx, core::queue& queue) noexcept -> void {
+    return visit([&](auto* p) noexcept { return p->render(ctx, queue); });
 }
 
 }

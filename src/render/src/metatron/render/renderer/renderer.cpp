@@ -2,32 +2,12 @@
 #include <metatron/render/monte-carlo/context.hpp>
 #include <metatron/render/renderer/transform.hpp>
 #include <metatron/render/scene/scene.hpp>
-#include <metatron/core/infra/pipeline.hpp>
-#include <metatron/core/stl/print.hpp>
 #include <ImfChannelList.h>
 #include <ImfFrameBuffer.h>
 #include <ImfHeader.h>
 #include <ImfOutputFile.h>
-#include <array>
 
 namespace mttr::render {
-
-namespace {
-
-struct Context final {
-    twinv<f32> image;
-    uv2 size;
-};
-
-[[mttr::kernel]] auto normalize(Context& ctx, uv2 px, uv2) noexcept -> void {
-    if (px[0] >= ctx.size[0] || px[1] >= ctx.size[1]) return;
-    auto idx = (usize(px[1]) * usize(ctx.size[0]) + usize(px[0])) * 4uz;
-    auto w = ctx.image[idx + 3];
-    for (auto i = 0uz; i < 4uz; ++i)
-        ctx.image[idx + i] = core::guarded_div(ctx.image[idx + i], w);
-}
-
-}
 
 auto Renderer::render(core::path const& path, core::path const& output) noexcept -> void {
     auto queue = core::queue{};
@@ -174,50 +154,10 @@ auto Renderer::render(core::path const& path, core::path const& output) noexcept
     };
 
     auto integrator = scene.host<Integrator>("/integrator");
+    integrator.render(ctx, queue);
+
     auto* film = scene.host<Film>("/film");
-    auto spp = film->spp;
     auto size = film->image_size;
-    auto img = Context{film->image, size};
-    ctx.seed = film->seed;
-
-    auto constexpr batch = 32u;
-    auto start = signal;
-    auto progress = core::progress{spp};
-    auto monitor = core::scheduler::async_spawn([&] {
-        for (auto i = 0u; i < spp; ++i) {
-            timeline.wait(start + i + 1u);
-            ++progress;
-        }
-        timeline.wait(start + spp + 1u);
-    });
-
-    auto slots = std::array{core::recorder{&queue}, core::recorder{&queue}};
-    for (auto i = 0u; i < spp; i += batch) {
-        auto slot = (i / batch) & 1u;
-        if (i >= 2u * batch) {
-            timeline.wait(start + i - batch);
-            slots[slot].reset();
-        }
-        auto end = core::min(i + batch, spp);
-        for (auto j = i; j < end; ++j) {
-            slots[slot].begin({{&timeline, signal}});
-            ctx.sample_index = j;
-            integrator.trace(slots[slot], ctx);
-            slots[slot].submit({{&timeline, ++signal}});
-        }
-    }
-
-    auto count = usize(size[0]) * usize(size[1]) * 4uz;
-    sync.begin({{&timeline, signal}});
-    core::pipenc{sync}.dispatch<normalize>(img, size);
-    core::memonc{sync}.synchronize<core::heap::host>(core::span{film->image, count});
-    sync.submit({{&timeline, ++signal}});
-
-    monitor.wait();
-    for (auto& s : slots) s.reset();
-    sync.reset();
-    ~progress;
-
     auto w = i32(size[0]);
     auto h = i32(size[1]);
     auto header = Imf::Header{w, h};
