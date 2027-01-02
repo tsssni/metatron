@@ -23,7 +23,8 @@ auto constexpr alignment = 256uz;
 struct map final {
     struct {
         u32 levels = 0;
-        std::array<u32, 13> counts{};
+        std::array<u32, 13> ntri{};
+        std::array<u32, 13> nidx{};
         slice states{};
         slice triangles{};
         slice indices{};

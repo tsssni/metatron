@@ -10,23 +10,30 @@
 
 namespace mttr::core {
 
+struct omm_data final {
+    VkMicromapEXT handle = VK_NULL_HANDLE;
+    u64 storage_bda = 0;
+    usize scratch_size = 0;
+    std::vector<VkMicromapUsageEXT> build_usages{};
+    std::vector<VkMicromapUsageEXT> link_usages{};
+    VkMicromapBuildInfoEXT build{};
+    VkAccelerationStructureTrianglesOpacityMicromapEXT link{};
+
+    auto static create(vkctx& ctx, omm::map const& map, usize tri_count) noexcept -> std::unique_ptr<omm_data>;
+    auto release(vkctx& ctx) noexcept -> void;
+};
+
 struct blas::data final {
     VkAccelerationStructureKHR handle = VK_NULL_HANDLE;
     u64 storage_bda = 0;
     u64 device_addr = 0;
     usize scratch_size = 0;
 
-    VkMicromapEXT micromap = VK_NULL_HANDLE;
-    u64 omm_storage_bda = 0;
-    usize omm_scratch_size = 0;
-    std::vector<VkMicromapUsageEXT> omm_usages{};
-    VkMicromapBuildInfoEXT omm_build{};
-    VkAccelerationStructureTrianglesOpacityMicromapEXT omm_link{};
+    std::unique_ptr<omm_data> omm{};
 
     VkAccelerationStructureGeometryKHR geometry{};
     VkAccelerationStructureBuildRangeInfoKHR range{};
 
-    auto init_omm(vkctx& ctx, omm::map const& map, usize tri_count) noexcept -> void;
     auto allocate(vkctx& ctx, u32 prim_count) noexcept -> void;
     auto release(vkctx& ctx) noexcept -> void;
 };
@@ -44,36 +51,37 @@ struct tlas::data final {
     auto release(vkctx& ctx) noexcept -> void;
 };
 
-auto blas::data::release(vkctx& ctx) noexcept -> void {
-    if (handle) vkDestroyAccelerationStructureKHR(ctx.device, handle, nullptr);
+auto omm_data::release(vkctx& ctx) noexcept -> void {
+    if (handle) vkDestroyMicromapEXT(ctx.device, handle, nullptr);
     if (storage_bda) vkbuf::free(storage_bda);
-    if (micromap) vkDestroyMicromapEXT(ctx.device, micromap, nullptr);
-    if (omm_storage_bda) vkbuf::free(omm_storage_bda);
     handle = VK_NULL_HANDLE;
     storage_bda = 0;
-    micromap = VK_NULL_HANDLE;
-    omm_storage_bda = 0;
 }
 
-auto blas::data::init_omm(vkctx& ctx, omm::map const& map, usize tri_count) noexcept -> void {
-    if (!map || !ctx.omm_supported) return;
+auto omm_data::create(vkctx& ctx, omm::map const& map, usize tri_count) noexcept -> std::unique_ptr<omm_data> {
+    if (!map || !ctx.omm_supported) return nullptr;
     auto base = u64(map.data);
-    for (auto l = 0u; l < u32(map.header.counts.size()); ++l)
-        if (map.header.counts[l] > 0)
-            omm_usages.push_back({
-                .count = map.header.counts[l],
-                .subdivisionLevel = l,
-                .format = VK_OPACITY_MICROMAP_FORMAT_4_STATE_EXT,
-            });
-    if (omm_usages.empty()) return;
+    auto out = std::make_unique<omm_data>();
+    auto collect = [](std::array<u32, 13> const& counts, std::vector<VkMicromapUsageEXT>& usages) {
+        for (auto l = 0u; l < u32(counts.size()); ++l)
+            if (counts[l] > 0)
+                usages.push_back({
+                    .count = counts[l],
+                    .subdivisionLevel = l,
+                    .format = VK_OPACITY_MICROMAP_FORMAT_4_STATE_EXT,
+                });
+    };
+    collect(map.header.ntri, out->build_usages);
+    collect(map.header.nidx, out->link_usages);
+    if (out->build_usages.empty() || out->link_usages.empty()) return nullptr;
 
-    omm_build = {
+    out->build = {
         .sType = VK_STRUCTURE_TYPE_MICROMAP_BUILD_INFO_EXT,
         .type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT,
         .flags = VK_BUILD_MICROMAP_PREFER_FAST_TRACE_BIT_EXT,
         .mode = VK_BUILD_MICROMAP_MODE_BUILD_EXT,
-        .usageCountsCount = u32(omm_usages.size()),
-        .pUsageCounts = omm_usages.data(),
+        .usageCountsCount = u32(out->build_usages.size()),
+        .pUsageCounts = out->build_usages.data(),
         .data = {.deviceAddress = base + map.header.states.offset},
         .triangleArray = {.deviceAddress = base + map.header.triangles.offset},
         .triangleArrayStride = sizeof(VkMicromapTriangleEXT),
@@ -81,11 +89,11 @@ auto blas::data::init_omm(vkctx& ctx, omm::map const& map, usize tri_count) noex
     auto sizes = VkMicromapBuildSizesInfoEXT{
         .sType = VK_STRUCTURE_TYPE_MICROMAP_BUILD_SIZES_INFO_EXT,
     };
-    vkGetMicromapBuildSizesEXT(ctx.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &omm_build, &sizes);
+    vkGetMicromapBuildSizesEXT(ctx.device, VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR, &out->build, &sizes);
 
     auto mem = vkbuf::create(sizes.micromapSize, 256uz, heap::device);
-    omm_storage_bda = mem.bda;
-    omm_scratch_size = sizes.buildScratchSize;
+    out->storage_bda = mem.bda;
+    out->scratch_size = sizes.buildScratchSize;
 
     auto ci = VkMicromapCreateInfoEXT{
         .sType = VK_STRUCTURE_TYPE_MICROMAP_CREATE_INFO_EXT,
@@ -94,20 +102,31 @@ auto blas::data::init_omm(vkctx& ctx, omm::map const& map, usize tri_count) noex
         .size = sizes.micromapSize,
         .type = VK_MICROMAP_TYPE_OPACITY_MICROMAP_EXT,
     };
-    check(vkCreateMicromapEXT(ctx.device, &ci, nullptr, &micromap));
-    omm_build.dstMicromap = micromap;
+    check(vkCreateMicromapEXT(ctx.device, &ci, nullptr, &out->handle));
+    out->build.dstMicromap = out->handle;
 
     auto idx16 = map.header.indices.size == tri_count * sizeof(u16);
-    omm_link = {
+    out->link = {
         .sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_TRIANGLES_OPACITY_MICROMAP_EXT,
         .indexType = idx16 ? VK_INDEX_TYPE_UINT16 : VK_INDEX_TYPE_UINT32,
         .indexBuffer = {.deviceAddress = base + map.header.indices.offset},
         .indexStride = idx16 ? sizeof(u16) : sizeof(u32),
-        .usageCountsCount = u32(omm_usages.size()),
-        .pUsageCounts = omm_usages.data(),
-        .micromap = micromap,
+        .usageCountsCount = u32(out->link_usages.size()),
+        .pUsageCounts = out->link_usages.data(),
+        .micromap = out->handle,
     };
-    geometry.geometry.triangles.pNext = &omm_link;
+    return out;
+}
+
+auto blas::data::release(vkctx& ctx) noexcept -> void {
+    if (handle) vkDestroyAccelerationStructureKHR(ctx.device, handle, nullptr);
+    if (storage_bda) vkbuf::free(storage_bda);
+    if (omm) {
+        omm->release(ctx);
+        omm.reset();
+    }
+    handle = VK_NULL_HANDLE;
+    storage_bda = 0;
 }
 
 auto blas::data::allocate(vkctx& ctx, u32 prim_count) noexcept -> void {
@@ -351,7 +370,10 @@ auto blas::update(span<bufv<fv3>> vertices, span<bufv<uv3>> indices, omm::map co
         .flags = VK_GEOMETRY_NO_DUPLICATE_ANY_HIT_INVOCATION_BIT_KHR,
     };
 
-    next->init_omm(ctx, micromap, indices.size);
+    if (auto omm = omm_data::create(ctx, micromap, indices.size)) {
+        next->geometry.geometry.triangles.pNext = &omm->link;
+        next->omm = std::move(omm);
+    }
     next->allocate(ctx, u32(indices.size));
     ctx.accels->blas.publish(ctx, idx, std::move(next));
 }
@@ -511,9 +533,9 @@ auto accelenc::build(blas target) noexcept -> void {
     auto scratch_align = std::max(256uz, usize(ctx.accel_props.minAccelerationStructureScratchOffsetAlignment));
     auto* e = p.blas.get(target.idx);
 
-    if (e->micromap) {
-        auto omm_scratch = vkbuf::create(std::max(e->omm_scratch_size, 256uz), scratch_align, heap::device);
-        auto bi = e->omm_build;
+    if (e->omm) {
+        auto omm_scratch = vkbuf::create(std::max(e->omm->scratch_size, 256uz), scratch_align, heap::device);
+        auto bi = e->omm->build;
         bi.scratchData.deviceAddress = omm_scratch.bda;
         vkCmdBuildMicromapsEXT(cmd, 1, &bi);
         vkcmd::barrier(
